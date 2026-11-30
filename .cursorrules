@@ -1,0 +1,23 @@
+# Cursor Project Rules — Refurbished Device Lifecycle & Inspection System
+
+Always read and obey:
+1. Root constitution: `AGENTS.md`
+2. Live handoff memory: `docs/STATE.md`
+3. Scoped rules by directory:
+   - `backend/**` -> `backend/AGENTS.md`
+   - `web-frontend/**` -> `web-frontend/AGENTS.md`
+   - `android-app/**` -> `android-app/AGENTS.md`
+4. Technical Single Source of Truth (`docs/specs/*`):
+   - `docs/specs/01-business-rules.md`
+   - `docs/specs/02-database-schema.sql`
+   - `docs/specs/03-api-contract.md`
+   - `docs/specs/04-ai-chatbot-spec.md`
+   - `docs/specs/05-checklist-bm02.json`
+   - `docs/specs/openapi.json`
+5. Workflows: `.agents/workflows/implement-task.md`, `.agents/workflows/write-ac-tests.md`, `.agents/workflows/review-guardrails.md`.
+
+Key constraints:
+- Never violate PII isolation on `/api/v1/public/trace/{qr_code}` (BR-06).
+- Always keep `suggested_part_id` on `inspection_details`, Partial Unique IMEI (`BR-01`), 3 immutability triggers (`BR-04`), atomic stock (`SELECT ... FOR UPDATE`, `BR-05`), technician `complete-refurbish` recalculation (`TR-05`), read-only `GET /qr-label` + `POST /mark-ready` (`TR-06`), and AI 5s timeout fallback (`NFR-07`).
+- After changing any FastAPI route/schema, run `make export-openapi`.
+- Verify every Task ID with automated tests mapped to `docs/wbs/acceptance-criteria.md` and update `docs/STATE.md` before finishing.

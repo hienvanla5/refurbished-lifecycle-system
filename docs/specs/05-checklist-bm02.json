@@ -1,0 +1,272 @@
+{
+  "form_code": "BM-02",
+  "title": "Checklist kiểm định kỹ thuật phần cứng (25 hạng mục chuẩn)",
+  "total_items": 25,
+  "result_statuses": ["PASS", "DEGRADED", "FAIL_REPLACE"],
+  "scoring_rules": {
+    "base_score": 100,
+    "min_score": 0,
+    "priority_order": ["REJECTED", "A", "B", "C"],
+    "rejected_threshold": 60,
+    "grade_a_min_score": 90,
+    "grade_b_min_score": 75,
+    "grade_c_min_score": 60,
+    "warranty_months_by_grade": {
+      "A": 12,
+      "B": 6,
+      "C": 3
+    }
+  },
+  "criteria": [
+    {
+      "criteria_id": "CK01",
+      "group_name": "Ngoại quan",
+      "criteria_name": "Khung viền & Vỏ máy",
+      "pass_standard": "Không cong vênh, không móp sâu ảnh hưởng kết cấu",
+      "min_deduction": 2,
+      "max_deduction": 8,
+      "is_critical": false,
+      "display_order": 1
+    },
+    {
+      "criteria_id": "CK02",
+      "group_name": "Ngoại quan",
+      "criteria_name": "Mặt lưng & Kính bảo vệ",
+      "pass_standard": "Không nứt vỡ, không bong keo nắp lưng",
+      "min_deduction": 3,
+      "max_deduction": 6,
+      "is_critical": false,
+      "display_order": 2
+    },
+    {
+      "criteria_id": "CK03",
+      "group_name": "Ngoại quan",
+      "criteria_name": "Chống nước / Zoăng áp suất",
+      "pass_standard": "Còn áp suất nguyên bản, giấy quỳ chưa đổi màu",
+      "min_deduction": 2,
+      "max_deduction": 5,
+      "is_critical": false,
+      "display_order": 3
+    },
+    {
+      "criteria_id": "CK04",
+      "group_name": "Màn hình",
+      "criteria_name": "Hiển thị màu sắc & Độ sáng",
+      "pass_standard": "Không ám màu, không lưu ảnh (burn-in), không sọc",
+      "min_deduction": 10,
+      "max_deduction": 25,
+      "is_critical": false,
+      "display_order": 4
+    },
+    {
+      "criteria_id": "CK05",
+      "group_name": "Màn hình",
+      "criteria_name": "Điểm chết / Phản quang",
+      "pass_standard": "Không có điểm chết (dead pixel), không đốm sáng",
+      "min_deduction": 5,
+      "max_deduction": 15,
+      "is_critical": false,
+      "display_order": 5
+    },
+    {
+      "criteria_id": "CK06",
+      "group_name": "Màn hình",
+      "criteria_name": "Cảm ứng đa điểm",
+      "pass_standard": "Phản hồi mượt toàn bộ lưới tọa độ, không loạn liệt",
+      "min_deduction": 10,
+      "max_deduction": 25,
+      "is_critical": false,
+      "display_order": 6
+    },
+    {
+      "criteria_id": "CK07",
+      "group_name": "Màn hình",
+      "criteria_name": "Độ nguyên bản màn hình",
+      "pass_standard": "Màn hình chính hãng (True Tone / mã serial khớp)",
+      "min_deduction": 8,
+      "max_deduction": 15,
+      "is_critical": false,
+      "display_order": 7
+    },
+    {
+      "criteria_id": "CK08",
+      "group_name": "Pin & Sạc",
+      "criteria_name": "Dung lượng pin tối đa",
+      "pass_standard": "Dung lượng thực tế >= 85% so với thiết kế",
+      "min_deduction": 3,
+      "max_deduction": 8,
+      "is_critical": false,
+      "display_order": 8
+    },
+    {
+      "criteria_id": "CK09",
+      "group_name": "Pin & Sạc",
+      "criteria_name": "Chu kỳ sạc & Độ phồng pin",
+      "pass_standard": "Chu kỳ sạc ổn định, cell pin không phồng",
+      "min_deduction": 5,
+      "max_deduction": 5,
+      "is_critical": false,
+      "display_order": 9
+    },
+    {
+      "criteria_id": "CK10",
+      "group_name": "Pin & Sạc",
+      "criteria_name": "Cổng sạc & Dòng nạp",
+      "pass_standard": "Nhận sạc nhanh ổn định, không lỏng chân tiếp xúc",
+      "min_deduction": 3,
+      "max_deduction": 6,
+      "is_critical": false,
+      "display_order": 10
+    },
+    {
+      "criteria_id": "CK11",
+      "group_name": "Pin & Sạc",
+      "criteria_name": "Sạc không dây (nếu có)",
+      "pass_standard": "Nhận dòng ổn định, không quá nhiệt bất thường",
+      "min_deduction": 2,
+      "max_deduction": 4,
+      "is_critical": false,
+      "display_order": 11
+    },
+    {
+      "criteria_id": "CK12",
+      "group_name": "Camera",
+      "criteria_name": "Camera sau (Góc rộng / Tele / Macro)",
+      "pass_standard": "Lấy nét nhanh, chống rung hoạt động, không đốm bụi",
+      "min_deduction": 5,
+      "max_deduction": 12,
+      "is_critical": false,
+      "display_order": 12
+    },
+    {
+      "criteria_id": "CK13",
+      "group_name": "Camera",
+      "criteria_name": "Camera trước (Selfie)",
+      "pass_standard": "Hình ảnh rõ nét, không mờ sương, lấy nét chuẩn",
+      "min_deduction": 3,
+      "max_deduction": 6,
+      "is_critical": false,
+      "display_order": 13
+    },
+    {
+      "criteria_id": "CK14",
+      "group_name": "Camera",
+      "criteria_name": "Đèn Flash LED",
+      "pass_standard": "Sáng đều khi chụp ảnh và bật chế độ đèn pin",
+      "min_deduction": 1,
+      "max_deduction": 2,
+      "is_critical": false,
+      "display_order": 14
+    },
+    {
+      "criteria_id": "CK15",
+      "group_name": "Âm thanh",
+      "criteria_name": "Loa ngoài (Loa kép)",
+      "pass_standard": "Âm thanh trong, không rè khi mở âm lượng 100%",
+      "min_deduction": 3,
+      "max_deduction": 5,
+      "is_critical": false,
+      "display_order": 15
+    },
+    {
+      "criteria_id": "CK16",
+      "group_name": "Âm thanh",
+      "criteria_name": "Loa thoại (Loa trong)",
+      "pass_standard": "Nghe gọi rõ ràng, không nhiễu tạp âm",
+      "min_deduction": 2,
+      "max_deduction": 4,
+      "is_critical": false,
+      "display_order": 16
+    },
+    {
+      "criteria_id": "CK17",
+      "group_name": "Âm thanh",
+      "criteria_name": "Hệ thống Micro (Thoại & Video)",
+      "pass_standard": "Ghi âm rõ tiếng, khử ồn tốt ở cả mic trên và dưới",
+      "min_deduction": 3,
+      "max_deduction": 5,
+      "is_critical": false,
+      "display_order": 17
+    },
+    {
+      "criteria_id": "CK18",
+      "group_name": "Nút & Cảm biến",
+      "criteria_name": "Nút nguồn & Cụm nút âm lượng",
+      "pass_standard": "Độ nảy vật lý tốt, không lún liệt",
+      "min_deduction": 2,
+      "max_deduction": 4,
+      "is_critical": false,
+      "display_order": 18
+    },
+    {
+      "criteria_id": "CK19",
+      "group_name": "Nút & Cảm biến",
+      "criteria_name": "Sinh trắc học (FaceID / Vân tay)",
+      "pass_standard": "Thiết lập và nhận diện chính xác dưới 1 giây",
+      "min_deduction": 10,
+      "max_deduction": 20,
+      "is_critical": false,
+      "display_order": 19
+    },
+    {
+      "criteria_id": "CK20",
+      "group_name": "Nút & Cảm biến",
+      "criteria_name": "Cảm biến tiệm cận & Ánh sáng",
+      "pass_standard": "Tự tắt màn hình khi áp tai nghe gọi, chỉnh sáng tự động",
+      "min_deduction": 2,
+      "max_deduction": 4,
+      "is_critical": false,
+      "display_order": 20
+    },
+    {
+      "criteria_id": "CK21",
+      "group_name": "Nút & Cảm biến",
+      "criteria_name": "Con quay hồi chuyển & Bộ rung",
+      "pass_standard": "Xoay màn hình chuẩn, motor rung phản hồi chắc",
+      "min_deduction": 2,
+      "max_deduction": 3,
+      "is_critical": false,
+      "display_order": 21
+    },
+    {
+      "criteria_id": "CK22",
+      "group_name": "Kết nối",
+      "criteria_name": "Mạng di động (SIM / 5G / Sóng)",
+      "pass_standard": "Nhận SIM nhanh, sóng ổn định, không rớt cuộc gọi",
+      "min_deduction": 8,
+      "max_deduction": 15,
+      "is_critical": false,
+      "display_order": 22
+    },
+    {
+      "criteria_id": "CK23",
+      "group_name": "Kết nối",
+      "criteria_name": "Wi-Fi, Bluetooth & GPS",
+      "pass_standard": "Bắt sóng xa ổn định, định vị GPS chuẩn xác",
+      "min_deduction": 5,
+      "max_deduction": 10,
+      "is_critical": false,
+      "display_order": 23
+    },
+    {
+      "criteria_id": "CK24",
+      "group_name": "Kết nối",
+      "criteria_name": "NFC & Truyền dữ liệu USB",
+      "pass_standard": "Đọc thẻ NFC nhạy, kết nối dữ liệu máy tính ổn định",
+      "min_deduction": 2,
+      "max_deduction": 5,
+      "is_critical": false,
+      "display_order": 24
+    },
+    {
+      "criteria_id": "CK25",
+      "group_name": "Bo mạch chính",
+      "criteria_name": "Mainboard & Ổn định nhiệt",
+      "pass_standard": "Không dấu hiệu câu dây/khò hàn, không sập nguồn khi tải nặng",
+      "min_deduction": 15,
+      "max_deduction": 40,
+      "is_critical": true,
+      "display_order": 25
+    }
+  ]
+}

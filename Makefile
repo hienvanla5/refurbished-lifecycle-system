@@ -1,0 +1,72 @@
+# Cross-platform Makefile (Windows cmd.exe & POSIX sh compatible)
+ifeq ($(OS),Windows_NT)
+SHELL := cmd.exe
+HOST_PY := py
+BACKEND_PY := backend\venv\Scripts\python.exe
+NPM := npm
+GRADLE := android-app\gradlew.bat -p android-app
+else
+SHELL := /bin/sh
+HOST_PY := python3
+BACKEND_PY := backend/venv/bin/python
+NPM := npm
+GRADLE := ./android-app/gradlew -p android-app
+endif
+
+.PHONY: help up-db up down logs sync-wbs db-migrate db-seed export-openapi validate-specs validate test-be test-web test-android check
+
+help:
+	@echo Targets:
+	@echo   make up-db           - Start PostgreSQL container
+	@echo   make up              - Build and start Docker Compose services
+	@echo   make down            - Stop Docker Compose services
+	@echo   make sync-wbs        - Sync WBS Excel workbook into docs/wbs/*.md
+	@echo   make export-openapi  - Export docs/specs/openapi.json from FastAPI
+	@echo   make validate-specs  - Validate docs/specs/*.json and WBS markdown files
+	@echo   make db-migrate      - Run Alembic migrations (alembic upgrade head)
+	@echo   make db-seed         - Run backend seed script (when available)
+	@echo   make test-be         - Run pytest + ruff check on backend
+	@echo   make test-web        - Run eslint + vite build on web-frontend
+	@echo   make test-android    - Run Android unit tests + debug APK build
+	@echo   make validate        - Sync WBS, export OpenAPI, and validate specs
+	@echo   make check           - Run validate + test-web + test-be
+
+up-db:
+	docker compose up -d db
+
+up:
+	docker compose up -d --build
+
+down:
+	docker compose down
+
+logs:
+	docker compose logs -f --tail=100
+
+sync-wbs:
+	$(HOST_PY) scripts/sync_wbs_to_md.py
+
+export-openapi:
+	$(BACKEND_PY) -c "import json, os, sys; sys.path.insert(0, os.path.abspath('backend')); from app.main import app; os.makedirs('docs/specs', exist_ok=True); open('docs/specs/openapi.json', 'w', encoding='utf-8').write(json.dumps(app.openapi(), indent=2, ensure_ascii=False) + '\n'); print('Exported docs/specs/openapi.json successfully')"
+
+validate-specs:
+	$(HOST_PY) -c "import json, pathlib; ck = json.loads(pathlib.Path('docs/specs/05-checklist-bm02.json').read_text(encoding='utf-8')); items = ck.get('criteria', ck); assert len(items) == 25; oa = json.loads(pathlib.Path('docs/specs/openapi.json').read_text(encoding='utf-8')); assert 'paths' in oa; print('Specs OK:', len(items), 'BM-02 criteria,', len(oa['paths']), 'OpenAPI paths')"
+
+validate: sync-wbs export-openapi validate-specs
+
+db-migrate:
+	$(BACKEND_PY) -c "import os, subprocess, sys; os.path.exists('backend/alembic.ini') or sys.exit('ERROR: backend/alembic.ini not created yet (scheduled BE-009)'); sys.exit(subprocess.call([sys.executable, '-m', 'alembic', 'upgrade', 'head'], cwd='backend'))"
+
+db-seed:
+	$(BACKEND_PY) -c "import os, subprocess, sys; target = 'backend/app/db/seed.py' if os.path.exists('backend/app/db/seed.py') else ('backend/scripts/seed.py' if os.path.exists('backend/scripts/seed.py') else None); target or sys.exit('ERROR: Seed script not created yet (scheduled BE-010/BE-017/BE-033)'); sys.exit(subprocess.call([sys.executable, os.path.abspath(target)], cwd='backend'))"
+
+test-be:
+	$(BACKEND_PY) -c "import importlib.util, subprocess, sys; importlib.util.find_spec('pytest') or sys.exit('ERROR: pytest is not installed in backend/venv yet. Install pytest & ruff first.'); rc = subprocess.call([sys.executable, '-m', 'pytest', '-q'], cwd='backend'); rc == 0 or sys.exit(rc); importlib.util.find_spec('ruff') and sys.exit(subprocess.call([sys.executable, '-m', 'ruff', 'check', '.'], cwd='backend')); print('NOTE: ruff not installed yet; pytest passed')"
+
+test-web:
+	$(NPM) --prefix web-frontend run lint && $(NPM) --prefix web-frontend run build
+
+test-android:
+	$(GRADLE) testDebugUnitTest assembleDebug
+
+check: validate test-web test-be
