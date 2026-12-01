@@ -16,12 +16,13 @@
    - Đọc `Story ID` tương ứng trong `docs/wbs/stories.md` (lưu ý cột `Dependency`). Nếu một Story hoặc Task tiền điều kiện trong `docs/STATE.md` chưa hoàn thành, **dừng lại và báo cáo người dùng**.
    - Đọc toàn bộ các kịch bản `Given/When/Then` (`TC-xx`) thuộc `Story ID` đó trong `docs/wbs/acceptance-criteria.md`.
    - Đối chiếu các file liên quan trong `docs/specs/` (`01-business-rules.md`, `02-database-schema.sql`, `03-api-contract.md`, `04-ai-chatbot-spec.md`, `05-checklist-bm02.json`, `openapi.json`) và đọc `<module>/AGENTS.md`.
-   - Nếu task liên quan đến **giao diện UI/UX**, bắt buộc đọc và áp dụng skill **`design-taste-frontend`** (`C:\Users\Lenovo\.gemini\config\skills\design-taste-frontend\SKILL.md`) trước khi thiết kế và code.
+   - Nếu task liên quan đến **giao diện UI/UX**, bắt buộc đọc và áp dụng bộ skill tại `C:\Users\Lenovo\.gemini\config\skills\` theo đúng phân hệ (`ui-ux-pro-max`, `design-taste-frontend`, `emil-design-eng`, `impeccable`, cộng thêm `mobile-native` cho `/trace/:qrCode`) ngay từ bước thiết kế trước khi viết code.
 3. **Lập kế hoạch ngắn & Triển khai đúng phạm vi:**
    - Nêu rõ các file dự kiến tạo/sửa và danh sách mã `TC-xx` sẽ kiểm thử.
    - Viết code đúng chuẩn kiến trúc trong `<module>/AGENTS.md`; không tự ý đổi tên bảng, tên trường API hay bỏ qua các ràng buộc trong `AGENTS.md`.
-4. **Viết & Chạy test theo Acceptance Criteria:**
+4. **Viết & Chạy test theo Acceptance Criteria (+ Nghiệm thu UI/UX nếu có):**
    - Chạy theo quy trình `.agents/workflows/write-ac-tests.md` để viết test ánh xạ 1-1 với các `TC-xx` liên quan.
+   - Với task **giao diện UI/UX**: kiểm tra dữ liệu biên xấu nhất (`break-ui`), thực hiện rà soát `audit`/`polish` (`impeccable`), và với Web phải kiểm chứng giao diện thực trên trình duyệt đa kích thước (`1440px`, `1280px`, `1024px`, `768px`, `390px`, `360px`) bằng `webapp-testing` (Playwright).
    - Chạy lệnh kiểm chứng của phân hệ (`make test-be`, `make test-web`, `make test-android`); sửa lỗi cho đến khi **pass 100%** (tuyệt đối không tắt assert hay bỏ qua test để báo pass).
 5. **Đồng bộ OpenAPI & Tự soát Guardrails:**
    - Nếu có thay đổi Backend routes hoặc Pydantic schemas, chạy `make export-openapi` để cập nhật `docs/specs/openapi.json`.
