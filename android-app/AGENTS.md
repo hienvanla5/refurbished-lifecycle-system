@@ -2,9 +2,10 @@
 
 Đọc cùng [AGENTS.md](../AGENTS.md). Mọi thay đổi trong `android-app/` phải tuân thủ quy ước dưới đây.
 
-## 1. Cấu hình dự án thực tế
+## 1. Cấu hình dự án & Tiền kiểm Gradle
 - Namespace / Application ID: `com.hienvla05.deviceinspection` (`android-app/app/build.gradle.kts`).
 - Stack: Kotlin `2.2.10`, Jetpack Compose (Material Design 3, BOM `2026.02.01`), `minSdk = 26`, `targetSdk/compileSdk = 37`, AGP `9.4.1`, Gradle Wrapper `gradlew.bat`.
+- Tiền kiểm local: giữ `android-app/local.properties` không bị theo dõi (`git check-ignore -v android-app/local.properties`); mỗi khi cập nhật `gradle/libs.versions.toml` hoặc `build.gradle.kts`, chạy `android-app\gradlew.bat -p android-app --refresh-dependencies` (hoặc `make test-android`) để đồng bộ thư viện trước khi build/test.
 
 ## 2. Kiến trúc MVVM, Phân lớp & Chuẩn Thiết kế UI/UX
 - `data/local/`: Room Database lưu cache danh mục 25 tiêu chí/linh kiện (`CachedCriteria`, `CachedPart`) và bản nháp ngoại tuyến (`InspectionDraft`, `DraftDetail` kèm `suggested_part_id` + đường dẫn ảnh lỗi cục bộ); WorkManager (`SyncWorker`) tự động upload ảnh trước rồi gửi `POST /api/v1/inspections` với `client_offline_id` duy nhất (`NFR-06`, `TR-03`).

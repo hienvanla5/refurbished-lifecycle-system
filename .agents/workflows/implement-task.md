@@ -4,6 +4,11 @@
 
 ## Các bước bắt buộc
 
+0. **Tiền kiểm Git & Môi trường (Pre-flight — thực hiện trước khi sửa file):**
+   - **Tách nhánh Git:** Kiểm tra `git branch --show-current`. Cấm code hoặc commit trực tiếp trên `main`. Nếu đang ở `main` hoặc khác nhánh mục tiêu của task, tạo/chuyển sang nhánh mới `feat/<task-id>-<slug>` (chữ thường, ví dụ `feat/be-006-core-config` hoặc `feat/be-006-007-foundation`), trừ khi người dùng chỉ định làm tiếp trên nhánh đang mở.
+   - **Docker & CSDL (task Backend, AI, integration test):** Kiểm tra `docker info` và `docker compose ps`. Nếu container `db` chưa chạy thì chạy `make up-db`; trên Windows nếu Docker daemon tắt, thử khởi động Docker Desktop hoặc dừng lại báo rõ để người dùng bật Docker trước khi migrate/test.
+   - **Tự cài thư viện còn thiếu:** Kiểm tra môi trường trước khi chạy code/test và tự cài gói thiếu theo `<module>/AGENTS.md` (Python dùng `backend/venv` và cập nhật `requirements.txt` / `requirements-dev.txt`; Web chạy `npm --prefix web-frontend install` nếu thiếu `node_modules` hoặc gói mới; Android đồng bộ Gradle).
+   - **File `.env` & Bảo vệ `.gitignore`:** Kiểm tra các `.env` cần thiết (`backend/.env`, `web-frontend/.env`); nếu chưa có thì tự tạo từ `.env.example` khớp `docker-compose.yml` (hoặc tạo `.env.example` mẫu trước nếu thiếu). Luôn chạy `git check-ignore -v <file>` xác minh `.env` mới tạo đã bị chặn; nếu chưa bị chặn, bổ sung ngay vào `.gitignore` (giữ ngoại lệ `!.env.example`).
 1. **Nạp trạng thái & Phạm vi Task:**
    - Đọc `docs/STATE.md` để nắm task vừa xong, blocker và quyết định kỹ thuật gần nhất.
    - Tra cứu `<TASK_ID>` trong `docs/wbs/tasks-backend.md`, `tasks-web.md`, `tasks-android.md`, hoặc `tasks-ai.md` để lấy `Story ID`, `Module`, `Expected Result`, `Ánh xạ Tài liệu`, và `Ghi chú`.

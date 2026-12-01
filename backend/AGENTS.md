@@ -2,9 +2,10 @@
 
 Đọc cùng [AGENTS.md](../AGENTS.md). Mọi thay đổi trong `backend/` phải tuân thủ quy ước dưới đây.
 
-## 1. Môi trường & Thư viện hiện tại
+## 1. Môi trường, Thư viện & Tiền kiểm local
 - Python virtual environment: `backend/venv/Scripts/python.exe` (Windows) hoặc `backend/venv/bin/python` (POSIX).
-- Stack trong `backend/requirements.txt`: FastAPI (`0.165.0`), SQLAlchemy (`2.1.9`), Alembic (`1.20.1`), Pydantic (`2.14.4`), `pydantic-settings`, `psycopg2-binary`, `python-jose`, `bcrypt`, `passlib`, `openai`. Khi vào tuần thi công test/async, bổ sung `pytest`, `httpx`, `ruff` (và `asyncpg` nếu dùng async engine) vào `requirements.txt`.
+- Phụ thuộc tách làm 2 file: `backend/requirements.txt` (runtime: FastAPI `0.165.0`, SQLAlchemy `2.1.9`, Alembic `1.20.1`, Pydantic `2.14.4`, `pydantic-settings`, `psycopg2-binary`, `python-jose`, `bcrypt`, `passlib`, `openai`) và `backend/requirements-dev.txt` (kế thừa `-r requirements.txt` + `pytest`, `pytest-asyncio`, `httpx`, `ruff`). Nếu thêm gói mới qua `backend/venv`, cập nhật phiên bản chốt vào đúng file (`requirements.txt` cho runtime, thêm `asyncpg` nếu dùng async engine; `requirements-dev.txt` cho dev/test).
+- Tiền kiểm PostgreSQL & `.env`: kiểm tra `docker info` / `docker compose ps` (`make up-db` khởi động service `db` `postgres:15-alpine`, db `device_lifecycle_db`, port `5432`); đảm bảo `backend/.env` tồn tại (tạo từ `backend/.env.example`) và bị `.gitignore` chặn (`git check-ignore -v backend/.env`).
 
 ## 2. Kiến trúc 3 tầng bắt buộc
 Không viết truy vấn SQL hoặc logic nghiệp vụ trong Router:

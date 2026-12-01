@@ -28,15 +28,16 @@ Trước khi triển khai bất kỳ Task ID nào, bắt buộc đối chiếu:
 6. **Bảo vệ PII & Trang QR công khai (BR-06):** Token `qr_code` ngẫu nhiên 64 ký tự (`secrets.token_hex(32)`). Endpoint `GET /api/v1/public/trace/{qr_code}` dùng Response DTO độc lập, TUYỆT ĐỐI không chứa `full_name`, `phone_number`, `cccd_number`, `seller_id`, `buyer_id`; Web Admin masking CCCD/SĐT người bán.
 7. **Độ tin cậy AI Chatbot (NFR-07, TR-09):** `AIAssistantService` gọi LLM qua Backend với timeout cứng `5.0s`; khi lỗi hoặc timeout phải fallback truy vấn trực tiếp `part_compatibilities`; chỉ đề xuất `part_code`/`unit_price` có thực từ tool `search_compatible_spare_parts` và cảnh báo rõ khi `stock_quantity = 0`. Trên Android luôn phải chọn được linh kiện thủ công ngay cả khi không dùng AI.
 8. **Chuẩn thiết kế UI/UX (`design-taste-frontend`):** Với mọi Task ID liên quan đến thiết kế, xây dựng, chỉnh sửa hoặc review giao diện UI/UX (`web-frontend/`, `android-app/`), bắt buộc đọc và sử dụng skill **`design-taste-frontend`** (`C:\Users\Lenovo\.gemini\config\skills\design-taste-frontend\SKILL.md`) ngay từ bước thiết kế; áp dụng nhất quán hệ thống typography/spacing/card/micro-interaction chống giao diện chung chung ("anti-slop"), tránh màu tím/lavender mặc định, kiểm tra đa kích thước màn hình (`1440px` đến `360px`/`390px`) và tuân thủ ràng buộc nghiệp vụ trong `<module>/AGENTS.md`.
+9. **Kỷ luật Git & Bảo mật `.env`:** Cấm code hoặc commit trực tiếp trên `main`; trước khi bắt đầu mỗi Task (hoặc cụm task), phải kiểm tra và tách sang nhánh `feat/<task-id>-<slug>` (trừ khi người dùng chỉ định làm tiếp trên nhánh đang mở). Mọi file `.env` tạo mới phải bám `.env.example` và xác nhận đã bị chặn qua `git check-ignore -v <file>` (giữ ngoại lệ `!.env.example`), tuyệt đối không đẩy secret/API key lên Git.
 
 ## 4. Quy trình thực thi bắt buộc cho mỗi Task
 Khi nhận một `Task ID` (ví dụ `BE-006`, `WEB-004`, `AND-004`, `AI-003`):
-1. Chạy `.agents/workflows/implement-task.md`: đọc `docs/STATE.md`, chi tiết task trong `docs/wbs/tasks-*.md`, User Story tương ứng và toàn bộ `TC-xx` trong `docs/wbs/acceptance-criteria.md`. Với task UI/UX, nạp thêm skill **`design-taste-frontend`**.
+1. **Tiền kiểm (Pre-flight) & Nạp ngữ cảnh:** Thực hiện **Bước 0** trong `.agents/workflows/implement-task.md` (tách nhánh `feat/<task-id>-<slug>`, kiểm tra Docker/DB khi cần, cài thư viện thiếu, tạo & kiểm tra `.env`), sau đó đọc `docs/STATE.md`, chi tiết task trong `docs/wbs/tasks-*.md`, User Story và `TC-xx` trong `docs/wbs/acceptance-criteria.md`. Với task UI/UX, nạp thêm skill **`design-taste-frontend`**.
 2. Lập kế hoạch ngắn trong phạm vi đúng Task ID đó (không sửa lan sang task hoặc phân hệ khác nếu không có phụ thuộc bắt buộc).
 3. Viết code tuân thủ `<module>/AGENTS.md` và viết test tự động ánh xạ 1-1 tới các mã `TC-xx` của Story.
 4. Chạy lệnh kiểm chứng thực tế cho phân hệ (`make test-be`, `make test-web`, `make test-android`); chỉ hoàn tất khi test pass 100%.
 5. Nếu Backend API đổi route hoặc schema, chạy `make export-openapi` để cập nhật `docs/specs/openapi.json`.
-6. Rà soát `.agents/workflows/review-guardrails.md`, cập nhật `docs/STATE.md` (chuyển trạng thái, kết quả test, quyết định mới) và báo cáo ngắn gọn.
+6. Rà soát `.agents/workflows/review-guardrails.md`, cập nhật `docs/STATE.md` (chuyển trạng thái, kết quả test, quyết định mới), kiểm tra `git status` sạch bí mật và báo cáo ngắn gọn.
 
 ## 5. Lệnh kiểm chứng chuẩn (Verification Commands)
 - Khởi động PostgreSQL: `make up-db`

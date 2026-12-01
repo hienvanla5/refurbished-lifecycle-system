@@ -2,8 +2,9 @@
 
 Đọc cùng [AGENTS.md](../AGENTS.md). Mọi thay đổi trong `web-frontend/` phải tuân thủ quy ước dưới đây.
 
-## 1. Tech Stack & Hợp đồng API
+## 1. Tech Stack, Môi trường & Hợp đồng API
 - Stack thực tế (`web-frontend/package.json`): React `19.3.1`, Vite `8.3.6`, Ant Design `^6.7.2`, Axios `^1.21.1`, React Router DOM `^7.18.7`, JavaScript/JSX ESM + ESLint (`npm run lint`, `npm run build`).
+- Tiền kiểm Node & `.env`: nếu thiếu `web-frontend/node_modules` hoặc vừa thêm gói mới, chạy `npm --prefix web-frontend install`. Khi cấu hình URL Backend (`VITE_API_BASE_URL`), tạo `web-frontend/.env` từ `web-frontend/.env.example` (hoặc tạo mẫu trước) và xác minh `git check-ignore -v web-frontend/.env`.
 - Luôn đối chiếu DTO request/response từ `docs/specs/openapi.json` và `docs/specs/03-api-contract.md`. Nếu sau này nâng cấp sang TypeScript, sinh type tự động từ `openapi.json`.
 - Axios client dùng chung phải tự đính kèm `Authorization: Bearer <token>`, giải nén JSON Envelope `{success, code, message, data}` và xử lý thống nhất HTTP `401` (về Login), `403`, `409`.
 
