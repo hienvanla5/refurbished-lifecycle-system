@@ -32,7 +32,7 @@
    - Báo cáo ngắn gọn, dễ hiểu cho người dùng/reviewer gồm 3 mục rõ ràng:
      - **Thay đổi chính:** các file chính vừa tạo/sửa (nhóm theo chức năng).
      - **Kết quả kiểm thử thực tế:** lệnh đã chạy (`make test-be` / `make test-web` / `make test-android`, `make validate`...) và số lượng pass.
-     - **Hướng dẫn Reviewer tự kiểm tra:** 2–5 bước cụ thể, dễ làm nhất (nêu rõ điều kiện cần như `make up-db`, `make db-migrate` nếu có; lệnh chạy test; endpoint/màn hình cần mở và kết quả kỳ vọng) để reviewer tự tay kiểm chứng trước khi commit/merge.
+     - **Hướng dẫn Reviewer tự kiểm tra:** 2–5 bước cụ thể, dễ làm nhất (nêu rõ điều kiện cần như `make up-db`, `make db-migrate`, `make db-seed` nếu có; lệnh chạy test; thao tác kiểm tra & kết quả kỳ vọng) để reviewer tự tay kiểm chứng trước khi commit/merge. Riêng nếu Task có xây dựng **Backend API endpoint mới**, bắt buộc bổ sung **hướng dẫn test API cơ bản** (cách khởi chạy server local `uvicorn app.main:app --reload`, đăng nhập/lấy JWT nếu cần, và mẫu test qua Swagger `/docs` hoặc lệnh `curl`/`Invoke-RestMethod` kèm payload mẫu & HTTP/JSON kỳ vọng).
 7. **Mở Pull Request cho Reviewer (khi commit/push xong hoặc được yêu cầu):**
    - Tạo PR từ nhánh công việc vào `main` với PR Description ngắn gọn, tập trung giúp reviewer tự kiểm tra nhanh trước khi merge theo khung 3 mục:
      - `## Tóm tắt`: 1–3 gạch đầu dòng nêu mục tiêu, Task ID và phạm vi chính (tránh kể lể dài dòng).
