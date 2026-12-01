@@ -11,6 +11,7 @@ from app.core.exceptions import (
     register_exception_handlers,
 )
 from app.core.logging import get_logger, setup_logging
+from app.core.security import hash_password, verify_password
 
 __all__ = [
     "AppException",
@@ -24,7 +25,9 @@ __all__ = [
     "UnprocessableEntityError",
     "get_logger",
     "get_settings",
+    "hash_password",
     "register_exception_handlers",
     "settings",
     "setup_logging",
+    "verify_password",
 ]
