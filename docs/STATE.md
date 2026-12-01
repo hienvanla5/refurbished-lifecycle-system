@@ -4,9 +4,9 @@
 
 ## Current Phase
 - **Active Sprint:** Tuần 3 (26/11/2026 – 02/12/2026) — Backend Foundation, Schema 14 bảng & Khung Web/Android
-- **Project Snapshot:** `19/95` tasks hoàn thành (`13/95` trên WBS Excel trước khi cập nhật sheet Tuần 3), `0` đang làm dở, `76` chưa thực hiện (`311 SP` tổng)
-- **Last Completed Tasks:** `BE-011` (JWT Access Token `HS256`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `get_current_user` & `require_roles` RBAC, hoàn tất trọn bộ Backend Tuần 3)
-- **Next Recommended Tasks:** `WEB-004` (Axios Interceptor & Layout Enterprise) -> `WEB-005` (Web Login & Route Guard) -> `AND-004` / `AND-005` / `AND-006` (Android Framework, Auth & Login)
+- **Project Snapshot:** `21/95` tasks hoàn thành (`13/95` trên WBS Excel trước khi cập nhật sheet Tuần 3), `0` đang làm dở, `74` chưa thực hiện (`311 SP` tổng)
+- **Last Completed Tasks:** `WEB-004`, `WEB-005` (Axios JWT Interceptor + JSON Envelope, AntD 6 Enterprise Sidebar/Drawer Layout tách `/trace/:qrCode`, Trang Đăng nhập & Route Guard `ADMIN`/`SALESPERSON` + Playwright QA 6 viewports)
+- **Next Recommended Tasks:** `AND-004` (Android Dependencies CameraX, ML Kit, Room, Retrofit, Navigation) -> `AND-005` (Retrofit Client & JSON Envelope DTO) -> `AND-006` (Android Login `TECHNICIAN` & DataStore JWT)
 
 ## Decisions & Sync Notes
 - **A1 (WBS & Word Errata):** Giữ nguyên file Word `.docx` gốc; mọi sai lệch giữa Báo cáo và thiết kế chuẩn được ghi trong `docs/Bảng Đối Soát & Chỉnh Sửa Đồng Bộ Báo Cáo ĐATN.md`.
@@ -21,13 +21,12 @@
   - `backend/alembic/` (`alembic.ini`, `env.py`, revision `0001_initial_schema.py`) đã được cấu hình và chạy `make db-migrate` (`0001 (head)`) tạo đủ 14 bảng + `alembic_version`, 11 indexes và 3 triggers `BR-04` trên `device_lifecycle_db`.
   - `backend/app/db/seed.py` & `backend/app/core/security.py`: nạp idempotent 25 tiêu chí `CK01–CK25` từ `docs/specs/05-checklist-bm02.json` (`CK25 is_critical=true`), 3 tài khoản mẫu (`admin`/`Admin@123`, `salesperson`/`Sales@123`, `technician`/`Tech@123` băm `bcrypt`) và 3 dòng máy ban đầu (`iPhone 14 Pro`, `Galaxy S23 Ultra`, `iPad Air 5 Wi-Fi + 5G`) qua `make db-seed`.
   - Xác thực & RBAC (`BE-011`): `core/security.py` (JWT `create_access_token`/`decode_access_token`), `repositories/user_repository.py`, `services/auth_service.py` (kiểm tra `is_active` & `client_platform` WEB/ANDROID), `api/deps.py` (`BearerAuth` + `get_current_user` + `require_roles`), `api/v1/auth.py` (`/api/v1/auth/login`, `/api/v1/auth/me`).
+  - `web-frontend/` (`WEB-004`, `WEB-005`): `web-frontend/.env.example` & `.env`, `src/api/client.js` (Axios Bearer + unwrap 4-field Envelope + `401/403/409` handler), `src/context/AuthContext.jsx`, `src/components/auth/RouteGuards.jsx`, `src/layouts/EnterpriseLayout.jsx` (Sidebar Desktop + Drawer Mobile, ẩn menu trái quyền `SALESPERSON`), `src/pages/LoginPage.jsx` (`client_platform: 'WEB'`), `src/pages/PublicTracePage.jsx` (`/trace/:qrCode` Mobile-First tách biệt 0 auth).
   - `docs/specs/openapi.json` đã cập nhật từ `backend/app/main.py` (`4` paths gồm `/`, `/api/v1/health`, `/api/v1/auth/login`, `/api/v1/auth/me` kèm `BearerAuth` securityScheme).
 
 ## Active Week 3 Queue
 | Task ID | Sheet | Story ID | Status | Dependency / Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| `WEB-004` | Web | `RDL-01-US-003` | `TODO` | Phụ thuộc `WEB-003` — Axios Interceptor, Layout Enterprise, tách `/trace/:qrCode` |
-| `WEB-005` | Web | `RDL-01-US-005` | `TODO` | Phụ thuộc `BE-011`, `WEB-004` — Login & Route Guard (`ADMIN` / `SALESPERSON` only) |
 | `AND-004` | Android | `RDL-01-US-004` | `TODO` | Phụ thuộc `AND-003` — Dependencies CameraX, ML Kit, Room, Retrofit, Navigation |
 | `AND-005` | Android | `RDL-01-US-004` | `TODO` | Phụ thuộc `AND-004` — Retrofit Client, Auth Interceptor, JSON Envelope DTO |
 | `AND-006` | Android | `RDL-01-US-005` | `TODO` | Phụ thuộc `BE-011`, `AND-005` — Login (`TECHNICIAN` only) & DataStore JWT |
@@ -49,6 +48,8 @@
 | `WEB-001` | `RDL-07-US-002` | `DONE` | N/A (Survey) | Khảo sát `n = 54` (`Bảng 2.1b`, `Hình PL1.1–PL1.9`) |
 | `WEB-002` | `RDL-01-US-003` | `DONE` | N/A (Mockup) | Mockup Web Dashboard (`Hình 3.8–3.11`) & QR (`Hình 3.14`) |
 | `WEB-003` | `RDL-01-US-003` | `DONE` | Build pending | Khởi tạo `web-frontend` (`React 19 + Vite + AntD 6 + Axios + Router`) |
+| `WEB-004` | `RDL-01-US-003` | `DONE` | `eslint` clean, `vite build` pass, Playwright 6 viewports | Axios JWT Interceptor + JSON Envelope + AntD Enterprise Layout + tách `/trace/:qrCode` Mobile-First (`TC-01`/`TC-02`) |
+| `WEB-005` | `RDL-01-US-005` | `DONE` | Playwright E2E pass (`TC-01`/`TC-02`), zero console errors | Trang Login + Route Guard chỉ cho `ADMIN`/`SALESPERSON`, chặn `TECHNICIAN` (`403`) và ẩn menu không thuộc vai trò |
 | `AND-001` | `RDL-03-US-002` | `DONE` | N/A (Design) | Chuẩn hóa 25 hạng mục `BM-02` (`CK01–CK25`) |
 | `AND-002` | `RDL-03-US-001` | `DONE` | N/A (Mockup) | Mockup Android Material 3 (`Hình 3.12–3.13`) |
 | `AND-003` | `RDL-01-US-004` | `DONE` | Scaffold ready | Khởi tạo `android-app` (`com.hienvla05.deviceinspection`, Compose, `minSdk=26`) |
