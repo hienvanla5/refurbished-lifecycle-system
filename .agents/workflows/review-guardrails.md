@@ -24,3 +24,5 @@ Chạy checklist này trước khi đánh dấu bất kỳ Task ID nào là `DON
 - [ ] **Đồng bộ Hợp đồng & Tài liệu:**
   - Nếu đổi API Backend: đã chạy `make export-openapi` cập nhật `docs/specs/openapi.json`.
   - Đã chạy lệnh kiểm chứng thực tế (`make test-be` / `make test-web` / `make test-android`) sau lần sửa cuối và cập nhật `docs/STATE.md`.
+- [ ] **Báo cáo & PR cho Reviewer:**
+  - Báo cáo hoàn tất (và PR Description khi mở PR) ngắn gọn, dễ hiểu và có mục **Hướng dẫn tự kiểm tra** (lệnh chạy, bước test tay, kết quả kỳ vọng) để reviewer tự tay kiểm chứng trước khi merge vào `main`.
