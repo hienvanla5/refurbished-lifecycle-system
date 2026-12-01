@@ -1,4 +1,11 @@
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
 import bcrypt
+from jose import JWTError, jwt
+
+from app.core.config import settings
+from app.core.exceptions import UnauthorizedError
 
 
 def hash_password(plain_password: str) -> str:
@@ -22,3 +29,44 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
         return bcrypt.checkpw(encoded, password_hash.encode("utf-8"))
     except ValueError:
         return False
+
+
+def create_access_token(
+    subject: str,
+    role: str,
+    username: str,
+    expires_minutes: int | None = None,
+) -> tuple[str, int]:
+    """Tạo JWT Access Token kèm `sub`, `role`, `username`, `iat`, `exp` và thời hạn (giây)."""
+    minutes = (
+        settings.ACCESS_TOKEN_EXPIRE_MINUTES
+        if expires_minutes is None
+        else expires_minutes
+    )
+    now = datetime.now(UTC)
+    expire_at = now + timedelta(minutes=minutes)
+    payload: dict[str, Any] = {
+        "sub": subject,
+        "role": role,
+        "username": username,
+        "iat": int(now.timestamp()),
+        "exp": int(expire_at.timestamp()),
+    }
+    token = jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+    return token, minutes * 60
+
+
+def decode_access_token(token: str) -> dict[str, Any]:
+    """Giải mã và xác thực chữ ký/hạn dùng JWT Access Token."""
+    try:
+        payload = jwt.decode(
+            token,
+            settings.JWT_SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITHM],
+        )
+    except JWTError as exc:
+        raise UnauthorizedError("Token xác thực không hợp lệ hoặc đã hết hạn") from exc
+
+    if not payload.get("sub") or not payload.get("role"):
+        raise UnauthorizedError("Token thiếu thông tin định danh hoặc vai trò")
+    return payload
