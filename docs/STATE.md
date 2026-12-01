@@ -4,9 +4,9 @@
 
 ## Current Phase
 - **Active Sprint:** Tuần 3 (26/11/2026 – 02/12/2026) — Backend Foundation, Schema 14 bảng & Khung Web/Android
-- **Project Snapshot:** `17/95` tasks hoàn thành (`13/95` trên WBS Excel trước khi cập nhật sheet Tuần 3), `0` đang làm dở, `78` chưa thực hiện (`311 SP` tổng)
-- **Last Completed Tasks:** `BE-009` (Alembic Migration `0001`: khởi tạo 14 bảng thật lên PostgreSQL `device_lifecycle_db`, Partial Unique Index IMEI, 11 Indexes & 3 Triggers khóa bất biến BR-04)
-- **Next Recommended Tasks:** `BE-010` (Seed 25 tiêu chí BM-02 + 3 users + 3 models) -> `BE-011` (JWT & RBAC) -> `WEB-004` / `AND-004`
+- **Project Snapshot:** `18/95` tasks hoàn thành (`13/95` trên WBS Excel trước khi cập nhật sheet Tuần 3), `0` đang làm dở, `77` chưa thực hiện (`311 SP` tổng)
+- **Last Completed Tasks:** `BE-010` (Seed nền idempotent: 25 tiêu chí `BM-02`, 3 tài khoản `admin`/`salesperson`/`technician`, 3 dòng máy `SMARTPHONE`/`TABLET_SIM` & tiện ích băm `bcrypt`)
+- **Next Recommended Tasks:** `BE-011` (JWT, `/auth/login`, `/auth/me` & RBAC) -> `WEB-004` (Axios Interceptor & Layout) -> `WEB-005` / `AND-004`
 
 ## Decisions & Sync Notes
 - **A1 (WBS & Word Errata):** Giữ nguyên file Word `.docx` gốc; mọi sai lệch giữa Báo cáo và thiết kế chuẩn được ghi trong `docs/Bảng Đối Soát & Chỉnh Sửa Đồng Bộ Báo Cáo ĐATN.md`.
@@ -19,12 +19,12 @@
   - `backend/` chuẩn hóa `pyproject.toml`, `core/config.py` (`pydantic-settings` đọc `backend/.env`), `core/logging.py`, `core/exceptions.py`, `db/base.py`, `db/session.py`, `schemas/common.py` (`ApiResponse[T]`, `ErrorResponse`), `api/v1/router.py` (`/api/v1/health`).
   - `backend/app/models/` đã có đủ 14 ORM Models (`ALL_MODELS`) + 9 `StrEnum` khớp `docs/specs/02-database-schema.sql` (dùng `passive_deletes="all"` bảo toàn `ON DELETE RESTRICT`, test PostgreSQL chạy trong schema cô lập để giữ `public` sạch cho `BE-009`); cột `client_offline_id` (`TR-03`) dự kiến bổ sung qua migration khi triển khai `BE-020`.
   - `backend/alembic/` (`alembic.ini`, `env.py`, revision `0001_initial_schema.py`) đã được cấu hình và chạy `make db-migrate` (`0001 (head)`) tạo đủ 14 bảng + `alembic_version`, 11 indexes và 3 triggers `BR-04` trên `device_lifecycle_db`.
+  - `backend/app/db/seed.py` & `backend/app/core/security.py`: nạp idempotent 25 tiêu chí `CK01–CK25` từ `docs/specs/05-checklist-bm02.json` (`CK25 is_critical=true`), 3 tài khoản mẫu (`admin`/`Admin@123`, `salesperson`/`Sales@123`, `technician`/`Tech@123` băm `bcrypt`) và 3 dòng máy ban đầu (`iPhone 14 Pro`, `Galaxy S23 Ultra`, `iPad Air 5 Wi-Fi + 5G`) qua `make db-seed`.
   - `docs/specs/openapi.json` đã cập nhật từ `backend/app/main.py` (`/` và `/api/v1/health` kèm schema `ApiResponse[HealthPayload]` & `ErrorResponse`).
 
 ## Active Week 3 Queue
 | Task ID | Sheet | Story ID | Status | Dependency / Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| `BE-010` | Backend | `RDL-01-US-001` | `TODO` | Phụ thuộc `BE-009` — Seed 25 tiêu chí từ `docs/specs/05-checklist-bm02.json`, 3 users, 3 models |
 | `BE-011` | Backend | `RDL-01-US-005` | `TODO` | Phụ thuộc `BE-007`, `BE-010` — JWT, bcrypt, `/auth/login`, `/auth/me`, RBAC + Pytest |
 | `WEB-004` | Web | `RDL-01-US-003` | `TODO` | Phụ thuộc `WEB-003` — Axios Interceptor, Layout Enterprise, tách `/trace/:qrCode` |
 | `WEB-005` | Web | `RDL-01-US-005` | `TODO` | Phụ thuộc `BE-011`, `WEB-004` — Login & Route Guard (`ADMIN` / `SALESPERSON` only) |
@@ -44,6 +44,7 @@
 | `BE-007` | `RDL-01-US-002` | `DONE` | 11 passed (`pytest` `TC-01`/`TC-02`) | JSON Envelope 4 trường (`ApiResponse`/`ErrorResponse`) + Global Exception Handler Bảng 3.7 (`400, 401, 403, 404, 409, 422, 503` + `500`) |
 | `BE-008` | `RDL-01-US-001` | `DONE` | 14 passed (`pytest`), `ruff` clean | Đủ 14 ORM Models + 9 `StrEnum` khớp `02-database-schema.sql`, `suggested_part_id`, Partial Unique IMEI, `ON DELETE RESTRICT` & test PostgreSQL schema cô lập |
 | `BE-009` | `RDL-01-US-001` | `DONE` | 17 passed (`pytest` `TC-01`..`TC-03`), `ruff` clean, `alembic check` clean | Alembic revision `0001` (`upgrade/downgrade`), 14 bảng trên `device_lifecycle_db`, Partial IMEI, 11 Indexes & 3 Triggers khóa bất biến `BR-04` |
+| `BE-010` | `RDL-01-US-001` | `DONE` | 19 passed (`pytest`), `ruff` clean, `make db-seed` idempotent | Nạp 25 tiêu chí `BM-02` (`CK25 critical`), 3 users (`admin`/`salesperson`/`technician` bcrypt) & 3 device models qua `app/db/seed.py` |
 | `WEB-001` | `RDL-07-US-002` | `DONE` | N/A (Survey) | Khảo sát `n = 54` (`Bảng 2.1b`, `Hình PL1.1–PL1.9`) |
 | `WEB-002` | `RDL-01-US-003` | `DONE` | N/A (Mockup) | Mockup Web Dashboard (`Hình 3.8–3.11`) & QR (`Hình 3.14`) |
 | `WEB-003` | `RDL-01-US-003` | `DONE` | Build pending | Khởi tạo `web-frontend` (`React 19 + Vite + AntD 6 + Axios + Router`) |
