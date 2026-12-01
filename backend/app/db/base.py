@@ -2,4 +2,4 @@ from sqlalchemy.orm import DeclarativeBase
 
 
 class Base(DeclarativeBase):
-    """Lớp cơ sở cho toàn bộ SQLAlchemy ORM models (triển khai chi tiết ở BE-008)."""
+    """Lớp cơ sở DeclarativeBase cho toàn bộ 14 SQLAlchemy ORM models."""
