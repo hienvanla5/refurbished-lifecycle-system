@@ -1,1 +1,5 @@
-"""Package tầng nghiệp vụ Services (State Machine BR-02, Scoring BR-03, QR, AI)."""
+"""Package chứa tầng Service xử lý logic nghiệp vụ hệ thống."""
+
+from app.services.auth_service import AuthService
+
+__all__ = ["AuthService"]

@@ -1,3 +1,9 @@
+from app.schemas.auth import (
+    AuthenticatedUserPayload,
+    ClientPlatform,
+    LoginRequest,
+    LoginTokenPayload,
+)
 from app.schemas.common import (
     ApiResponse,
     ErrorDetail,
@@ -9,9 +15,13 @@ from app.schemas.common import (
 
 __all__ = [
     "ApiResponse",
+    "AuthenticatedUserPayload",
+    "ClientPlatform",
     "ErrorDetail",
     "ErrorResponse",
     "HealthPayload",
+    "LoginRequest",
+    "LoginTokenPayload",
     "error_envelope",
     "success_response",
 ]
