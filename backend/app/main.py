@@ -1,20 +1,49 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-app = FastAPI(
-  title="Refurbished Device Lifecycle & Inspection API",
-  description="API Hệ thống quản lý kiểm định và truy xuất vòng đời thiết bị điện tử cũ",
-  version="1.0.0"
-)
+from app.api.v1.health import build_health_payload
+from app.api.v1.router import STANDARD_ERROR_RESPONSES, api_router
+from app.core.config import settings
+from app.core.exceptions import register_exception_handlers
+from app.core.logging import setup_logging
+from app.schemas.common import ApiResponse, HealthPayload, success_response
 
-app.add_middleware(
-  CORSMiddleware,
-  allow_origins=["*"],
-  allow_credentials=True,
-  allow_methods=["*"],
-  allow_headers=["*"],
-)
 
-@app.get("/")
-def health_check():
-  return {"status": "ok", "message": "Backend API is running"}
+def create_app() -> FastAPI:
+    """Khởi tạo ứng dụng FastAPI kèm cấu hình, CORS, Global Exception Handler và v1 Router."""
+    setup_logging(debug=settings.DEBUG)
+
+    application = FastAPI(
+        title=settings.APP_NAME,
+        description="API Hệ thống quản lý kiểm định và truy xuất vòng đời thiết bị điện tử cũ",
+        version=settings.APP_VERSION,
+        responses=STANDARD_ERROR_RESPONSES,
+    )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.CORS_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    register_exception_handlers(application)
+    application.include_router(api_router, prefix=settings.API_V1_PREFIX)
+
+    @application.get(
+        "/",
+        response_model=ApiResponse[HealthPayload],
+        tags=["System"],
+        summary="Root Health Check",
+    )
+    def health_check() -> ApiResponse[HealthPayload]:
+        return success_response(
+            data=build_health_payload(),
+            message="Backend API is running",
+        )
+
+    return application
+
+
+app = create_app()

@@ -1,7 +1,7 @@
 # WBS Snapshot (`docs/wbs/`)
 
 - **Nguồn đồng bộ:** `docs/Phân Rã Công Việc ĐATN - Refurbished Device Lifecycle & Inspection System.xlsx`
-- **Cập nhật lúc:** `2026-11-30 18:07:11`
+- **Cập nhật lúc:** `2026-12-01 14:08:37`
 - **Chỉ số nền:** `7` Roles | `10` Epics | `16` Business/Tech Rules | `36` User Stories | `75` Acceptance Criteria | **95 Tasks / 311 SP** (`13.7%` xong)
 
 ## Tổng hợp theo 4 Phân hệ

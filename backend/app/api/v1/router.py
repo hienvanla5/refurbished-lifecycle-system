@@ -1,0 +1,23 @@
+from fastapi import APIRouter, status
+
+from app.api.v1 import health
+from app.schemas.common import ErrorResponse
+
+STANDARD_ERROR_RESPONSES = {
+    status.HTTP_400_BAD_REQUEST: {"model": ErrorResponse, "description": "Yêu cầu không hợp lệ"},
+    status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse, "description": "Chưa xác thực"},
+    status.HTTP_403_FORBIDDEN: {"model": ErrorResponse, "description": "Không đủ quyền RBAC"},
+    status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "Không tìm thấy dữ liệu"},
+    status.HTTP_409_CONFLICT: {"model": ErrorResponse, "description": "Xung đột nghiệp vụ"},
+    status.HTTP_422_UNPROCESSABLE_CONTENT: {
+        "model": ErrorResponse,
+        "description": "Lỗi validation Pydantic",
+    },
+    status.HTTP_503_SERVICE_UNAVAILABLE: {
+        "model": ErrorResponse,
+        "description": "Dịch vụ tạm gián đoạn",
+    },
+}
+
+api_router = APIRouter(responses=STANDARD_ERROR_RESPONSES)
+api_router.include_router(health.router)

@@ -20,6 +20,7 @@ Chạy checklist này trước khi đánh dấu bất kỳ Task ID nào là `DON
   - `GET /qr-label` chỉ đọc; chuyển `READY_FOR_SALE` chỉ xảy ra tại `POST /mark-ready`.
 - [ ] **AI Reliability (`NFR-07`, `TR-09`):**
   - Timeout LLM cứng `<= 5.0s`, API Key chỉ đọc từ `.env`, luôn có nhánh fallback truy vấn trực tiếp `part_compatibilities`.
+- [ ] **UI/UX QA (chỉ áp dụng task `web-frontend/`, `android-app/`):** Đã kiểm tra dữ liệu biên xấu nhất (`break-ui`), rà soát `audit`/`polish` (`impeccable`), và kiểm chứng đa kích thước (`1440px`–`360px`) bằng `webapp-testing` (Playwright) với Web Dashboard / `/trace/:qrCode`.
 - [ ] **Đồng bộ Hợp đồng & Tài liệu:**
   - Nếu đổi API Backend: đã chạy `make export-openapi` cập nhật `docs/specs/openapi.json`.
   - Đã chạy lệnh kiểm chứng thực tế (`make test-be` / `make test-web` / `make test-android`) sau lần sửa cuối và cập nhật `docs/STATE.md`.
