@@ -4,9 +4,9 @@
 
 ## Current Phase
 - **Active Sprint:** Tuần 3 (26/11/2026 – 02/12/2026) — Backend Foundation, Schema 14 bảng & Khung Web/Android
-- **Project Snapshot (từ WBS Excel):** `13/95` tasks hoàn thành (`13.7%`), `1` đang thực hiện (`BE-006`), `81` chưa thực hiện (`311 SP` tổng)
-- **Last Completed Tasks:** `BE-005`, `WEB-003`, `AND-003`, `AI-002` (Hoàn tất giai đoạn Thiết kế & Khởi tạo Scaffold Tuần 1–2)
-- **Next Recommended Tasks:** `BE-006` (đang làm: cấu trúc Router–Service–Repository & `.env`) -> `BE-007` -> `BE-008` -> `BE-009` -> `BE-010` -> `BE-011`
+- **Project Snapshot:** `15/95` tasks hoàn thành (`13/95` trên WBS Excel trước khi cập nhật sheet Tuần 3), `0` đang làm dở, `80` chưa thực hiện (`311 SP` tổng)
+- **Last Completed Tasks:** `BE-006`, `BE-007` (Cấu trúc phân tầng Router–Service–Repository, `.env`/`pydantic-settings`, Logging, DB Session, JSON Envelope 4 trường & Global Exception Handler)
+- **Next Recommended Tasks:** `BE-008` (14 ORM Models) -> `BE-009` (Alembic Migration + Partial IMEI + 3 Triggers) -> `BE-010` (Seed 25 tiêu chí BM-02 + 3 users + 3 models) -> `BE-011` (JWT & RBAC)
 
 ## Decisions & Sync Notes
 - **A1 (WBS & Word Errata):** Giữ nguyên file Word `.docx` gốc; mọi sai lệch giữa Báo cáo và thiết kế chuẩn được ghi trong `docs/Bảng Đối Soát & Chỉnh Sửa Đồng Bộ Báo Cáo ĐATN.md`.
@@ -15,14 +15,13 @@
 - **A4 (CSDL & Quy tắc):** `BR-01` dùng Partial Unique Index cho `imei_1`/`imei_2` đang xử lý (`NOT IN ('RETURNED_TO_SELLER', 'SOLD')`); `BR-04` có đủ 3 Trigger PostgreSQL (`inspection_records`, `inspection_details`, `replacement_history`); tách 6 `BR-01..06` và 10 `TR-01..10`; tách `GET /qr-label` (chỉ đọc) với `POST /mark-ready`.
 - **A5 (Kế hoạch 10 tuần):** Feature Freeze cuối Tuần 8 (`Nên có` gồm User CRUD, Dashboard KPI, CRUD Model/Criteria/AuditLog, In-app Notifications dời sang Tuần 8); Tuần 9 là tuần đệm kiểm thử & chụp ảnh Chương 4; Tuần 10 đóng gói, báo cáo, slide & tập bảo vệ.
 - **Môi trường hiện tại:**
-  - Cấu trúc thực tế Monorepo: `backend/`, `web-frontend/`, `android-app/` (`docker-compose.yml` dùng service `db` với `postgres:15-alpine`).
-  - `docs/specs/openapi.json` đã export từ `backend/app/main.py` (mới có health-check `GET /`, cần `make export-openapi` mỗi khi thêm endpoint).
+  - Cấu trúc thực tế Monorepo: `backend/`, `web-frontend/`, `android-app/` (`docker-compose.yml` dùng service `db` với `postgres:15-alpine`, container `refurbished_postgres` đang chạy cổng `5432`).
+  - `backend/` chuẩn hóa `pyproject.toml`, `core/config.py` (`pydantic-settings` đọc `backend/.env`), `core/logging.py`, `core/exceptions.py`, `db/base.py`, `db/session.py`, `schemas/common.py` (`ApiResponse[T]`, `ErrorResponse`), `api/v1/router.py` (`/api/v1/health`).
+  - `docs/specs/openapi.json` đã cập nhật từ `backend/app/main.py` (`/` và `/api/v1/health` kèm schema `ApiResponse[HealthPayload]` & `ErrorResponse`).
 
 ## Active Week 3 Queue
 | Task ID | Sheet | Story ID | Status | Dependency / Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| `BE-006` | Backend | `RDL-01-US-002` | `IN_PROGRESS` | Hoàn thiện `api/v1`, `core/config.py`, `db`, `models`, `schemas`, `repositories`, `services` & `.env` |
-| `BE-007` | Backend | `RDL-01-US-002` | `TODO` | Phụ thuộc `BE-006` — JSON Envelope 4 trường + Global Exception Handler |
 | `BE-008` | Backend | `RDL-01-US-001` | `TODO` | Phụ thuộc `BE-006` — 14 ORM Models (có `suggested_part_id` & `ON DELETE RESTRICT`) |
 | `BE-009` | Backend | `RDL-01-US-001` | `TODO` | Phụ thuộc `BE-005`, `BE-008` — Alembic Migration + Partial IMEI + 6+ Indexes + 3 Triggers |
 | `BE-010` | Backend | `RDL-01-US-001` | `TODO` | Phụ thuộc `BE-009` — Seed 25 tiêu chí từ `docs/specs/05-checklist-bm02.json`, 3 users, 3 models |
@@ -41,6 +40,8 @@
 | `BE-003` | `RDL-01-US-002` | `DONE` | N/A (Design) | Hoàn thành Bảng 3.7 & Bảng 3.8; đồng bộ mở rộng tại `docs/specs/03-api-contract.md` |
 | `BE-004` | `RDL-01-US-002` | `DONE` | Verified import | Khởi tạo `backend/app/main.py` & `backend/requirements.txt` |
 | `BE-005` | `RDL-01-US-001` | `DONE` | Config present | Khởi tạo service `db` trong `docker-compose.yml` |
+| `BE-006` | `RDL-01-US-002` | `DONE` | 11 passed (`pytest`), `ruff` clean | Chuẩn hóa phân tầng `api/v1`, `core`, `db`, `models`, `schemas`, `repositories`, `services`, `pyproject.toml` & kết nối PostgreSQL |
+| `BE-007` | `RDL-01-US-002` | `DONE` | 11 passed (`pytest` `TC-01`/`TC-02`) | JSON Envelope 4 trường (`ApiResponse`/`ErrorResponse`) + Global Exception Handler Bảng 3.7 (`400, 401, 403, 404, 409, 422, 503` + `500`) |
 | `WEB-001` | `RDL-07-US-002` | `DONE` | N/A (Survey) | Khảo sát `n = 54` (`Bảng 2.1b`, `Hình PL1.1–PL1.9`) |
 | `WEB-002` | `RDL-01-US-003` | `DONE` | N/A (Mockup) | Mockup Web Dashboard (`Hình 3.8–3.11`) & QR (`Hình 3.14`) |
 | `WEB-003` | `RDL-01-US-003` | `DONE` | Build pending | Khởi tạo `web-frontend` (`React 19 + Vite + AntD 6 + Axios + Router`) |
