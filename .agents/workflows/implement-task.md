@@ -5,7 +5,7 @@
 ## Các bước bắt buộc
 
 0. **Tiền kiểm Git & Môi trường (Pre-flight — thực hiện trước khi sửa file):**
-   - **Tách nhánh Git:** Kiểm tra `git branch --show-current`. Cấm code hoặc commit trực tiếp trên `main`. Nếu đang ở `main` hoặc khác nhánh mục tiêu của task, tạo/chuyển sang nhánh mới `feat/<task-id>-<slug>` (chữ thường, ví dụ `feat/be-006-core-config` hoặc `feat/be-006-007-foundation`), trừ khi người dùng chỉ định làm tiếp trên nhánh đang mở.
+   - **Đồng bộ `main` & Tách nhánh Git:** Cấm code hoặc commit trực tiếp trên `main`. Kiểm tra `git branch --show-current` và trạng thái PR của nhánh hiện tại (nếu đang ở nhánh `feat/*` cũ, kiểm tra `gh pr list --head <branch> --state merged`). Trừ khi người dùng chỉ định làm tiếp trên nhánh đang mở: luôn chuyển về `main` -> `git pull --ff-only origin main` -> dọn nhánh local cũ đã merge (`git branch -d <old-branch>`) -> rồi mới tạo và chuyển sang nhánh mới `feat/<task-id>-<slug>` từ `main` mới nhất (chữ thường, ví dụ `feat/be-008-orm-models`; dùng `chore/<slug>` khi sửa cấu hình/quy trình ngoài WBS).
    - **Docker & CSDL (task Backend, AI, integration test):** Kiểm tra `docker info` và `docker compose ps`. Nếu container `db` chưa chạy thì chạy `make up-db`; trên Windows nếu Docker daemon tắt, thử khởi động Docker Desktop hoặc dừng lại báo rõ để người dùng bật Docker trước khi migrate/test.
    - **Tự cài thư viện còn thiếu:** Kiểm tra môi trường trước khi chạy code/test và tự cài gói thiếu theo `<module>/AGENTS.md` (Python dùng `backend/venv` và cập nhật `requirements.txt` / `requirements-dev.txt`; Web chạy `npm --prefix web-frontend install` nếu thiếu `node_modules` hoặc gói mới; Android đồng bộ Gradle).
    - **File `.env` & Bảo vệ `.gitignore`:** Kiểm tra các `.env` cần thiết (`backend/.env`, `web-frontend/.env`); nếu chưa có thì tự tạo từ `.env.example` khớp `docker-compose.yml` (hoặc tạo `.env.example` mẫu trước nếu thiếu). Luôn chạy `git check-ignore -v <file>` xác minh `.env` mới tạo đã bị chặn; nếu chưa bị chặn, bổ sung ngay vào `.gitignore` (giữ ngoại lệ `!.env.example`).
@@ -27,6 +27,14 @@
 5. **Đồng bộ OpenAPI & Tự soát Guardrails:**
    - Nếu có thay đổi Backend routes hoặc Pydantic schemas, chạy `make export-openapi` để cập nhật `docs/specs/openapi.json`.
    - Kiểm tra toàn bộ checklist trong `.agents/workflows/review-guardrails.md`.
-6. **Cập nhật Bộ nhớ & Báo cáo:**
+6. **Cập nhật Bộ nhớ & Báo cáo cho Reviewer:**
    - Cập nhật trạng thái `<TASK_ID>`, `Last Completed Task`, `Next Recommended Task`, và kết quả test vào `docs/STATE.md`.
-   - Báo cáo ngắn gọn cho người dùng: các file đã tạo/sửa, lệnh kiểm thử đã chạy và kết quả thực tế.
+   - Báo cáo ngắn gọn, dễ hiểu cho người dùng/reviewer gồm 3 mục rõ ràng:
+     - **Thay đổi chính:** các file chính vừa tạo/sửa (nhóm theo chức năng).
+     - **Kết quả kiểm thử thực tế:** lệnh đã chạy (`make test-be` / `make test-web` / `make test-android`, `make validate`...) và số lượng pass.
+     - **Hướng dẫn Reviewer tự kiểm tra:** 2–5 bước cụ thể, dễ làm nhất (nêu rõ điều kiện cần như `make up-db`, `make db-migrate` nếu có; lệnh chạy test; endpoint/màn hình cần mở và kết quả kỳ vọng) để reviewer tự tay kiểm chứng trước khi commit/merge.
+7. **Mở Pull Request cho Reviewer (khi commit/push xong hoặc được yêu cầu):**
+   - Tạo PR từ nhánh công việc vào `main` với PR Description ngắn gọn, tập trung giúp reviewer tự kiểm tra nhanh trước khi merge theo khung 3 mục:
+     - `## Tóm tắt`: 1–3 gạch đầu dòng nêu mục tiêu, Task ID và phạm vi chính (tránh kể lể dài dòng).
+     - `## Hướng dẫn Reviewer tự kiểm tra`: 2–5 bước copy-paste chạy được ngay (`make up-db` / migrate nếu cần -> chạy bộ test tự động -> thao tác test tay qua `curl`/Swagger `/docs`/Web UI/Android kèm kết quả mong đợi).
+     - `## Kiểm chứng & Checklist`: 1 dòng tóm tắt kết quả test/lint/build thực tế + checkbox ngắn gọn (không lộ `.env`/secret, đã sync `openapi.json` & `docs/STATE.md` nếu có).
