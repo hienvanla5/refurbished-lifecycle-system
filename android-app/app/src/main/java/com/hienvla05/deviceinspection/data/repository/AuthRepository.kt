@@ -1,0 +1,251 @@
+package com.hienvla05.deviceinspection.data.repository
+
+import com.google.gson.Gson
+import com.hienvla05.deviceinspection.data.local.DataStoreTokenStorage
+import com.hienvla05.deviceinspection.data.local.DeviceEnvironment
+import com.hienvla05.deviceinspection.data.local.TokenStorage
+import com.hienvla05.deviceinspection.data.remote.ApiException
+import com.hienvla05.deviceinspection.data.remote.EnvelopeParser
+import com.hienvla05.deviceinspection.data.remote.InspectionApiService
+import com.hienvla05.deviceinspection.data.remote.RetrofitClientFactory
+import com.hienvla05.deviceinspection.data.remote.dto.AuthenticatedUserDto
+import com.hienvla05.deviceinspection.data.remote.dto.HealthPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.LoginRequestDto
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.net.UnknownServiceException
+import javax.net.ssl.SSLException
+
+sealed interface SessionRestoreResult {
+    data object Unauthenticated : SessionRestoreResult
+    data class Authenticated(val user: AuthenticatedUserDto) : SessionRestoreResult
+    data class AuthenticatedOffline(val user: AuthenticatedUserDto) : SessionRestoreResult
+    data class Rejected(val message: String) : SessionRestoreResult
+}
+
+class AuthRepository(
+    private val tokenStorage: TokenStorage,
+    private val apiServiceFactory: (String) -> InspectionApiService,
+    private val gson: Gson = RetrofitClientFactory.sharedGson,
+    private val isPhysicalDeviceProvider: () -> Boolean = { !DeviceEnvironment.isEmulator() },
+    private val devLanUrlProvider: () -> String = { DataStoreTokenStorage.buildDevLanUrl() },
+) {
+    private val _sessionExpiredEvents = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val sessionExpiredEvents: SharedFlow<String> = _sessionExpiredEvents.asSharedFlow()
+
+    fun isPhysicalDevice(): Boolean = isPhysicalDeviceProvider()
+
+    fun devLanUrl(): String = devLanUrlProvider()
+
+    suspend fun notifyUnauthorized() {
+        tokenStorage.clearSession()
+        _sessionExpiredEvents.tryEmit("Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.")
+    }
+
+    suspend fun currentBaseUrl(): String = tokenStorage.getBaseUrl()
+
+    suspend fun updateBaseUrl(newBaseUrl: String): String {
+        tokenStorage.saveBaseUrl(newBaseUrl)
+        return tokenStorage.getBaseUrl()
+    }
+
+    suspend fun login(username: String, password: String): Result<AuthenticatedUserDto> {
+        val trimmedUser = username.trim()
+        if (trimmedUser.isEmpty() || password.isEmpty()) {
+            return Result.failure(ApiException(400, "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu."))
+        }
+
+        val activeBaseUrl = tokenStorage.getBaseUrl()
+        return executeNetworkCall(activeBaseUrl) { api ->
+            val response = api.login(
+                LoginRequestDto(
+                    username = trimmedUser,
+                    password = password,
+                    clientPlatform = CLIENT_PLATFORM_ANDROID,
+                ),
+            )
+            val payload = EnvelopeParser.unwrapSuccess(response, gson)
+            if (payload.user.role != ALLOWED_ANDROID_ROLE) {
+                tokenStorage.clearSession()
+                throw ApiException(statusCode = 403, message = ROLE_DENIED_MESSAGE)
+            }
+            tokenStorage.saveSession(payload.accessToken, payload.user)
+            payload.user
+        }
+    }
+
+    suspend fun restoreAndVerifySession(): SessionRestoreResult {
+        val token = tokenStorage.getAccessToken()
+        val storedUser = tokenStorage.getStoredUser()
+        if (token.isNullOrBlank()) {
+            return SessionRestoreResult.Unauthenticated
+        }
+
+        val activeBaseUrl = tokenStorage.getBaseUrl()
+        return try {
+            val api = apiServiceFactory(activeBaseUrl)
+            val response = api.getCurrentUser()
+            val verifiedUser = EnvelopeParser.unwrapSuccess(response, gson)
+            if (verifiedUser.role != ALLOWED_ANDROID_ROLE) {
+                tokenStorage.clearSession()
+                return SessionRestoreResult.Rejected(ROLE_DENIED_MESSAGE)
+            }
+            tokenStorage.saveSession(token, verifiedUser)
+            SessionRestoreResult.Authenticated(verifiedUser)
+        } catch (exc: ApiException) {
+            tokenStorage.clearSession()
+            SessionRestoreResult.Rejected(exc.message)
+        } catch (_: Exception) {
+            if (storedUser != null && storedUser.role == ALLOWED_ANDROID_ROLE) {
+                SessionRestoreResult.AuthenticatedOffline(storedUser)
+            } else {
+                SessionRestoreResult.Unauthenticated
+            }
+        }
+    }
+
+    suspend fun checkBackendHealth(): Result<HealthPayloadDto> {
+        val activeBaseUrl = tokenStorage.getBaseUrl()
+        return executeNetworkCall(activeBaseUrl) { api ->
+            val response = api.checkHealth(checkDb = true)
+            EnvelopeParser.unwrapSuccess(response, gson)
+        }
+    }
+
+    suspend fun logout() {
+        tokenStorage.clearSession()
+    }
+
+    private fun resolveCandidateUrls(primaryUrl: String): List<String> {
+        val normalizedPrimary = DataStoreTokenStorage.normalizeBaseUrl(primaryUrl)
+        if (!isPhysicalDeviceProvider()) {
+            return listOf(normalizedPrimary)
+        }
+
+        val devLan = devLanUrlProvider().let {
+            if (it.isBlank()) "" else DataStoreTokenStorage.normalizeBaseUrl(it)
+        }
+        val autoKnownUrls = buildSet {
+            add(DataStoreTokenStorage.EMULATOR_LOOPBACK_URL)
+            add(DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL)
+            if (devLan.isNotBlank()) add(devLan)
+        }
+        if (normalizedPrimary !in autoKnownUrls) {
+            return listOf(normalizedPrimary)
+        }
+
+        return buildList {
+            if (normalizedPrimary != DataStoreTokenStorage.EMULATOR_LOOPBACK_URL) {
+                add(normalizedPrimary)
+            }
+            if (devLan.isNotBlank() && devLan !in this) {
+                add(devLan)
+            }
+            if (DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL !in this) {
+                add(DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL)
+            }
+            if (isEmpty()) {
+                add(normalizedPrimary)
+            }
+        }
+    }
+
+    private suspend fun <T> executeNetworkCall(
+        baseUrl: String,
+        block: suspend (InspectionApiService) -> T,
+    ): Result<T> {
+        val normalizedPrimary = DataStoreTokenStorage.normalizeBaseUrl(baseUrl)
+        val candidates = resolveCandidateUrls(normalizedPrimary)
+        var lastIoException: IOException? = null
+        var lastAttemptedUrl = normalizedPrimary
+
+        for (candidate in candidates) {
+            lastAttemptedUrl = candidate
+            try {
+                val api = apiServiceFactory(candidate)
+                val result = block(api)
+                if (candidate != normalizedPrimary) {
+                    tokenStorage.saveBaseUrl(candidate)
+                }
+                return Result.success(result)
+            } catch (exc: ApiException) {
+                if (candidate != normalizedPrimary) {
+                    tokenStorage.saveBaseUrl(candidate)
+                }
+                return Result.failure(exc)
+            } catch (exc: IllegalArgumentException) {
+                return Result.failure(
+                    ApiException(
+                        statusCode = 0,
+                        message = exc.message ?: "Địa chỉ máy chủ API không hợp lệ: $candidate",
+                        isNetworkError = true,
+                    ),
+                )
+            } catch (exc: IOException) {
+                lastIoException = exc
+            } catch (exc: Exception) {
+                return Result.failure(
+                    ApiException(
+                        statusCode = 0,
+                        message = exc.message ?: "Đã xảy ra lỗi không xác định khi kết nối máy chủ.",
+                    ),
+                )
+            }
+        }
+
+        val ioErr = lastIoException
+            ?: IOException("Không thể kết nối tới ${candidates.joinToString(", ")}")
+        return Result.failure(
+            classifyConnectionException(
+                exc = ioErr,
+                primaryUrl = normalizedPrimary,
+                lastAttemptedUrl = lastAttemptedUrl,
+                attemptedUrls = candidates,
+            ),
+        )
+    }
+
+    private fun classifyConnectionException(
+        exc: IOException,
+        primaryUrl: String,
+        lastAttemptedUrl: String,
+        attemptedUrls: List<String>,
+    ): ApiException {
+        val isPhysical = isPhysicalDeviceProvider()
+        val usesEmulatorHost = primaryUrl.contains("10.0.2.2")
+        val usesLoopback = lastAttemptedUrl.contains("127.0.0.1") || lastAttemptedUrl.contains("localhost")
+        val triedSummary = attemptedUrls.joinToString(" -> ")
+
+        val detailMessage = when {
+            isPhysical && usesEmulatorHost && attemptedUrls.size == 1 ->
+                "Đang chạy trên máy thật nên không thể dùng 10.0.2.2 (chỉ dành cho Emulator). Hãy dùng IP LAN PC hoặc http://127.0.0.1:8000/ kèm 'adb reverse tcp:8000 tcp:8000'."
+            exc is UnknownServiceException || (exc.message?.contains("CLEARTEXT", ignoreCase = true) == true) ->
+                "Android đang chặn kết nối HTTP không mã hóa tới $lastAttemptedUrl (CLEARTEXT policy). Hãy chạy bản debug mới nhất hoặc cấu hình HTTPS."
+            exc is SSLException ->
+                "Lỗi bắt tay TLS/HTTPS khi kết nối tới $lastAttemptedUrl. Nếu máy chủ local chỉ chạy HTTP, hãy đổi sang http://."
+            exc is UnknownHostException ->
+                "Không phân giải được tên miền hoặc địa chỉ máy chủ: $lastAttemptedUrl. Kiểm tra lại IP/URL và Wi-Fi."
+            exc is ConnectException && usesLoopback ->
+                "Không kết nối được tới $triedSummary. Đảm bảo Backend chạy với '--host 0.0.0.0 --port 8000' (nhập IP LAN PC nếu Wireless Debugging làm rớt 'adb reverse')."
+            exc is ConnectException ->
+                "Kết nối tới $triedSummary bị từ chối. Hãy bật Backend với '--host 0.0.0.0 --port 8000' và kiểm tra Firewall trên máy tính."
+            exc is SocketTimeoutException ->
+                "Quá thời gian chờ phản hồi từ $triedSummary. Kiểm tra 2 thiết bị cùng Wi-Fi, Windows Firewall không chặn cổng 8000."
+            else ->
+                "Không kết nối được tới máy chủ API ($triedSummary). Kiểm tra địa chỉ máy chủ, cổng 8000 hoặc mạng Wi-Fi."
+        }
+        return ApiException(statusCode = 0, message = detailMessage, isNetworkError = true)
+    }
+
+    companion object {
+        const val CLIENT_PLATFORM_ANDROID = "ANDROID"
+        const val ALLOWED_ANDROID_ROLE = "TECHNICIAN"
+        const val ROLE_DENIED_MESSAGE =
+            "Ứng dụng Android chỉ dành riêng cho vai trò Kỹ thuật viên (TECHNICIAN). Admin và Salesperson vui lòng đăng nhập Web Dashboard."
+    }
+}
