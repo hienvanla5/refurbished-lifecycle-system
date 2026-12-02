@@ -19,18 +19,17 @@ export function ModuleScaffoldPage() {
     >
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 12 }}>
         <Tag color="cyan" style={{ margin: 0 }}>
-          {moduleMeta?.taskRef || 'WBS Web Module'}
+          {moduleMeta?.phaseStatus || 'Đang phát triển'}
         </Tag>
-        <Tag style={{ margin: 0 }}>{moduleMeta?.phaseStatus || 'Đang chờ triển khai'}</Tag>
       </div>
 
       <Typography.Title level={3} style={{ margin: '0 0 8px' }}>
-        {moduleMeta?.label || 'Phân hệ chức năng'}
+        {moduleMeta?.label || 'Chức năng đang hoàn thiện'}
       </Typography.Title>
 
       <Typography.Paragraph style={{ color: 'var(--text-secondary)', marginBottom: 20 }}>
         {moduleMeta?.description ||
-          'Màn hình nghiệp vụ này đã được gắn khung định tuyến và bảo vệ bởi Route Guard RBAC (WEB-004 / WEB-005).'}
+          'Chức năng này đang được hoàn thiện và sẽ mở sử dụng trong bản cập nhật tiếp theo.'}
       </Typography.Paragraph>
 
       <Button
@@ -38,7 +37,7 @@ export function ModuleScaffoldPage() {
         onClick={() => navigate('/admin')}
         className="app-touch-target"
       >
-        Quay lại Tổng quan làm việc
+        Quay lại Tổng quan
       </Button>
     </Card>
   );

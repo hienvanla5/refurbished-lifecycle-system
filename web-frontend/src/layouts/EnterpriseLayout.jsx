@@ -51,7 +51,7 @@ function BrandMark({ collapsed }) {
             RefurbCheck
           </div>
           <div style={{ fontSize: 11, color: '#94A3B8', lineHeight: 1.2 }}>
-            Lifecycle &amp; DPP Portal
+            Kiểm định &amp; Vòng đời Thiết bị
           </div>
         </div>
       )}
@@ -71,7 +71,7 @@ export function EnterpriseLayout() {
 
   const navItems = useMemo(() => getAccessibleNavItems(user?.role), [user?.role]);
   const activeItem = findNavItemByPath(location.pathname);
-  const roleInfo = ROLE_META[user?.role] || { shortLabel: user?.role || 'STAFF', tagColor: 'default' };
+  const roleInfo = ROLE_META[user?.role] || { shortLabel: 'Nhân sự', tagColor: 'default' };
   const avatarInitial = (user?.full_name || user?.username || '?').trim().charAt(0).toUpperCase();
 
   const menuItems = useMemo(
@@ -219,10 +219,10 @@ export function EnterpriseLayout() {
                       className="safe-truncate"
                       title={user?.full_name || user?.username}
                     >
-                      {user?.full_name || user?.username}
+                      {user?.full_name || 'Nhân sự'}
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--text-muted)' }} className="safe-truncate">
-                      @{user?.username}
+                      {roleInfo.label || 'Tài khoản nội bộ'}
                     </div>
                   </div>
                 </>

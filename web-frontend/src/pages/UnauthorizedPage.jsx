@@ -1,13 +1,11 @@
 import { Button, Card, Result } from 'antd';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../context/authContextStore';
 
 export function UnauthorizedPage() {
   const navigate = useNavigate();
-  const location = useLocation();
   const { isAuthenticated, user, logout } = useAuth();
-  const attemptedPath = location.state?.attemptedPath;
 
   return (
     <main
@@ -22,18 +20,16 @@ export function UnauthorizedPage() {
       <Card style={{ maxWidth: 520, width: '100%', borderRadius: 12 }}>
         <Result
           status="403"
-          title="Không có quyền truy cập (HTTP 403)"
+          title="Không có quyền truy cập"
           subTitle={
             user?.role === 'TECHNICIAN'
-              ? 'Vai trò TECHNICIAN chỉ được phép sử dụng ứng dụng Android chuyên dụng.'
-              : `Tài khoản vai trò ${user?.role || 'hiện tại'} không được cấp quyền truy cập${
-                  attemptedPath ? ` đường dẫn ${attemptedPath}` : ' khu vực này'
-                }.`
+              ? 'Tài khoản Kỹ thuật viên chỉ sử dụng trên ứng dụng Android chuyên dụng.'
+              : 'Tài khoản hiện tại không được phân quyền mở tính năng này.'
           }
           extra={[
             isAuthenticated ? (
               <Button key="home" type="primary" onClick={() => navigate('/admin')}>
-                Về trang chính của bạn
+                Về trang chủ
               </Button>
             ) : (
               <Button key="login" type="primary" onClick={() => navigate('/login')}>
@@ -42,7 +38,7 @@ export function UnauthorizedPage() {
             ),
             isAuthenticated && (
               <Button key="logout" onClick={() => logout(null)}>
-                Đăng xuất đổi tài khoản
+                Đổi tài khoản
               </Button>
             ),
           ]}
