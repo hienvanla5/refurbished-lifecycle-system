@@ -1,6 +1,6 @@
 from fastapi import APIRouter, status
 
-from app.api.v1 import auth, health
+from app.api.v1 import auth, devices, health
 from app.schemas.common import ErrorResponse
 
 STANDARD_ERROR_RESPONSES = {
@@ -22,3 +22,4 @@ STANDARD_ERROR_RESPONSES = {
 api_router = APIRouter(responses=STANDARD_ERROR_RESPONSES)
 api_router.include_router(health.router)
 api_router.include_router(auth.router)
+api_router.include_router(devices.router)
