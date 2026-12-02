@@ -4,10 +4,10 @@
 
 ## Current Phase
 - **Active Sprint:** Tuần 4 — Tiếp nhận thiết bị (`BM-01`) & Kiểm định (`BM-02`) (cụm Android `AND-004..006` đang tạm dừng chờ review lại)
-- **Project Snapshot:** `26/95` tasks hoàn thành (`25` trên `main` sau PR `#12`, `+1` `WEB-006` trên nhánh `feat/web-006-bm01-intake-form`), `3` đang sửa lỗi & tạm dừng chờ review lại (`AND-004`, `AND-005`, `AND-006` trên `feat/and-004-006-foundation-auth`), `66` chưa thực hiện (`311 SP` tổng)
-- **Last Completed Tasks:** `WEB-006` (`feat/web-006-bm01-intake-form`, chờ review/merge PR); trước đó `BE-015` (đã merge `main` qua PR `#12`)
+- **Project Snapshot:** `26/95` tasks hoàn thành (`26` trên `main` sau PR `#13`), `3` đang sửa lỗi & tạm dừng chờ review lại (`AND-004`, `AND-005`, `AND-006` trên `feat/and-004-006-foundation-auth`), `66` chưa thực hiện (`311 SP` tổng)
+- **Last Completed Tasks:** Chuẩn hóa UI Copy thuần tiếng Việt & ẩn mã nội bộ (`chore/web-ui-copy-cleanup` cho `AGENTS.md`, `web-frontend/AGENTS.md`, `android-app/AGENTS.md`, `.agents/workflows/*` và dọn giao diện `WEB-004`/`WEB-005`); trước đó `WEB-006` (đã merge `main` qua PR `#13`)
 - **Paused Branch Marker:** **`feat/and-004-006-foundation-auth`** (commit `4c2aec0`, ghi nhận qua PR `#8` từ `chore/mark-and-004-006-paused`) — chứa toàn bộ code `AND-004..006` và bản vá kết nối Wireless Debugging (`DEV_LAN_URL` auto-detect + failover `192.168.1.127:8000 <-> 127.0.0.1:8000`, `src/debug/res/xml/network_security_config.xml`, 9/9 JUnit pass). Khi xử lý các task Android liên quan (`AND-007+`) hoặc tiếp tục review sửa lỗi, bắt buộc **`git checkout feat/and-004-006-foundation-auth`** thay vì tách nhánh mới từ `main`.
-- **Next Recommended Tasks:** `chore/web-ui-copy-cleanup` (sau khi merge `WEB-006`: áp dụng chuẩn UI Copy thuần tiếng Việt & ẩn mã nội bộ từ bản vá cho `AGENTS.md`/`workflows` + dọn `WEB-004`/`WEB-005`), tiếp theo `WEB-007` (Upload & xem trước 4 ảnh góc `BM-01`), `WEB-008`, `BE-016`–`BE-017`, `AI-003`; nhánh Android (`AND-004..006`) tiếp tục review/merge trước khi làm `AND-007+`
+- **Next Recommended Tasks:** `WEB-007` (Upload & xem trước 4 ảnh góc + cảnh báo PII `BM-01`), `WEB-008` (Danh sách & Chi tiết thiết bị), `BE-016`–`BE-017` (Dockerfile Backend + Seed linh kiện sớm), `AI-003`; nhánh Android (`AND-004..006`) tiếp tục review/merge trước khi làm `AND-007+` (nhánh backend cho `AND-007` đã sẵn sàng từ `BE-014`/`BE-015`)
 
 ## Decisions & Sync Notes
 - **A1 (WBS & Word Errata):** Giữ nguyên file Word `.docx` gốc; mọi sai lệch giữa Báo cáo và thiết kế chuẩn được ghi trong `docs/Bảng Đối Soát & Chỉnh Sửa Đồng Bộ Báo Cáo ĐATN.md`.

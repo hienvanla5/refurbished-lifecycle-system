@@ -69,7 +69,7 @@ function normalizeAxiosError(error) {
   if (!error.response) {
     return new ApiError(
       0,
-      'Không thể kết nối tới máy chủ API. Vui lòng kiểm tra Backend hoặc mạng.',
+      'Không kết nối được tới máy chủ. Vui lòng kiểm tra mạng và thử lại.',
       [],
       true,
     );

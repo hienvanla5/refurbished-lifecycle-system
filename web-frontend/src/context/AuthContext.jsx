@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { authApi } from '../api/authApi';
 import { registerAuthHandlers, tokenStorage } from '../api/client';
+import { humanizeApiMessage } from '../constants/deviceMeta';
 import { WEB_ALLOWED_ROLES } from '../constants/navigation';
 import { AuthContext } from './authContextStore';
 
@@ -44,7 +45,7 @@ export function AuthProvider({ children }) {
         });
       },
       onGlobalError: (apiError) => {
-        message.error(apiError.message);
+        message.error(humanizeApiMessage(apiError.message) || apiError.message);
       },
     });
 
@@ -69,7 +70,7 @@ export function AuthProvider({ children }) {
         if (!WEB_ALLOWED_ROLES.includes(verifiedUser?.role)) {
           clearSession();
           setAuthNotice(
-            'Tài khoản TECHNICIAN chỉ được phép sử dụng trên ứng dụng Android chuyên dụng.',
+            'Tài khoản Kỹ thuật viên chỉ sử dụng trên ứng dụng Android chuyên dụng.',
           );
           return;
         }
@@ -81,7 +82,7 @@ export function AuthProvider({ children }) {
         if (!active) return;
         if (err.status === 403) {
           clearSession();
-          setAuthNotice(err.message);
+          setAuthNotice(humanizeApiMessage(err.message) || err.message);
         }
       })
       .finally(() => {
@@ -104,7 +105,7 @@ export function AuthProvider({ children }) {
       if (!WEB_ALLOWED_ROLES.includes(loggedInUser?.role)) {
         clearSession();
         throw new Error(
-          'Tài khoản TECHNICIAN chỉ được phép đăng nhập trên ứng dụng Android.',
+          'Tài khoản Kỹ thuật viên chỉ đăng nhập trên ứng dụng Android chuyên dụng.',
         );
       }
 

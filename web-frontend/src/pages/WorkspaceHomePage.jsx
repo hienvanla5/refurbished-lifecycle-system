@@ -15,26 +15,26 @@ export function WorkspaceHomePage() {
 
   const [healthState, setHealthState] = useState({
     loading: true,
-    statusText: 'Đang kiểm tra kết nối API...',
-    database: 'not_checked',
+    ready: false,
+    statusText: 'Đang kiểm tra kết nối máy chủ...',
     error: null,
   });
 
   const checkHealth = useCallback(async () => {
     setHealthState((prev) => ({ ...prev, loading: true, error: null }));
     try {
-      const res = await authApi.getHealth(true);
+      await authApi.getHealth(true);
       setHealthState({
         loading: false,
-        statusText: res.message || 'Backend API đang hoạt động',
-        database: res.data?.database || 'connected',
+        ready: true,
+        statusText: 'Hệ thống đang hoạt động bình thường',
         error: null,
       });
     } catch (err) {
       setHealthState({
         loading: false,
-        statusText: 'Không kết nối được tới máy chủ Backend',
-        database: 'unreachable',
+        ready: false,
+        statusText: 'Chưa kết nối được tới máy chủ',
         error: err.message,
       });
     }
@@ -48,7 +48,7 @@ export function WorkspaceHomePage() {
   }, [checkHealth]);
 
   const roleMeta = ROLE_META[user?.role] || {
-    label: user?.role,
+    label: 'Nhân sự nội bộ',
     tagColor: 'default',
     scopeSummary: '',
   };
@@ -59,7 +59,7 @@ export function WorkspaceHomePage() {
 
   const columns = [
     {
-      title: 'Phân hệ chức năng',
+      title: 'Chức năng',
       dataIndex: 'label',
       key: 'label',
       render: (value, record) => (
@@ -70,22 +70,15 @@ export function WorkspaceHomePage() {
       ),
     },
     {
-      title: 'Mã WBS',
-      dataIndex: 'taskRef',
-      key: 'taskRef',
-      width: 210,
-      render: (value) => (
-        <span className="mono-code" style={{ whiteSpace: 'nowrap' }}>
-          {value}
-        </span>
-      ),
-    },
-    {
-      title: 'Trạng thái',
+      title: 'Tình trạng',
       dataIndex: 'phaseStatus',
       key: 'phaseStatus',
-      width: 150,
-      render: (value) => <Tag style={{ margin: 0 }}>{value}</Tag>,
+      width: 160,
+      render: (value) => (
+        <Tag color={value === 'Sẵn sàng' ? 'green' : 'default'} style={{ margin: 0 }}>
+          {value}
+        </Tag>
+      ),
     },
     {
       title: 'Thao tác',
@@ -126,7 +119,7 @@ export function WorkspaceHomePage() {
         >
           <div style={{ minWidth: 0, flex: '1 1 260px' }}>
             <Typography.Title level={3} style={{ margin: '0 0 6px', fontSize: 22 }}>
-              Xin chào, {user?.full_name || user?.username}
+              Xin chào, {user?.full_name || 'Đồng nghiệp'}
             </Typography.Title>
             <Typography.Text style={{ color: 'var(--text-secondary)' }}>
               {roleMeta.scopeSummary}
@@ -138,22 +131,22 @@ export function WorkspaceHomePage() {
         </div>
 
         <Descriptions bordered size="small" column={{ xs: 1, sm: 2, md: 3 }}>
-          <Descriptions.Item label="Mã nhân sự">
-            <span className="mono-code">{user?.user_id}</span>
+          <Descriptions.Item label="Nhân sự">
+            <span>{user?.full_name || 'Chưa cập nhật'}</span>
           </Descriptions.Item>
-          <Descriptions.Item label="Tên đăng nhập">
-            <span className="mono-code">@{user?.username}</span>
+          <Descriptions.Item label="Vai trò">
+            <span>{roleMeta.label}</span>
           </Descriptions.Item>
-          <Descriptions.Item label="Xác thực JWT">
+          <Descriptions.Item label="Phiên làm việc">
             <Tag color="green" style={{ margin: 0 }}>
-              Hợp lệ (/auth/me)
+              Đang hoạt động
             </Tag>
           </Descriptions.Item>
         </Descriptions>
       </Card>
 
       <Card
-        title="Trạng thái kết nối Backend &amp; PostgreSQL"
+        title="Tình trạng kết nối hệ thống"
         extra={
           <Button
             size="small"
@@ -173,7 +166,7 @@ export function WorkspaceHomePage() {
           <Alert
             type="warning"
             showIcon
-            title="Chưa kết nối được API Backend"
+            title="Chưa kết nối được tới máy chủ"
             description={healthState.error}
           />
         ) : (
@@ -182,17 +175,16 @@ export function WorkspaceHomePage() {
             showIcon
             title={healthState.statusText}
             description={
-              <span>
-                Trạng thái CSDL PostgreSQL:{' '}
-                <strong className="mono-code">{healthState.database}</strong>
-              </span>
+              healthState.ready
+                ? 'Cơ sở dữ liệu đã sẵn sàng tiếp nhận thao tác.'
+                : 'Đang kiểm tra phản hồi từ máy chủ...'
             }
           />
         )}
       </Card>
 
       <Card
-        title={`Danh mục nghiệp vụ được cấp quyền (${accessibleModules.length} phân hệ)`}
+        title={`Chức năng dành cho bạn (${accessibleModules.length} mục)`}
         style={{
           borderRadius: 12,
           border: '1px solid var(--border-hairline)',
@@ -204,7 +196,7 @@ export function WorkspaceHomePage() {
             dataSource={accessibleModules}
             columns={columns}
             pagination={false}
-            scroll={{ x: 680 }}
+            scroll={{ x: 540 }}
           />
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -230,23 +222,17 @@ export function WorkspaceHomePage() {
                   }}
                 >
                   <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{item.label}</div>
-                  <Tag style={{ margin: 0 }}>{item.phaseStatus}</Tag>
+                  <Tag
+                    color={item.phaseStatus === 'Sẵn sàng' ? 'green' : 'default'}
+                    style={{ margin: 0 }}
+                  >
+                    {item.phaseStatus}
+                  </Tag>
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
                   {item.description}
                 </div>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 8,
-                    paddingTop: 4,
-                  }}
-                >
-                  <span className="mono-code" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    {item.taskRef}
-                  </span>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 4 }}>
                   <Button
                     size="small"
                     type="link"

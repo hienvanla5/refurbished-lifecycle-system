@@ -80,10 +80,10 @@ export function LoginPage() {
             </div>
             <div>
               <div style={{ fontWeight: 700, fontSize: 18, color: 'var(--text-primary)' }}>
-                RefurbCheck Portal
+                RefurbCheck
               </div>
               <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                Quản lý kiểm định &amp; vòng đời thiết bị điện tử cũ
+                Hệ thống Kiểm định &amp; Quản lý Thiết bị
               </div>
             </div>
           </div>
@@ -98,7 +98,7 @@ export function LoginPage() {
               color: 'var(--text-primary)',
             }}
           >
-            Đăng nhập Cổng Vận hành &amp; Quản trị
+            Đăng nhập Cổng Quản trị
           </Typography.Title>
 
           <Typography.Paragraph
@@ -109,7 +109,7 @@ export function LoginPage() {
               maxWidth: '58ch',
             }}
           >
-            Dành riêng cho nhân sự vận hành trên trình duyệt theo ma trận phân quyền RBAC.
+            Dùng tài khoản nội bộ được cấp để bắt đầu ca làm việc trên trình duyệt.
           </Typography.Paragraph>
 
           <div
@@ -124,13 +124,13 @@ export function LoginPage() {
             }}
           >
             <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-              Phân tách nền tảng theo vai trò
+              Hướng dẫn sử dụng theo công việc
             </div>
             <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-              <strong>ADMIN &amp; SALESPERSON:</strong> Đăng nhập tại đây để tiếp nhận BM-01, theo dõi vòng đời, phê duyệt xuất kho, khóa phiếu bất biến và bán lẻ.
+              <strong>Kinh doanh &amp; Quản trị:</strong> Đăng nhập tại đây để tiếp nhận máy, thỏa thuận giá, duyệt kho linh kiện, in tem QR và bán lẻ.
             </div>
             <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-              <strong>TECHNICIAN:</strong> Vui lòng sử dụng <strong>ứng dụng Android chuyên dụng</strong> để quét IMEI, chấm 25 hạng mục BM-02 và tra cứu trợ lý AI.
+              <strong>Kỹ thuật viên:</strong> Đăng nhập trực tiếp trên <strong>ứng dụng Android chuyên dụng</strong> để quét IMEI, kiểm tra máy và sửa chữa.
             </div>
           </div>
 
@@ -149,7 +149,7 @@ export function LoginPage() {
               }}
             >
               <QrCode size={16} aria-hidden="true" />
-              <span>Xem thử trang tra cứu QR công khai (/trace/:qrCode)</span>
+              <span>Xem thử trang tra cứu mã QR cho khách hàng</span>
               <ArrowRight size={15} aria-hidden="true" />
             </Link>
           </div>
@@ -194,7 +194,7 @@ export function LoginPage() {
               <Input
                 size="large"
                 prefix={<User size={16} color="#64748B" aria-hidden="true" />}
-                placeholder="Ví dụ: admin hoặc salesperson"
+                placeholder="Nhập tên đăng nhập"
                 autoComplete="username"
                 disabled={submitting}
               />

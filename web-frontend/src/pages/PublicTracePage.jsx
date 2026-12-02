@@ -38,10 +38,10 @@ export function PublicTracePage() {
             </div>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text-primary)' }}>
-                RefurbCheck DPP
+                Hộ chiếu Thiết bị
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                Hộ chiếu Sản phẩm Số Công khai
+                Thông tin kiểm định công khai
               </div>
             </div>
           </div>
@@ -54,14 +54,14 @@ export function PublicTracePage() {
         {isNotFoundDemo ? (
           <Card style={{ borderRadius: 12, border: '1px solid var(--border-hairline)' }}>
             <Typography.Title level={3} style={{ marginTop: 0, fontSize: 20 }}>
-              Không tìm thấy Hộ chiếu Sản phẩm Số
+              Không tìm thấy thông tin thiết bị
             </Typography.Title>
             <Typography.Paragraph style={{ color: 'var(--text-secondary)' }}>
-              Mã QR không tồn tại trong hệ thống hoặc thiết bị chưa được khóa bất biến để phát hành công khai.
+              Mã QR không tồn tại hoặc thiết bị chưa được khóa hồ sơ để mở bán công khai.
             </Typography.Paragraph>
             <Link to="/trace/demo-passport-01">
               <Button type="primary" className="app-touch-target">
-                Mở bản xem trước hợp lệ
+                Mở bản xem trước mẫu
               </Button>
             </Link>
           </Card>
@@ -85,7 +85,7 @@ export function PublicTracePage() {
                 }}
               >
                 <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>
-                  Mã định danh QR
+                  Mã tra cứu QR
                 </div>
                 <div className="mono-code" style={{ fontSize: 13, color: 'var(--text-primary)' }}>
                   {qrCode}
@@ -93,20 +93,22 @@ export function PublicTracePage() {
               </div>
 
               <Tag color={matchesHex64 ? 'cyan' : 'default'}>
-                {matchesHex64 ? 'Định dạng token 64 hex hợp lệ' : 'Chế độ xem trước khung Public Route'}
+                {matchesHex64
+                  ? 'Mã tra cứu hợp lệ — Sẵn sàng hiển thị hồ sơ'
+                  : 'Bản xem trước giao diện tra cứu'}
               </Tag>
             </Card>
 
             <Alert
               type="info"
               showIcon
-              title="Cam kết bảo vệ quyền riêng tư (BR-06)"
-              description="Trang công khai tách biệt hoàn toàn khỏi khu quản trị nội bộ, không yêu cầu đăng nhập và tuyệt đối không lưu hoặc hiển thị họ tên, SĐT hay số CCCD của người bán/người mua."
+              title="Cam kết bảo mật thông tin cá nhân"
+              description="Trang này hoàn toàn công khai, không yêu cầu đăng nhập và không hiển thị họ tên, SĐT hay giấy tờ của chủ máy trước đây."
             />
 
             <Card style={{ borderRadius: 12, border: '1px solid var(--border-hairline)' }}>
               <Typography.Title level={4} style={{ marginTop: 0, fontSize: 15 }}>
-                Thứ tự thông tin DPP (Triển khai đầy đủ ở BE-026 / WEB-015)
+                Thông tin hiển thị khi thiết bị mở bán
               </Typography.Title>
               <ol
                 style={{
@@ -117,11 +119,11 @@ export function PublicTracePage() {
                   lineHeight: 1.7,
                 }}
               >
-                <li>Tình trạng pin thực tế sau kiểm định / thay thế</li>
+                <li>Tình trạng pin thực tế sau kiểm tra</li>
                 <li>Lịch sử linh kiện đã thay thế (nếu có)</li>
-                <li>Điểm &amp; Hạng chất lượng đã khóa bất biến</li>
-                <li>Chính sách &amp; thời hạn bảo hành điện tử</li>
-                <li>Chi tiết 25 hạng mục BM-02 &amp; thư viện ảnh 4 góc</li>
+                <li>Điểm và xếp hạng chất lượng tổng thể</li>
+                <li>Thời hạn bảo hành điện tử đi kèm</li>
+                <li>Chi tiết 25 hạng mục kiểm tra và ảnh 4 góc</li>
               </ol>
             </Card>
           </>
@@ -139,7 +141,7 @@ export function PublicTracePage() {
             color: 'var(--text-muted)',
           }}
         >
-          <span>Refurbished Device Lifecycle System</span>
+          <span>Hệ thống Kiểm định &amp; Truy xuất Thiết bị</span>
           <Link
             to="/login"
             style={{
@@ -151,7 +153,7 @@ export function PublicTracePage() {
               textDecoration: 'none',
             }}
           >
-            <span>Cổng nhân sự</span>
+            <span>Đăng nhập nhân sự</span>
             <ArrowRight size={14} aria-hidden="true" />
           </Link>
         </footer>

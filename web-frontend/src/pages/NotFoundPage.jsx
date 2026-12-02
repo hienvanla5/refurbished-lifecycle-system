@@ -17,11 +17,11 @@ export function NotFoundPage() {
       <Card style={{ maxWidth: 520, width: '100%', borderRadius: 12 }}>
         <Result
           status="404"
-          title="Không tìm thấy trang (404)"
-          subTitle="Đường dẫn bạn truy cập không tồn tại hoặc đã được di chuyển."
+          title="Không tìm thấy trang"
+          subTitle="Đường dẫn bạn vừa mở không tồn tại hoặc đã được chuyển sang mục khác."
           extra={
             <Button type="primary" onClick={() => navigate('/admin')}>
-              Quay về trang chủ quản trị
+              Quay về trang chủ
             </Button>
           }
         />
