@@ -3,10 +3,11 @@
 > File bộ nhớ sống phục vụ bàn giao giữa các phiên làm việc của AI Agent. Đọc đầu phiên và cập nhật ngay sau khi hoàn thành mỗi Task ID.
 
 ## Current Phase
-- **Active Sprint:** Tuần 3 (26/11/2026 – 02/12/2026) — Backend Foundation, Schema 14 bảng & Khung Web/Android
-- **Project Snapshot:** `21/95` tasks hoàn thành (`13/95` trên WBS Excel trước khi cập nhật sheet Tuần 3), `0` đang làm dở, `74` chưa thực hiện (`311 SP` tổng)
-- **Last Completed Tasks:** `WEB-004`, `WEB-005` (Axios JWT Interceptor + JSON Envelope, AntD 6 Enterprise Sidebar/Drawer Layout tách `/trace/:qrCode`, Trang Đăng nhập & Route Guard `ADMIN`/`SALESPERSON` + Playwright QA 6 viewports)
-- **Next Recommended Tasks:** `AND-004` (Android Dependencies CameraX, ML Kit, Room, Retrofit, Navigation) -> `AND-005` (Retrofit Client & JSON Envelope DTO) -> `AND-006` (Android Login `TECHNICIAN` & DataStore JWT)
+- **Active Sprint:** Tuần 3 -> Tuần 4 (Backend & Web xong Tuần 3; cụm Android `AND-004..006` tạm dừng chờ review lại)
+- **Project Snapshot:** `21/95` tasks hoàn thành (`main`), `3` đang sửa lỗi & tạm dừng chờ review lại (`AND-004`, `AND-005`, `AND-006` trên nhánh `feat/and-004-006-foundation-auth`), `71` chưa thực hiện (`311 SP` tổng)
+- **Last Completed Tasks:** `WEB-004`, `WEB-005` (đã merge `main` qua PR `#7`); `AND-004..006` đang giữ trạng thái **Chờ review lại** trên nhánh `feat/and-004-006-foundation-auth`
+- **Paused Branch Marker:** **`feat/and-004-006-foundation-auth`** (commit `4c2aec0`) — chứa toàn bộ code `AND-004..006` và bản vá kết nối Wireless Debugging (`DEV_LAN_URL` auto-detect + failover `192.168.1.127:8000 <-> 127.0.0.1:8000`, `src/debug/res/xml/network_security_config.xml`, 9/9 JUnit pass). Khi xử lý các task Android liên quan (`AND-007+`) hoặc tiếp tục review sửa lỗi, bắt buộc **`git checkout feat/and-004-006-foundation-auth`** thay vì tách nhánh mới từ `main`.
+- **Next Recommended Tasks:** `BE-012` (từ `main`) -> `BE-013` -> `BE-014` -> `BE-015`, song song `WEB-006..009`, `AI-003`; nhánh Android (`AND-004..006`) tiếp tục review/merge trước khi làm `AND-007+`
 
 ## Decisions & Sync Notes
 - **A1 (WBS & Word Errata):** Giữ nguyên file Word `.docx` gốc; mọi sai lệch giữa Báo cáo và thiết kế chuẩn được ghi trong `docs/Bảng Đối Soát & Chỉnh Sửa Đồng Bộ Báo Cáo ĐATN.md`.
@@ -24,12 +25,30 @@
   - `web-frontend/` (`WEB-004`, `WEB-005`): `web-frontend/.env.example` & `.env`, `src/api/client.js` (Axios Bearer + unwrap 4-field Envelope + `401/403/409` handler), `src/context/AuthContext.jsx`, `src/components/auth/RouteGuards.jsx`, `src/layouts/EnterpriseLayout.jsx` (Sidebar Desktop + Drawer Mobile, ẩn menu trái quyền `SALESPERSON`), `src/pages/LoginPage.jsx` (`client_platform: 'WEB'`), `src/pages/PublicTracePage.jsx` (`/trace/:qrCode` Mobile-First tách biệt 0 auth).
   - `docs/specs/openapi.json` đã cập nhật từ `backend/app/main.py` (`4` paths gồm `/`, `/api/v1/health`, `/api/v1/auth/login`, `/api/v1/auth/me` kèm `BearerAuth` securityScheme).
 
-## Active Week 3 Queue
+## Paused / Pending Re-review (Android Tuần 3 — giữ code tại nhánh riêng)
+| Task ID | Branch | Story ID | Status | Dependency / Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `AND-004` | `feat/and-004-006-foundation-auth` | `RDL-01-US-004` | `PAUSED / CHỜ REVIEW LẠI` | Phụ thuộc `AND-003` — Đã cấu hình CameraX, ML Kit, Room (`ksp 2.3.6`), Retrofit, Coil, DataStore & `DEV_LAN_URL` auto-detect |
+| `AND-005` | `feat/and-004-006-foundation-auth` | `RDL-01-US-004` | `PAUSED / CHỜ REVIEW LẠI` | Phụ thuộc `AND-004` — Retrofit, `AuthInterceptor`, Envelope DTO, `src/debug` `network_security_config.xml`, failover Wi-Fi LAN <-> `adb reverse` (9/9 JUnit pass) |
+| `AND-006` | `feat/and-004-006-foundation-auth` | `RDL-01-US-005` | `PAUSED / CHỜ REVIEW LẠI` | Phụ thuộc `BE-011`, `AND-005` — Login `TECHNICIAN`-only, DataStore JWT, nút `Kiểm tra kết nối`; đã sửa lỗi Wireless Debugging trên Xiaomi `24069RA21C`, chờ review lại khi tiếp tục nhánh |
+
+## Active Week 4 Queue
 | Task ID | Sheet | Story ID | Status | Dependency / Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| `AND-004` | Android | `RDL-01-US-004` | `TODO` | Phụ thuộc `AND-003` — Dependencies CameraX, ML Kit, Room, Retrofit, Navigation |
-| `AND-005` | Android | `RDL-01-US-004` | `TODO` | Phụ thuộc `AND-004` — Retrofit Client, Auth Interceptor, JSON Envelope DTO |
-| `AND-006` | Android | `RDL-01-US-005` | `TODO` | Phụ thuộc `BE-011`, `AND-005` — Login (`TECHNICIAN` only) & DataStore JWT |
+| `BE-012` | Backend | `RDL-02-US-001` | `TODO` | Phụ thuộc `BE-009`, `BE-011` — `POST /devices/receive`, regex 15 số IMEI & Partial Unique `BR-01` |
+| `BE-013` | Backend | `RDL-02-US-002` | `TODO` | Phụ thuộc `BE-012` — Lưu `/app/uploads`, `POST /devices/{id}/images` & kiểm tra đủ 4 ảnh góc phía Server (`TR-01`) |
+| `BE-014` | Backend | `RDL-02-US-003` | `TODO` | Phụ thuộc `BE-012` — `GET /devices` & `GET /devices/{id}` (Masking CCCD/SĐT + Timeline) |
+| `BE-015` | Backend | `RDL-03-US-001` | `TODO` | Phụ thuộc `BE-013` — `POST /devices/{device_id}/start-inspection` (`INSPECTING`) & `GET /criteria` |
+| `BE-016` | Backend | `RDL-01-US-002` | `TODO` | Phụ thuộc `BE-006` — Dockerfile FastAPI Backend & cập nhật `docker-compose.yml` (`app-network`) |
+| `BE-017` | Backend | `RDL-06-US-001` | `TODO` | Phụ thuộc `BE-010` — Seed sớm 5 dòng máy, ~20 linh kiện kèm đơn giá & `PartCompatibility` |
+| `WEB-006` | Web | `RDL-02-US-001` | `TODO` | Phụ thuộc `BE-012`, `WEB-005` — Form `BM-01` hỗ trợ đầu đọc mã vạch USB & validate IMEI 15 số |
+| `WEB-007` | Web | `RDL-02-US-002` | `TODO` | Phụ thuộc `BE-013`, `WEB-006` — Upload & xem trước bắt buộc 4 ảnh góc + cảnh báo PII (`BM-01`) |
+| `WEB-008` | Web | `RDL-02-US-003` | `TODO` | Phụ thuộc `BE-014`, `WEB-005` — Danh sách thiết bị (9 trạng thái) & Chi tiết (Timeline + Masking PII) |
+| `WEB-009` | Web | `RDL-01-US-002` | `TODO` | Phụ thuộc `WEB-004` — Dockerfile multi-stage `vite build` phục vụ SPA qua Nginx (`try_files` cho `/trace/*`) |
+| `AND-007` | Android | `RDL-03-US-001` | `TODO` | Phụ thuộc `BE-015`, `AND-006` (cần quay lại `feat/and-004-006-foundation-auth` review & merge trước) — Hàng đợi `PENDING_INSPECTION` |
+| `AND-008` | Android | `RDL-03-US-001` | `TODO` | Phụ thuộc `AND-004`, `AND-007` — CameraX + ML Kit Barcode Scanning giải mã IMEI/QR (< 1s) |
+| `AND-009` | Android | `RDL-03-US-001` | `TODO` | Phụ thuộc `AND-008` — Chế độ OCR (ML Kit Text Recognition) đọc chuỗi 15 số IMEI (< 1s) |
+| `AI-003` | AI | `RDL-04-US-001` | `TODO` | Phụ thuộc `AI-002`, `BE-017` — Thử nghiệm Spike LLM Function Calling (đo latency, quota & fallback) |
 
 ## Completed Task Log
 | Task ID | Story ID | Status | Test Result | Notes |
