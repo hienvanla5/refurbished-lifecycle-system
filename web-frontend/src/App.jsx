@@ -14,6 +14,9 @@ const WorkspaceHomePage = lazy(() =>
 const ModuleScaffoldPage = lazy(() =>
   import('./pages/ModuleScaffoldPage').then((m) => ({ default: m.ModuleScaffoldPage })),
 );
+const IntakePage = lazy(() =>
+  import('./pages/IntakePage').then((m) => ({ default: m.IntakePage })),
+);
 const PublicTracePage = lazy(() =>
   import('./pages/PublicTracePage').then((m) => ({ default: m.PublicTracePage })),
 );
@@ -62,7 +65,7 @@ function App() {
           }
         >
           <Route index element={<WorkspaceHomePage />} />
-          <Route path="intake" element={<ModuleScaffoldPage />} />
+          <Route path="intake" element={<IntakePage />} />
           <Route path="devices" element={<ModuleScaffoldPage />} />
           <Route path="sales" element={<ModuleScaffoldPage />} />
           <Route path="warranties" element={<ModuleScaffoldPage />} />

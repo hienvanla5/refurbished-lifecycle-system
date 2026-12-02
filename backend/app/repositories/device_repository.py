@@ -70,6 +70,36 @@ class DeviceRepository:
     def get_model_by_id(session: Session, model_id: str) -> DeviceModel | None:
         return session.get(DeviceModel, model_id)
 
+    @classmethod
+    def list_device_models(
+        cls,
+        session: Session,
+        *,
+        device_type: str | None = None,
+        search: str | None = None,
+    ) -> list[DeviceModel]:
+        """Lấy danh mục dòng máy sắp xếp theo hãng, tên máy và dung lượng."""
+        stmt = select(DeviceModel)
+        if device_type is not None:
+            stmt = stmt.where(DeviceModel.device_type == device_type)
+        if search is not None and search.strip():
+            escaped = cls._escape_like_keyword(search.strip())
+            pattern = f"%{escaped}%"
+            stmt = stmt.where(
+                or_(
+                    DeviceModel.brand.ilike(pattern, escape="\\"),
+                    DeviceModel.model_name.ilike(pattern, escape="\\"),
+                    DeviceModel.storage_capacity.ilike(pattern, escape="\\"),
+                )
+            )
+        stmt = stmt.order_by(
+            DeviceModel.brand.asc(),
+            DeviceModel.model_name.asc(),
+            DeviceModel.storage_capacity.asc(),
+            DeviceModel.model_id.asc(),
+        )
+        return list(session.scalars(stmt).all())
+
     @staticmethod
     def get_customer_by_id(session: Session, customer_id: str) -> Customer | None:
         return session.get(Customer, customer_id)

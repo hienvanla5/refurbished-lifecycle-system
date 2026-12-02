@@ -14,6 +14,7 @@ from app.models import (
     DeviceImage,
     DeviceModel,
     DeviceStatus,
+    DeviceType,
     ImageType,
     InspectionRecord,
     OverallGrade,
@@ -30,6 +31,7 @@ from app.schemas.device import (
     DeviceInspectionSummaryPayload,
     DeviceListItemPayload,
     DeviceListPayload,
+    DeviceModelListPayload,
     DeviceModelSummaryPayload,
     DeviceReceivePayload,
     DeviceReceiveRequest,
@@ -821,3 +823,19 @@ class DeviceService:
             has_required_images=True,
             device_model=DeviceModelSummaryPayload.model_validate(device_model),
         )
+
+    @staticmethod
+    def list_device_models(
+        session: Session,
+        *,
+        device_type: DeviceType | None = None,
+        search: str | None = None,
+    ) -> DeviceModelListPayload:
+        """Lấy danh mục dòng máy hiện có phục vụ form tiếp nhận BM-01 và tra cứu."""
+        models = DeviceRepository.list_device_models(
+            session,
+            device_type=device_type.value if device_type is not None else None,
+            search=search,
+        )
+        items = [DeviceModelSummaryPayload.model_validate(model) for model in models]
+        return DeviceModelListPayload(total=len(items), items=items)

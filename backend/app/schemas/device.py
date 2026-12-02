@@ -458,6 +458,13 @@ class DeviceDetailPayload(BaseModel):
     timeline: list[DeviceTimelineEventPayload]
 
 
+class DeviceModelListPayload(BaseModel):
+    """Danh mục dòng máy hỗ trợ tiếp nhận BM-01 trả về cho GET /api/v1/device-models."""
+
+    total: int
+    items: list[DeviceModelSummaryPayload]
+
+
 class StartInspectionPayload(BaseModel):
     """Dữ liệu trả về khi Technician khóa nhận máy chuyển sang INSPECTING (TR-02)."""
 

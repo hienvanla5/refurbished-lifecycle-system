@@ -976,6 +976,142 @@
         }
       }
     },
+    "/api/v1/device-models": {
+      "get": {
+        "tags": [
+          "Device Catalog"
+        ],
+        "summary": "Danh mục dòng máy hỗ trợ tiếp nhận BM-01",
+        "description": "Trả về danh sách các dòng máy (Smartphone / Tablet hỗ trợ SIM) đã khai báo trong bảng `device_models` kèm dung lượng và `base_market_price` phục vụ lựa chọn model trên biểu mẫu tiếp nhận BM-01.",
+        "operationId": "list_device_models_api_v1_device_models_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "device_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DeviceType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tùy chọn lọc theo loại thiết bị (SMARTPHONE hoặc TABLET_SIM)",
+              "title": "Device Type"
+            },
+            "description": "Tùy chọn lọc theo loại thiết bị (SMARTPHONE hoặc TABLET_SIM)"
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tìm theo tên hãng, tên dòng máy hoặc dung lượng lưu trữ",
+              "title": "Search"
+            },
+            "description": "Tìm theo tên hãng, tên dòng máy hoặc dung lượng lưu trữ"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_DeviceModelListPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/criteria": {
       "get": {
         "tags": [
@@ -1360,6 +1496,37 @@
         },
         "type": "object",
         "title": "ApiResponse[DeviceListPayload]"
+      },
+      "ApiResponse_DeviceModelListPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviceModelListPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[DeviceModelListPayload]"
       },
       "ApiResponse_DeviceReceivePayload_": {
         "properties": {
@@ -2209,6 +2376,28 @@
         ],
         "title": "DeviceListPayload",
         "description": "Dữ liệu phân trang trả về cho GET /api/v1/devices."
+      },
+      "DeviceModelListPayload": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceModelSummaryPayload"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "DeviceModelListPayload",
+        "description": "Danh mục dòng máy hỗ trợ tiếp nhận BM-01 trả về cho GET /api/v1/device-models."
       },
       "DeviceModelSummaryPayload": {
         "properties": {
