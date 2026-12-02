@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.health import build_health_payload
 from app.api.v1.router import STANDARD_ERROR_RESPONSES, api_router
@@ -30,6 +31,13 @@ def create_app() -> FastAPI:
 
     register_exception_handlers(application)
     application.include_router(api_router, prefix=settings.API_V1_PREFIX)
+
+    settings.upload_path.mkdir(parents=True, exist_ok=True)
+    application.mount(
+        "/uploads",
+        StaticFiles(directory=str(settings.upload_path)),
+        name="uploads",
+    )
 
     @application.get(
         "/",

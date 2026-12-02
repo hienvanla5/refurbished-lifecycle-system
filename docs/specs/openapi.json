@@ -467,6 +467,124 @@
         ]
       }
     },
+    "/api/v1/devices/{device_id}/images": {
+      "post": {
+        "tags": [
+          "Device Intake & Lifecycle (BM-01)"
+        ],
+        "summary": "Tải ảnh thiết bị multipart và kiểm tra đủ 4 ảnh góc (TR-01)",
+        "description": "Lưu tệp ảnh JPG/PNG/WEBP vào thư mục uploads theo image_type (FRONT, BACK, LEFT_EDGE, RIGHT_EDGE, INSPECTION_DEFECT, WARRANTY_INTAKE) và ghi nhận vào bảng device_images. Đặt `confirm_queue=true` để xác nhận máy đã đủ 4 ảnh góc BM-01 vào hàng đợi kiểm định (trả HTTP 400 nếu còn thiếu).",
+        "operationId": "upload_device_image_api_v1_devices__device_id__images_post",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_device_image_api_v1_devices__device_id__images_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_DeviceImageUploadPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/": {
       "get": {
         "tags": [
@@ -591,6 +709,37 @@
         },
         "type": "object",
         "title": "ApiResponse[AuthenticatedUserPayload]"
+      },
+      "ApiResponse_DeviceImageUploadPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviceImageUploadPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[DeviceImageUploadPayload]"
       },
       "ApiResponse_DeviceReceivePayload_": {
         "properties": {
@@ -718,6 +867,32 @@
         "title": "AuthenticatedUserPayload",
         "description": "Thông tin nhân sự hiện hành trả về qua /auth/login và /auth/me (không chứa password_hash)."
       },
+      "Body_upload_device_image_api_v1_devices__device_id__images_post": {
+        "properties": {
+          "image_type": {
+            "$ref": "#/components/schemas/ImageType",
+            "description": "Loại ảnh thiết bị (4 góc BM-01, ảnh lỗi kiểm định hoặc ảnh bảo hành)"
+          },
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "Tệp ảnh định dạng JPG, PNG hoặc WEBP (tối đa 10MB)"
+          },
+          "confirm_queue": {
+            "type": "boolean",
+            "title": "Confirm Queue",
+            "description": "Đặt true để kiểm tra đủ cả 4 ảnh góc BM-01 trước khi vào hàng đợi (TR-01)",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "image_type",
+          "file"
+        ],
+        "title": "Body_upload_device_image_api_v1_devices__device_id__images_post"
+      },
       "CustomerType": {
         "type": "string",
         "enum": [
@@ -727,6 +902,100 @@
         ],
         "title": "CustomerType",
         "description": "Phân loại khách hàng giao dịch (bán máy cũ / mua máy / cả hai)."
+      },
+      "DeviceImageItemPayload": {
+        "properties": {
+          "image_id": {
+            "type": "string",
+            "title": "Image Id"
+          },
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "image_type": {
+            "$ref": "#/components/schemas/ImageType"
+          },
+          "image_url": {
+            "type": "string",
+            "title": "Image Url"
+          },
+          "uploaded_by": {
+            "type": "string",
+            "title": "Uploaded By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image_id",
+          "device_id",
+          "image_type",
+          "image_url",
+          "uploaded_by",
+          "created_at"
+        ],
+        "title": "DeviceImageItemPayload",
+        "description": "Thông tin một ảnh đã lưu trong bảng device_images."
+      },
+      "DeviceImageUploadPayload": {
+        "properties": {
+          "image": {
+            "$ref": "#/components/schemas/DeviceImageItemPayload"
+          },
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "has_required_images": {
+            "type": "boolean",
+            "title": "Has Required Images",
+            "description": "True khi thiết bị đã đủ 4 ảnh góc BM-01 (FRONT, BACK, LEFT_EDGE, RIGHT_EDGE)"
+          },
+          "ready_for_inspection_queue": {
+            "type": "boolean",
+            "title": "Ready For Inspection Queue",
+            "description": "True khi thiết bị ở trạng thái PENDING_INSPECTION và đã đủ 4 ảnh góc"
+          },
+          "uploaded_required_image_types": {
+            "items": {
+              "$ref": "#/components/schemas/ImageType"
+            },
+            "type": "array",
+            "title": "Uploaded Required Image Types"
+          },
+          "missing_image_types": {
+            "items": {
+              "$ref": "#/components/schemas/ImageType"
+            },
+            "type": "array",
+            "title": "Missing Image Types"
+          },
+          "total_images": {
+            "type": "integer",
+            "title": "Total Images"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image",
+          "device_id",
+          "status",
+          "has_required_images",
+          "ready_for_inspection_queue",
+          "uploaded_required_image_types",
+          "missing_image_types",
+          "total_images"
+        ],
+        "title": "DeviceImageUploadPayload",
+        "description": "Dữ liệu trả về sau khi upload ảnh thiết bị & đánh giá cổng 4 ảnh TR-01."
       },
       "DeviceModelSummaryPayload": {
         "properties": {
