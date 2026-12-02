@@ -13,6 +13,8 @@ from app.schemas.common import (
     success_response,
 )
 from app.schemas.device import (
+    DeviceImageItemPayload,
+    DeviceImageUploadPayload,
     DeviceModelSummaryPayload,
     DeviceReceivePayload,
     DeviceReceiveRequest,
@@ -24,6 +26,8 @@ __all__ = [
     "ApiResponse",
     "AuthenticatedUserPayload",
     "ClientPlatform",
+    "DeviceImageItemPayload",
+    "DeviceImageUploadPayload",
     "DeviceModelSummaryPayload",
     "DeviceReceivePayload",
     "DeviceReceiveRequest",

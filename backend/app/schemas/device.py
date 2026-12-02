@@ -252,3 +252,35 @@ class DeviceReceivePayload(BaseModel):
     created_at: datetime
     device_model: DeviceModelSummaryPayload
     seller: MaskedSellerPayload
+
+
+class DeviceImageItemPayload(BaseModel):
+    """Thông tin một ảnh đã lưu trong bảng device_images."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    image_id: str
+    device_id: str
+    image_type: ImageType
+    image_url: str
+    uploaded_by: str
+    created_at: datetime
+
+
+class DeviceImageUploadPayload(BaseModel):
+    """Dữ liệu trả về sau khi upload ảnh thiết bị & đánh giá cổng 4 ảnh TR-01."""
+
+    image: DeviceImageItemPayload
+    device_id: str
+    status: DeviceStatus
+    has_required_images: bool = Field(
+        description=(
+            "True khi thiết bị đã đủ 4 ảnh góc BM-01 (FRONT, BACK, LEFT_EDGE, RIGHT_EDGE)"
+        )
+    )
+    ready_for_inspection_queue: bool = Field(
+        description="True khi thiết bị ở trạng thái PENDING_INSPECTION và đã đủ 4 ảnh góc"
+    )
+    uploaded_required_image_types: list[ImageType]
+    missing_image_types: list[ImageType]
+    total_images: int

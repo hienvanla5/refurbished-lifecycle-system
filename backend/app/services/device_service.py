@@ -1,14 +1,16 @@
 from datetime import UTC, datetime
 
+from fastapi import UploadFile
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import ConflictError, NotFoundError
+from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 from app.models import (
     AuditLog,
     Customer,
     CustomerType,
     Device,
+    DeviceImage,
     DeviceModel,
     DeviceStatus,
     ImageType,
@@ -17,11 +19,14 @@ from app.models import (
 from app.models.common import generate_uuid_str
 from app.repositories import DeviceRepository
 from app.schemas.device import (
+    DeviceImageItemPayload,
+    DeviceImageUploadPayload,
     DeviceModelSummaryPayload,
     DeviceReceivePayload,
     DeviceReceiveRequest,
     MaskedSellerPayload,
 )
+from app.services.image_storage import ImageStorageService
 
 REQUIRED_FOUR_ANGLE_IMAGES: tuple[ImageType, ...] = (
     ImageType.FRONT,
@@ -29,6 +34,26 @@ REQUIRED_FOUR_ANGLE_IMAGES: tuple[ImageType, ...] = (
     ImageType.LEFT_EDGE,
     ImageType.RIGHT_EDGE,
 )
+
+_ALLOWED_UPLOAD_STATUSES: dict[ImageType, frozenset[str]] = {
+    ImageType.FRONT: frozenset({DeviceStatus.PENDING_INSPECTION.value}),
+    ImageType.BACK: frozenset({DeviceStatus.PENDING_INSPECTION.value}),
+    ImageType.LEFT_EDGE: frozenset({DeviceStatus.PENDING_INSPECTION.value}),
+    ImageType.RIGHT_EDGE: frozenset({DeviceStatus.PENDING_INSPECTION.value}),
+    ImageType.INSPECTION_DEFECT: frozenset(
+        {
+            DeviceStatus.INSPECTING.value,
+            DeviceStatus.REFURBISHING.value,
+            DeviceStatus.IN_WARRANTY.value,
+        }
+    ),
+    ImageType.WARRANTY_INTAKE: frozenset(
+        {
+            DeviceStatus.SOLD.value,
+            DeviceStatus.IN_WARRANTY.value,
+        }
+    ),
+}
 
 _MAX_RECEIPT_RETRIES = 5
 
@@ -289,4 +314,165 @@ class DeviceService:
                 masked_phone_number=mask_sensitive_tail(seller.phone_number) or "****",
                 masked_cccd_number=mask_sensitive_tail(seller.cccd_number),
             ),
+        )
+
+    @staticmethod
+    def _ensure_device_exists(session: Session, device_id: str) -> Device:
+        device = DeviceRepository.get_device_by_id(session, device_id)
+        if device is None:
+            raise NotFoundError(
+                f"Không tìm thấy thiết bị '{device_id}'",
+                errors=[
+                    {
+                        "field": "device_id",
+                        "message": "Hồ sơ thiết bị không tồn tại",
+                        "type": "device_not_found",
+                    }
+                ],
+            )
+        return device
+
+    @staticmethod
+    def evaluate_four_angle_status(
+        present_types: set[str],
+    ) -> tuple[list[ImageType], list[ImageType], bool]:
+        """Đánh giá trạng thái đủ 4 ảnh góc BM-01 (FRONT, BACK, LEFT_EDGE, RIGHT_EDGE)."""
+        uploaded = [
+            img_type for img_type in REQUIRED_FOUR_ANGLE_IMAGES if img_type.value in present_types
+        ]
+        missing = [
+            img_type
+            for img_type in REQUIRED_FOUR_ANGLE_IMAGES
+            if img_type.value not in present_types
+        ]
+        return uploaded, missing, len(missing) == 0
+
+    @classmethod
+    def ensure_four_angle_images_complete(
+        cls,
+        session: Session,
+        device_id: str,
+    ) -> list[ImageType]:
+        """Cổng TR-01: chặn đưa vào hàng đợi hoặc kiểm định nếu chưa đủ 4 ảnh góc BM-01."""
+        cls._ensure_device_exists(session, device_id)
+        present_types = DeviceRepository.get_uploaded_required_angle_types(session, device_id)
+        uploaded, missing, has_required = cls.evaluate_four_angle_status(present_types)
+        if not has_required:
+            missing_names = ", ".join(item.value for item in missing)
+            raise BadRequestError(
+                f"Thiết bị chưa đủ 4 ảnh góc bắt buộc BM-01 để vào hàng đợi kiểm định "
+                f"(còn thiếu: {missing_names})",
+                errors=[
+                    {
+                        "field": "image_type",
+                        "message": f"Còn thiếu ảnh góc bắt buộc: {missing_names}",
+                        "type": "missing_four_angle_images",
+                    }
+                ],
+            )
+        return uploaded
+
+    @classmethod
+    def upload_device_image(
+        cls,
+        session: Session,
+        *,
+        device_id: str,
+        image_type: ImageType,
+        upload_file: UploadFile,
+        actor: User,
+        confirm_queue: bool = False,
+    ) -> DeviceImageUploadPayload:
+        """Lưu ảnh multipart vào UPLOAD_DIR, ghi device_images & kiểm tra cổng TR-01."""
+        device = cls._ensure_device_exists(session, device_id)
+        allowed_statuses = _ALLOWED_UPLOAD_STATUSES[image_type]
+        if device.status not in allowed_statuses:
+            raise ConflictError(
+                f"Không thể tải ảnh loại '{image_type.value}' khi thiết bị đang ở trạng thái "
+                f"'{device.status}'",
+                errors=[
+                    {
+                        "field": "image_type",
+                        "message": (
+                            f"Trạng thái '{device.status}' không hợp lệ cho ảnh {image_type.value}"
+                        ),
+                        "type": "invalid_device_status_for_image",
+                    }
+                ],
+            )
+
+        saved_file = ImageStorageService.save_device_image(
+            device_id=device.device_id,
+            image_type=image_type,
+            upload_file=upload_file,
+        )
+
+        image_id = generate_uuid_str()
+        device_image = DeviceImage(
+            image_id=image_id,
+            device_id=device.device_id,
+            image_type=image_type.value,
+            image_url=saved_file.image_url,
+            uploaded_by=actor.user_id,
+        )
+        audit_log = AuditLog(
+            log_id=generate_uuid_str(),
+            actor_id=actor.user_id,
+            action="DEVICE_IMAGE_UPLOAD",
+            entity_name="device_images",
+            entity_id=image_id,
+            payload_json={
+                "device_id": device.device_id,
+                "image_type": image_type.value,
+                "image_url": saved_file.image_url,
+                "size_bytes": saved_file.size_bytes,
+                "confirm_queue": confirm_queue,
+            },
+        )
+
+        try:
+            DeviceRepository.add_device_image(session, device_image)
+            DeviceRepository.add_audit_log(session, audit_log)
+            session.flush()
+
+            present_types = DeviceRepository.get_uploaded_required_angle_types(
+                session, device.device_id
+            )
+            uploaded_required, missing_required, has_required = cls.evaluate_four_angle_status(
+                present_types
+            )
+            if confirm_queue and not has_required:
+                missing_names = ", ".join(item.value for item in missing_required)
+                raise BadRequestError(
+                    f"Chưa đủ 4 ảnh góc bắt buộc BM-01 để xác nhận đưa vào hàng đợi kiểm định "
+                    f"(còn thiếu: {missing_names})",
+                    errors=[
+                        {
+                            "field": "confirm_queue",
+                            "message": f"Còn thiếu ảnh góc bắt buộc: {missing_names}",
+                            "type": "missing_four_angle_images",
+                        }
+                    ],
+                )
+
+            total_images = DeviceRepository.count_device_images(session, device.device_id)
+            session.commit()
+            session.refresh(device_image)
+        except Exception:
+            session.rollback()
+            ImageStorageService.delete_quietly(saved_file.absolute_path)
+            raise
+
+        ready_for_queue = (
+            device.status == DeviceStatus.PENDING_INSPECTION.value and has_required
+        )
+        return DeviceImageUploadPayload(
+            image=DeviceImageItemPayload.model_validate(device_image),
+            device_id=device.device_id,
+            status=DeviceStatus(device.status),
+            has_required_images=has_required,
+            ready_for_inspection_queue=ready_for_queue,
+            uploaded_required_image_types=uploaded_required,
+            missing_image_types=missing_required,
+            total_images=total_images,
         )

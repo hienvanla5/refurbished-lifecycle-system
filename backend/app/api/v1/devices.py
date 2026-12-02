@@ -1,13 +1,14 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, status
+from fastapi import APIRouter, Body, Depends, File, Form, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_roles
 from app.db.session import get_db
-from app.models import User, UserRole
+from app.models import ImageType, User, UserRole
 from app.schemas import (
     ApiResponse,
+    DeviceImageUploadPayload,
     DeviceReceivePayload,
     DeviceReceiveRequest,
     success_response,
@@ -98,5 +99,62 @@ def receive_device(
     return success_response(
         data=device_payload,
         message="Tạo phiếu tiếp nhận thiết bị thành công",
+        code=status.HTTP_201_CREATED,
+    )
+
+
+@router.post(
+    "/{device_id}/images",
+    response_model=ApiResponse[DeviceImageUploadPayload],
+    status_code=status.HTTP_201_CREATED,
+    summary="Tải ảnh thiết bị multipart và kiểm tra đủ 4 ảnh góc (TR-01)",
+    description=(
+        "Lưu tệp ảnh JPG/PNG/WEBP vào thư mục uploads theo image_type "
+        "(FRONT, BACK, LEFT_EDGE, RIGHT_EDGE, INSPECTION_DEFECT, WARRANTY_INTAKE) "
+        "và ghi nhận vào bảng device_images. Đặt `confirm_queue=true` để xác nhận "
+        "máy đã đủ 4 ảnh góc BM-01 vào hàng đợi kiểm định (trả HTTP 400 nếu còn thiếu)."
+    ),
+)
+def upload_device_image(
+    device_id: str,
+    image_type: Annotated[
+        ImageType,
+        Form(description="Loại ảnh thiết bị (4 góc BM-01, ảnh lỗi kiểm định hoặc ảnh bảo hành)"),
+    ],
+    file: Annotated[
+        UploadFile,
+        File(description="Tệp ảnh định dạng JPG, PNG hoặc WEBP (tối đa 10MB)"),
+    ],
+    current_user: Annotated[
+        User,
+        Depends(require_roles(UserRole.SALESPERSON, UserRole.TECHNICIAN)),
+    ],
+    db: Annotated[Session, Depends(get_db)],
+    confirm_queue: Annotated[
+        bool,
+        Form(
+            description=(
+                "Đặt true để kiểm tra đủ cả 4 ảnh góc BM-01 trước khi vào hàng đợi (TR-01)"
+            )
+        ),
+    ] = False,
+) -> ApiResponse[DeviceImageUploadPayload]:
+    """Endpoint tải ảnh thiết bị multipart dành cho SALESPERSON và TECHNICIAN."""
+    upload_payload = DeviceService.upload_device_image(
+        session=db,
+        device_id=device_id,
+        image_type=image_type,
+        upload_file=file,
+        actor=current_user,
+        confirm_queue=confirm_queue,
+    )
+    msg = (
+        "Tải ảnh và hoàn tất đủ 4 ảnh góc BM-01 thành công"
+        if upload_payload.has_required_images
+        else "Tải ảnh thiết bị thành công"
+    )
+    return success_response(
+        data=upload_payload,
+        message=msg,
         code=status.HTTP_201_CREATED,
     )
