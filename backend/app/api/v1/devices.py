@@ -14,6 +14,7 @@ from app.schemas import (
     DeviceListPayload,
     DeviceReceivePayload,
     DeviceReceiveRequest,
+    StartInspectionPayload,
     success_response,
 )
 from app.services import DeviceService
@@ -251,4 +252,36 @@ def upload_device_image(
         data=upload_payload,
         message=msg,
         code=http_status.HTTP_201_CREATED,
+    )
+
+
+@router.post(
+    "/{device_id}/start-inspection",
+    response_model=ApiResponse[StartInspectionPayload],
+    status_code=http_status.HTTP_200_OK,
+    summary="Kỹ thuật viên khóa nhận máy kiểm định (PENDING_INSPECTION -> INSPECTING)",
+    description=(
+        "Chuyển trạng thái nguyên tử từ `PENDING_INSPECTION` sang `INSPECTING` bằng khóa hàng "
+        "`SELECT ... FOR UPDATE` nhằm chặn 2 kỹ thuật viên nhận kiểm trùng cùng một thiết bị "
+        "(HTTP 409, TR-02), đồng thời kiểm tra điều kiện đủ 4 ảnh góc BM-01 (TR-01)."
+    ),
+)
+def start_inspection(
+    device_id: str,
+    current_user: Annotated[
+        User,
+        Depends(require_roles(UserRole.TECHNICIAN)),
+    ],
+    db: Annotated[Session, Depends(get_db)],
+) -> ApiResponse[StartInspectionPayload]:
+    """Endpoint nhận máy kiểm định BM-02 dành riêng cho vai trò TECHNICIAN."""
+    start_payload = DeviceService.start_inspection(
+        session=db,
+        device_id=device_id,
+        actor=current_user,
+    )
+    return success_response(
+        data=start_payload,
+        message="Đã khóa nhận máy và bắt đầu kiểm định kỹ thuật",
+        code=http_status.HTTP_200_OK,
     )
