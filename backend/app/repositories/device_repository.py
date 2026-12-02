@@ -1,7 +1,19 @@
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app.models import AuditLog, Customer, Device, DeviceImage, DeviceModel, DeviceStatus, ImageType
+from app.models import (
+    AuditLog,
+    Customer,
+    Device,
+    DeviceImage,
+    DeviceModel,
+    DeviceStatus,
+    ImageType,
+    InspectionRecord,
+    ReplacementHistory,
+    SalesInvoice,
+    WarrantyTicket,
+)
 
 ACTIVE_IMEI_EXCLUDED_STATUSES: tuple[str, ...] = (
     DeviceStatus.RETURNED_TO_SELLER.value,
@@ -98,9 +110,9 @@ class DeviceRepository:
         return int(session.scalar(stmt) or 0)
 
     @staticmethod
-    def list_inspection_queue_devices(session: Session) -> list[Device]:
-        """Truy vấn hàng đợi PENDING_INSPECTION đã qua cổng kiểm tra đủ 4 ảnh góc (TR-01)."""
-        ready_device_ids = (
+    def _ready_for_inspection_device_ids_subquery():
+        """Subquery trả các device_id đã có đủ 4 ảnh góc BM-01 (TR-01)."""
+        return (
             select(DeviceImage.device_id)
             .where(DeviceImage.image_type.in_(REQUIRED_CORNER_IMAGE_TYPES))
             .group_by(DeviceImage.device_id)
@@ -109,12 +121,146 @@ class DeviceRepository:
                 == len(REQUIRED_CORNER_IMAGE_TYPES)
             )
         )
+
+    @staticmethod
+    def _escape_like_keyword(keyword: str) -> str:
+        return keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+    @classmethod
+    def list_inspection_queue_devices(cls, session: Session) -> list[Device]:
+        """Truy vấn hàng đợi PENDING_INSPECTION đã qua cổng kiểm tra đủ 4 ảnh góc (TR-01)."""
         stmt = (
             select(Device)
             .where(
                 Device.status == DeviceStatus.PENDING_INSPECTION.value,
-                Device.device_id.in_(ready_device_ids),
+                Device.device_id.in_(cls._ready_for_inspection_device_ids_subquery()),
             )
             .order_by(Device.created_at.asc(), Device.device_id.asc())
+        )
+        return list(session.scalars(stmt).all())
+
+    @classmethod
+    def list_devices(
+        cls,
+        session: Session,
+        *,
+        status: DeviceStatus | None = None,
+        search: str | None = None,
+        ready_for_inspection_queue: bool = False,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[Device], int]:
+        """Truy vấn danh sách thiết bị phân trang, lọc 9 trạng thái và tìm IMEI/Serial."""
+        conditions = []
+        if status is not None:
+            conditions.append(Device.status == status.value)
+        if ready_for_inspection_queue:
+            conditions.append(Device.status == DeviceStatus.PENDING_INSPECTION.value)
+            conditions.append(Device.device_id.in_(cls._ready_for_inspection_device_ids_subquery()))
+        if search:
+            cleaned = search.strip()
+            if cleaned:
+                pattern = f"%{cls._escape_like_keyword(cleaned)}%"
+                conditions.append(
+                    or_(
+                        Device.imei_1.ilike(pattern, escape="\\"),
+                        Device.imei_2.ilike(pattern, escape="\\"),
+                        Device.serial_number.ilike(pattern, escape="\\"),
+                        Device.receipt_code.ilike(pattern, escape="\\"),
+                    )
+                )
+
+        count_stmt = select(func.count()).select_from(Device).where(*conditions)
+        total = int(session.scalar(count_stmt) or 0)
+        if total == 0:
+            return [], 0
+
+        stmt = (
+            select(Device)
+            .options(
+                joinedload(Device.device_model),
+                joinedload(Device.seller),
+                selectinload(Device.images),
+                selectinload(Device.inspection_records),
+            )
+            .where(*conditions)
+            .order_by(Device.created_at.desc(), Device.device_id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        devices = list(session.scalars(stmt).unique().all())
+        return devices, total
+
+    @staticmethod
+    def get_device_with_lifecycle(session: Session, device_id: str) -> Device | None:
+        """Tải đầy đủ hồ sơ thiết bị cùng các bảng vòng đời phục vụ màn chi tiết."""
+        stmt = (
+            select(Device)
+            .options(
+                joinedload(Device.device_model),
+                joinedload(Device.seller),
+                joinedload(Device.receiver),
+                selectinload(Device.images),
+                selectinload(Device.inspection_records).joinedload(InspectionRecord.technician),
+                selectinload(Device.inspection_records).joinedload(InspectionRecord.approver),
+                selectinload(Device.replacement_histories).joinedload(
+                    ReplacementHistory.spare_part
+                ),
+                selectinload(Device.replacement_histories).joinedload(
+                    ReplacementHistory.approver
+                ),
+                selectinload(Device.replacement_histories).joinedload(
+                    ReplacementHistory.replacer
+                ),
+                joinedload(Device.sales_invoice).joinedload(SalesInvoice.buyer),
+                joinedload(Device.sales_invoice).joinedload(SalesInvoice.salesperson),
+                selectinload(Device.warranty_tickets).joinedload(WarrantyTicket.receiver),
+                selectinload(Device.warranty_tickets).joinedload(WarrantyTicket.technician),
+            )
+            .where(Device.device_id == device_id)
+        )
+        return session.scalars(stmt).unique().one_or_none()
+
+    @staticmethod
+    def list_device_audit_logs(session: Session, *, device: Device) -> list[AuditLog]:
+        """Lấy toàn bộ AuditLog gắn với thiết bị hoặc các bản ghi con thuộc vòng đời của nó."""
+        match_clauses = [
+            (AuditLog.entity_name == "devices") & (AuditLog.entity_id == device.device_id),
+            AuditLog.payload_json["device_id"].as_string() == device.device_id,
+        ]
+        image_ids = [img.image_id for img in device.images]
+        if image_ids:
+            match_clauses.append(
+                (AuditLog.entity_name == "device_images") & (AuditLog.entity_id.in_(image_ids))
+            )
+        record_ids = [rec.record_id for rec in device.inspection_records]
+        if record_ids:
+            match_clauses.append(
+                (AuditLog.entity_name == "inspection_records")
+                & (AuditLog.entity_id.in_(record_ids))
+            )
+        replacement_ids = [rep.replacement_id for rep in device.replacement_histories]
+        if replacement_ids:
+            match_clauses.append(
+                (AuditLog.entity_name == "replacement_history")
+                & (AuditLog.entity_id.in_(replacement_ids))
+            )
+        if device.sales_invoice is not None:
+            match_clauses.append(
+                (AuditLog.entity_name == "sales_invoices")
+                & (AuditLog.entity_id == device.sales_invoice.invoice_id)
+            )
+        ticket_ids = [ticket.ticket_id for ticket in device.warranty_tickets]
+        if ticket_ids:
+            match_clauses.append(
+                (AuditLog.entity_name == "warranty_tickets")
+                & (AuditLog.entity_id.in_(ticket_ids))
+            )
+
+        stmt = (
+            select(AuditLog)
+            .options(joinedload(AuditLog.actor))
+            .where(or_(*match_clauses))
+            .order_by(AuditLog.created_at.asc(), AuditLog.log_id.asc())
         )
         return list(session.scalars(stmt).all())

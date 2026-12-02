@@ -311,6 +311,289 @@
         ]
       }
     },
+    "/api/v1/devices": {
+      "get": {
+        "tags": [
+          "Device Intake & Lifecycle (BM-01)"
+        ],
+        "summary": "Danh sách thiết bị phân trang, lọc 9 trạng thái & tìm IMEI/Serial",
+        "description": "Truy vấn danh sách thiết bị có phân trang; hỗ trợ lọc theo 1 trong 9 trạng thái vòng đời (BR-02), tìm kiếm theo IMEI 1/2, Serial Number hoặc mã phiếu REC-..., và lọc riêng hàng đợi kiểm định đủ 4 ảnh góc (`ready_for_inspection_queue=true`).",
+        "operationId": "list_devices_api_v1_devices_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DeviceStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lọc theo 1 trong 9 trạng thái vòng đời (BR-02)",
+              "title": "Status"
+            },
+            "description": "Lọc theo 1 trong 9 trạng thái vòng đời (BR-02)"
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tìm theo IMEI 1, IMEI 2, Serial Number hoặc mã phiếu tiếp nhận",
+              "title": "Search"
+            },
+            "description": "Tìm theo IMEI 1, IMEI 2, Serial Number hoặc mã phiếu tiếp nhận"
+          },
+          {
+            "name": "ready_for_inspection_queue",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Đặt true để chỉ lấy máy ở PENDING_INSPECTION đã đủ 4 ảnh góc BM-01 (TR-01)",
+              "default": false,
+              "title": "Ready For Inspection Queue"
+            },
+            "description": "Đặt true để chỉ lấy máy ở PENDING_INSPECTION đã đủ 4 ảnh góc BM-01 (TR-01)"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Số trang cần lấy (bắt đầu từ 1)",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Số trang cần lấy (bắt đầu từ 1)"
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Số lượng thiết bị trên mỗi trang (1-100)",
+              "default": 20,
+              "title": "Page Size"
+            },
+            "description": "Số lượng thiết bị trên mỗi trang (1-100)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_DeviceListPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/devices/{device_id}": {
+      "get": {
+        "tags": [
+          "Device Intake & Lifecycle (BM-01)"
+        ],
+        "summary": "Chi tiết thiết bị, ảnh 4 góc, timeline tổng hợp & masking PII",
+        "description": "Trả về hồ sơ chi tiết thiết bị, danh sách ảnh, thông tin người bán đã che SĐT/CCCD (NFR-03), tóm tắt kiểm định/thay thế/hóa đơn/bảo hành và dòng thời gian sự kiện do LifecycleTimelineService tổng hợp từ 6 bảng nghiệp vụ & audit_logs.",
+        "operationId": "get_device_detail_api_v1_devices__device_id__get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_DeviceDetailPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/devices/receive": {
       "post": {
         "tags": [
@@ -710,6 +993,37 @@
         "type": "object",
         "title": "ApiResponse[AuthenticatedUserPayload]"
       },
+      "ApiResponse_DeviceDetailPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviceDetailPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[DeviceDetailPayload]"
+      },
       "ApiResponse_DeviceImageUploadPayload_": {
         "properties": {
           "success": {
@@ -740,6 +1054,37 @@
         },
         "type": "object",
         "title": "ApiResponse[DeviceImageUploadPayload]"
+      },
+      "ApiResponse_DeviceListPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviceListPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[DeviceListPayload]"
       },
       "ApiResponse_DeviceReceivePayload_": {
         "properties": {
@@ -903,6 +1248,241 @@
         "title": "CustomerType",
         "description": "Phân loại khách hàng giao dịch (bán máy cũ / mua máy / cả hai)."
       },
+      "DeviceDetailPayload": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "receipt_code": {
+            "type": "string",
+            "title": "Receipt Code"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "seller_id": {
+            "type": "string",
+            "title": "Seller Id"
+          },
+          "received_by": {
+            "type": "string",
+            "title": "Received By"
+          },
+          "received_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received By Name"
+          },
+          "imei_1": {
+            "type": "string",
+            "title": "Imei 1"
+          },
+          "imei_2": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imei 2"
+          },
+          "serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Number"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "accessories_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accessories Note"
+          },
+          "initial_condition_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initial Condition Note"
+          },
+          "qr_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qr Code"
+          },
+          "specs_json": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specs Json"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "has_required_images": {
+            "type": "boolean",
+            "title": "Has Required Images"
+          },
+          "ready_for_inspection_queue": {
+            "type": "boolean",
+            "title": "Ready For Inspection Queue"
+          },
+          "uploaded_required_image_types": {
+            "items": {
+              "$ref": "#/components/schemas/ImageType"
+            },
+            "type": "array",
+            "title": "Uploaded Required Image Types"
+          },
+          "missing_image_types": {
+            "items": {
+              "$ref": "#/components/schemas/ImageType"
+            },
+            "type": "array",
+            "title": "Missing Image Types"
+          },
+          "total_images": {
+            "type": "integer",
+            "title": "Total Images"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "device_model": {
+            "$ref": "#/components/schemas/DeviceModelSummaryPayload"
+          },
+          "seller": {
+            "$ref": "#/components/schemas/MaskedSellerPayload"
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceImageItemPayload"
+            },
+            "type": "array",
+            "title": "Images"
+          },
+          "latest_inspection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviceInspectionSummaryPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replacements": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceReplacementSummaryPayload"
+            },
+            "type": "array",
+            "title": "Replacements"
+          },
+          "sales_invoice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviceSalesSummaryPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warranty_tickets": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceWarrantySummaryPayload"
+            },
+            "type": "array",
+            "title": "Warranty Tickets"
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceTimelineEventPayload"
+            },
+            "type": "array",
+            "title": "Timeline"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "receipt_code",
+          "model_id",
+          "seller_id",
+          "received_by",
+          "imei_1",
+          "status",
+          "has_required_images",
+          "ready_for_inspection_queue",
+          "uploaded_required_image_types",
+          "missing_image_types",
+          "total_images",
+          "created_at",
+          "updated_at",
+          "device_model",
+          "seller",
+          "images",
+          "replacements",
+          "warranty_tickets",
+          "timeline"
+        ],
+        "title": "DeviceDetailPayload",
+        "description": "Hồ sơ chi tiết thiết bị, ảnh, tóm tắt vòng đời, timeline & masking PII."
+      },
       "DeviceImageItemPayload": {
         "properties": {
           "image_id": {
@@ -996,6 +1576,306 @@
         ],
         "title": "DeviceImageUploadPayload",
         "description": "Dữ liệu trả về sau khi upload ảnh thiết bị & đánh giá cổng 4 ảnh TR-01."
+      },
+      "DeviceInspectionSummaryPayload": {
+        "properties": {
+          "record_id": {
+            "type": "string",
+            "title": "Record Id"
+          },
+          "technician_id": {
+            "type": "string",
+            "title": "Technician Id"
+          },
+          "technician_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technician Name"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By"
+          },
+          "overall_score": {
+            "type": "integer",
+            "title": "Overall Score"
+          },
+          "overall_grade": {
+            "$ref": "#/components/schemas/OverallGrade"
+          },
+          "total_replacement_cost": {
+            "type": "string",
+            "title": "Total Replacement Cost"
+          },
+          "suggested_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Price"
+          },
+          "final_retail_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Retail Price"
+          },
+          "seller_agreed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seller Agreed"
+          },
+          "is_locked": {
+            "type": "boolean",
+            "title": "Is Locked"
+          },
+          "locked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "record_id",
+          "technician_id",
+          "overall_score",
+          "overall_grade",
+          "total_replacement_cost",
+          "is_locked",
+          "created_at"
+        ],
+        "title": "DeviceInspectionSummaryPayload",
+        "description": "Thông tin tóm tắt phiếu kiểm định gần nhất gắn với hồ sơ thiết bị."
+      },
+      "DeviceListItemPayload": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "receipt_code": {
+            "type": "string",
+            "title": "Receipt Code"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "imei_1": {
+            "type": "string",
+            "title": "Imei 1"
+          },
+          "imei_2": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imei 2"
+          },
+          "serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Number"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "has_required_images": {
+            "type": "boolean",
+            "title": "Has Required Images",
+            "description": "True khi thiết bị đã đủ 4 ảnh góc BM-01 (FRONT, BACK, LEFT_EDGE, RIGHT_EDGE)"
+          },
+          "ready_for_inspection_queue": {
+            "type": "boolean",
+            "title": "Ready For Inspection Queue",
+            "description": "True khi thiết bị đang ở PENDING_INSPECTION và đã đủ 4 ảnh góc"
+          },
+          "uploaded_required_image_types": {
+            "items": {
+              "$ref": "#/components/schemas/ImageType"
+            },
+            "type": "array",
+            "title": "Uploaded Required Image Types"
+          },
+          "missing_image_types": {
+            "items": {
+              "$ref": "#/components/schemas/ImageType"
+            },
+            "type": "array",
+            "title": "Missing Image Types"
+          },
+          "total_images": {
+            "type": "integer",
+            "title": "Total Images"
+          },
+          "thumbnail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Url",
+            "description": "Ảnh đại diện ưu tiên góc FRONT hoặc ảnh đầu tiên đã tải lên"
+          },
+          "latest_grade": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverallGrade"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Score"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "device_model": {
+            "$ref": "#/components/schemas/DeviceModelSummaryPayload"
+          },
+          "seller": {
+            "$ref": "#/components/schemas/MaskedSellerPayload"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "receipt_code",
+          "model_id",
+          "imei_1",
+          "status",
+          "has_required_images",
+          "ready_for_inspection_queue",
+          "uploaded_required_image_types",
+          "missing_image_types",
+          "total_images",
+          "created_at",
+          "updated_at",
+          "device_model",
+          "seller"
+        ],
+        "title": "DeviceListItemPayload",
+        "description": "Thông tin tóm tắt thiết bị trên danh sách tra cứu & hàng đợi kiểm định."
+      },
+      "DeviceListPayload": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceListItemPayload"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total_pages": {
+            "type": "integer",
+            "title": "Total Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "total_pages"
+        ],
+        "title": "DeviceListPayload",
+        "description": "Dữ liệu phân trang trả về cho GET /api/v1/devices."
       },
       "DeviceModelSummaryPayload": {
         "properties": {
@@ -1342,6 +2222,176 @@
           }
         }
       },
+      "DeviceReplacementSummaryPayload": {
+        "properties": {
+          "replacement_id": {
+            "type": "string",
+            "title": "Replacement Id"
+          },
+          "record_id": {
+            "type": "string",
+            "title": "Record Id"
+          },
+          "part_id": {
+            "type": "string",
+            "title": "Part Id"
+          },
+          "part_code": {
+            "type": "string",
+            "title": "Part Code"
+          },
+          "part_name": {
+            "type": "string",
+            "title": "Part Name"
+          },
+          "criteria_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criteria Id"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "unit_cost_snapshot": {
+            "type": "string",
+            "title": "Unit Cost Snapshot"
+          },
+          "approved_by": {
+            "type": "string",
+            "title": "Approved By"
+          },
+          "approved_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Name"
+          },
+          "replaced_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaced By"
+          },
+          "replaced_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaced By Name"
+          },
+          "replaced_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Replaced At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "replacement_id",
+          "record_id",
+          "part_id",
+          "part_code",
+          "part_name",
+          "quantity",
+          "unit_cost_snapshot",
+          "approved_by",
+          "replaced_at"
+        ],
+        "title": "DeviceReplacementSummaryPayload",
+        "description": "Thông tin một lần xuất kho / thay thế linh kiện trên thiết bị."
+      },
+      "DeviceSalesSummaryPayload": {
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "title": "Invoice Id"
+          },
+          "invoice_code": {
+            "type": "string",
+            "title": "Invoice Code"
+          },
+          "salesperson_id": {
+            "type": "string",
+            "title": "Salesperson Id"
+          },
+          "salesperson_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesperson Name"
+          },
+          "sale_price": {
+            "type": "string",
+            "title": "Sale Price"
+          },
+          "payment_method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "warranty_months": {
+            "type": "integer",
+            "title": "Warranty Months"
+          },
+          "warranty_start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Warranty Start Date"
+          },
+          "warranty_end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Warranty End Date"
+          },
+          "sold_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Sold At"
+          },
+          "buyer": {
+            "$ref": "#/components/schemas/MaskedSellerPayload"
+          }
+        },
+        "type": "object",
+        "required": [
+          "invoice_id",
+          "invoice_code",
+          "salesperson_id",
+          "sale_price",
+          "payment_method",
+          "warranty_months",
+          "warranty_start_date",
+          "warranty_end_date",
+          "sold_at",
+          "buyer"
+        ],
+        "title": "DeviceSalesSummaryPayload",
+        "description": "Thông tin hóa đơn bán lẻ & bảo hành điện tử (đã masking PII người mua)."
+      },
       "DeviceStatus": {
         "type": "string",
         "enum": [
@@ -1358,6 +2408,95 @@
         "title": "DeviceStatus",
         "description": "9 trạng thái tuần tự trong vòng đời thiết bị (BR-02)."
       },
+      "DeviceTimelineEventPayload": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "title": "Event Id"
+          },
+          "event_type": {
+            "type": "string",
+            "title": "Event Type"
+          },
+          "source_table": {
+            "type": "string",
+            "title": "Source Table"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "actor_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "event_type",
+          "source_table",
+          "source_id",
+          "title",
+          "description",
+          "occurred_at"
+        ],
+        "title": "DeviceTimelineEventPayload",
+        "description": "Một sự kiện trong dòng thời gian vòng đời do LifecycleTimelineService tổng hợp."
+      },
       "DeviceType": {
         "type": "string",
         "enum": [
@@ -1366,6 +2505,117 @@
         ],
         "title": "DeviceType",
         "description": "Loại thiết bị được hỗ trợ trong phạm vi hệ thống."
+      },
+      "DeviceWarrantySummaryPayload": {
+        "properties": {
+          "ticket_id": {
+            "type": "string",
+            "title": "Ticket Id"
+          },
+          "ticket_code": {
+            "type": "string",
+            "title": "Ticket Code"
+          },
+          "invoice_id": {
+            "type": "string",
+            "title": "Invoice Id"
+          },
+          "received_by": {
+            "type": "string",
+            "title": "Received By"
+          },
+          "received_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received By Name"
+          },
+          "technician_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technician Id"
+          },
+          "technician_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technician Name"
+          },
+          "issue_description": {
+            "type": "string",
+            "title": "Issue Description"
+          },
+          "intake_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intake Image Url"
+          },
+          "ticket_status": {
+            "$ref": "#/components/schemas/WarrantyTicketStatus"
+          },
+          "resolution_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Note"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ticket_id",
+          "ticket_code",
+          "invoice_id",
+          "received_by",
+          "issue_description",
+          "ticket_status",
+          "created_at"
+        ],
+        "title": "DeviceWarrantySummaryPayload",
+        "description": "Thông tin phiếu bảo hành điện tử gắn với thiết bị."
       },
       "ErrorDetail": {
         "properties": {
@@ -1611,6 +2861,27 @@
         "title": "MaskedSellerPayload",
         "description": "Thông tin người bán đã masking SĐT/CCCD theo quy tắc bảo vệ PII (BR-06, NFR-03)."
       },
+      "OverallGrade": {
+        "type": "string",
+        "enum": [
+          "A",
+          "B",
+          "C",
+          "REJECTED"
+        ],
+        "title": "OverallGrade",
+        "description": "Phân hạng chất lượng sau chấm điểm BM-02 (BR-03)."
+      },
+      "PaymentMethod": {
+        "type": "string",
+        "enum": [
+          "CASH",
+          "BANK_TRANSFER",
+          "CARD"
+        ],
+        "title": "PaymentMethod",
+        "description": "Phương thức thanh toán hóa đơn bán lẻ."
+      },
       "SellerReceiveInput": {
         "properties": {
           "full_name": {
@@ -1683,6 +2954,18 @@
         ],
         "title": "UserRole",
         "description": "Vai trò người dùng cho phân quyền RBAC."
+      },
+      "WarrantyTicketStatus": {
+        "type": "string",
+        "enum": [
+          "RECEIVED",
+          "DIAGNOSING",
+          "REPAIRING",
+          "COMPLETED",
+          "REJECTED"
+        ],
+        "title": "WarrantyTicketStatus",
+        "description": "Trạng thái xử lý phiếu bảo hành điện tử (TR-08)."
       }
     },
     "securitySchemes": {

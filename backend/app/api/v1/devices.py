@@ -1,14 +1,17 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, File, Form, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, Form, Query, UploadFile
+from fastapi import status as http_status
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_roles
 from app.db.session import get_db
-from app.models import ImageType, User, UserRole
+from app.models import DeviceStatus, ImageType, User, UserRole
 from app.schemas import (
     ApiResponse,
+    DeviceDetailPayload,
     DeviceImageUploadPayload,
+    DeviceListPayload,
     DeviceReceivePayload,
     DeviceReceiveRequest,
     success_response,
@@ -67,10 +70,101 @@ _RECEIVE_OPENAPI_EXAMPLES = {
 }
 
 
+@router.get(
+    "",
+    response_model=ApiResponse[DeviceListPayload],
+    status_code=http_status.HTTP_200_OK,
+    summary="Danh sách thiết bị phân trang, lọc 9 trạng thái & tìm IMEI/Serial",
+    description=(
+        "Truy vấn danh sách thiết bị có phân trang; hỗ trợ lọc theo 1 trong 9 trạng thái "
+        "vòng đời (BR-02), tìm kiếm theo IMEI 1/2, Serial Number hoặc mã phiếu REC-..., "
+        "và lọc riêng hàng đợi kiểm định đủ 4 ảnh góc (`ready_for_inspection_queue=true`)."
+    ),
+)
+def list_devices(
+    current_user: Annotated[
+        User,
+        Depends(require_roles(UserRole.ADMIN, UserRole.SALESPERSON, UserRole.TECHNICIAN)),
+    ],
+    db: Annotated[Session, Depends(get_db)],
+    status: Annotated[
+        DeviceStatus | None,
+        Query(description="Lọc theo 1 trong 9 trạng thái vòng đời (BR-02)"),
+    ] = None,
+    search: Annotated[
+        str | None,
+        Query(
+            max_length=100,
+            description="Tìm theo IMEI 1, IMEI 2, Serial Number hoặc mã phiếu tiếp nhận",
+        ),
+    ] = None,
+    ready_for_inspection_queue: Annotated[
+        bool,
+        Query(
+            description=(
+                "Đặt true để chỉ lấy máy ở PENDING_INSPECTION đã đủ 4 ảnh góc BM-01 (TR-01)"
+            )
+        ),
+    ] = False,
+    page: Annotated[
+        int,
+        Query(ge=1, description="Số trang cần lấy (bắt đầu từ 1)"),
+    ] = 1,
+    page_size: Annotated[
+        int,
+        Query(ge=1, le=100, description="Số lượng thiết bị trên mỗi trang (1-100)"),
+    ] = 20,
+) -> ApiResponse[DeviceListPayload]:
+    """Endpoint tra cứu danh sách thiết bị dành cho ADMIN, SALESPERSON và TECHNICIAN."""
+    _ = current_user
+    list_payload = DeviceService.list_devices(
+        db,
+        status=status,
+        search=search,
+        ready_for_inspection_queue=ready_for_inspection_queue,
+        page=page,
+        page_size=page_size,
+    )
+    return success_response(
+        data=list_payload,
+        message="Lấy danh sách thiết bị thành công",
+        code=http_status.HTTP_200_OK,
+    )
+
+
+@router.get(
+    "/{device_id}",
+    response_model=ApiResponse[DeviceDetailPayload],
+    status_code=http_status.HTTP_200_OK,
+    summary="Chi tiết thiết bị, ảnh 4 góc, timeline tổng hợp & masking PII",
+    description=(
+        "Trả về hồ sơ chi tiết thiết bị, danh sách ảnh, thông tin người bán đã che SĐT/CCCD "
+        "(NFR-03), tóm tắt kiểm định/thay thế/hóa đơn/bảo hành và dòng thời gian sự kiện "
+        "do LifecycleTimelineService tổng hợp từ 6 bảng nghiệp vụ & audit_logs."
+    ),
+)
+def get_device_detail(
+    device_id: str,
+    current_user: Annotated[
+        User,
+        Depends(require_roles(UserRole.ADMIN, UserRole.SALESPERSON, UserRole.TECHNICIAN)),
+    ],
+    db: Annotated[Session, Depends(get_db)],
+) -> ApiResponse[DeviceDetailPayload]:
+    """Endpoint xem chi tiết thiết bị & timeline dành cho mọi vai trò đã xác thực."""
+    _ = current_user
+    detail_payload = DeviceService.get_device_detail(db, device_id=device_id)
+    return success_response(
+        data=detail_payload,
+        message="Lấy chi tiết thiết bị thành công",
+        code=http_status.HTTP_200_OK,
+    )
+
+
 @router.post(
     "/receive",
     response_model=ApiResponse[DeviceReceivePayload],
-    status_code=status.HTTP_201_CREATED,
+    status_code=http_status.HTTP_201_CREATED,
     summary="Tiếp nhận thiết bị cũ theo mẫu BM-01",
     description=(
         "Tạo hồ sơ tiếp nhận BM-01, kiểm tra định dạng IMEI 15 chữ số và quy tắc "
@@ -99,14 +193,14 @@ def receive_device(
     return success_response(
         data=device_payload,
         message="Tạo phiếu tiếp nhận thiết bị thành công",
-        code=status.HTTP_201_CREATED,
+        code=http_status.HTTP_201_CREATED,
     )
 
 
 @router.post(
     "/{device_id}/images",
     response_model=ApiResponse[DeviceImageUploadPayload],
-    status_code=status.HTTP_201_CREATED,
+    status_code=http_status.HTTP_201_CREATED,
     summary="Tải ảnh thiết bị multipart và kiểm tra đủ 4 ảnh góc (TR-01)",
     description=(
         "Lưu tệp ảnh JPG/PNG/WEBP vào thư mục uploads theo image_type "
@@ -156,5 +250,5 @@ def upload_device_image(
     return success_response(
         data=upload_payload,
         message=msg,
-        code=status.HTTP_201_CREATED,
+        code=http_status.HTTP_201_CREATED,
     )
