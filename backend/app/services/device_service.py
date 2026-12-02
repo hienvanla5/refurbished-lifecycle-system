@@ -1,3 +1,4 @@
+import math
 from datetime import UTC, datetime
 
 from fastapi import UploadFile
@@ -14,19 +15,31 @@ from app.models import (
     DeviceModel,
     DeviceStatus,
     ImageType,
+    InspectionRecord,
+    OverallGrade,
+    PaymentMethod,
     User,
+    WarrantyTicketStatus,
 )
 from app.models.common import generate_uuid_str
 from app.repositories import DeviceRepository
 from app.schemas.device import (
+    DeviceDetailPayload,
     DeviceImageItemPayload,
     DeviceImageUploadPayload,
+    DeviceInspectionSummaryPayload,
+    DeviceListItemPayload,
+    DeviceListPayload,
     DeviceModelSummaryPayload,
     DeviceReceivePayload,
     DeviceReceiveRequest,
-    MaskedSellerPayload,
+    DeviceReplacementSummaryPayload,
+    DeviceSalesSummaryPayload,
+    DeviceWarrantySummaryPayload,
 )
 from app.services.image_storage import ImageStorageService
+from app.services.lifecycle_timeline_service import LifecycleTimelineService
+from app.services.privacy import build_masked_customer
 
 REQUIRED_FOUR_ANGLE_IMAGES: tuple[ImageType, ...] = (
     ImageType.FRONT,
@@ -56,15 +69,6 @@ _ALLOWED_UPLOAD_STATUSES: dict[ImageType, frozenset[str]] = {
 }
 
 _MAX_RECEIPT_RETRIES = 5
-
-
-def mask_sensitive_tail(value: str | None, keep_last: int = 4) -> str | None:
-    """Che ký tự nhạy cảm đầu chuỗi và giữ lại `keep_last` ký tự cuối (BR-06, NFR-03)."""
-    if value is None:
-        return None
-    if len(value) <= keep_last:
-        return "*" * len(value)
-    return ("*" * (len(value) - keep_last)) + value[-keep_last:]
 
 
 class DeviceService:
@@ -307,13 +311,7 @@ class DeviceService:
             missing_image_types=list(REQUIRED_FOUR_ANGLE_IMAGES),
             created_at=created_device.created_at,
             device_model=DeviceModelSummaryPayload.model_validate(device_model),
-            seller=MaskedSellerPayload(
-                customer_id=seller.customer_id,
-                full_name=seller.full_name,
-                customer_type=CustomerType(seller.customer_type),
-                masked_phone_number=mask_sensitive_tail(seller.phone_number) or "****",
-                masked_cccd_number=mask_sensitive_tail(seller.cccd_number),
-            ),
+            seller=build_masked_customer(seller),
         )
 
     @staticmethod
@@ -475,4 +473,238 @@ class DeviceService:
             uploaded_required_image_types=uploaded_required,
             missing_image_types=missing_required,
             total_images=total_images,
+        )
+
+    @staticmethod
+    def _pick_thumbnail_url(images: list[DeviceImage]) -> str | None:
+        sorted_images = sorted(images, key=lambda img: (img.created_at, img.image_id))
+        for img in sorted_images:
+            if img.image_type == ImageType.FRONT.value:
+                return img.image_url
+        return sorted_images[0].image_url if sorted_images else None
+
+    @staticmethod
+    def _pick_latest_inspection(records: list[InspectionRecord]) -> InspectionRecord | None:
+        if not records:
+            return None
+        return max(records, key=lambda rec: (rec.created_at, rec.record_id))
+
+    @classmethod
+    def list_devices(
+        cls,
+        session: Session,
+        *,
+        status: DeviceStatus | None = None,
+        search: str | None = None,
+        ready_for_inspection_queue: bool = False,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> DeviceListPayload:
+        """Liệt kê danh sách thiết bị phân trang, lọc 9 trạng thái, tìm IMEI/Serial."""
+        devices, total = DeviceRepository.list_devices(
+            session,
+            status=status,
+            search=search,
+            ready_for_inspection_queue=ready_for_inspection_queue,
+            page=page,
+            page_size=page_size,
+        )
+        items: list[DeviceListItemPayload] = []
+        for device in devices:
+            present_types = {img.image_type for img in device.images}
+            uploaded_required, missing_required, has_required = cls.evaluate_four_angle_status(
+                present_types
+            )
+            latest_record = cls._pick_latest_inspection(device.inspection_records)
+            items.append(
+                DeviceListItemPayload(
+                    device_id=device.device_id,
+                    receipt_code=device.receipt_code,
+                    model_id=device.model_id,
+                    imei_1=device.imei_1,
+                    imei_2=device.imei_2,
+                    serial_number=device.serial_number,
+                    color=device.color,
+                    status=DeviceStatus(device.status),
+                    has_required_images=has_required,
+                    ready_for_inspection_queue=(
+                        device.status == DeviceStatus.PENDING_INSPECTION.value and has_required
+                    ),
+                    uploaded_required_image_types=uploaded_required,
+                    missing_image_types=missing_required,
+                    total_images=len(device.images),
+                    thumbnail_url=cls._pick_thumbnail_url(device.images),
+                    latest_grade=(
+                        OverallGrade(latest_record.overall_grade)
+                        if latest_record is not None
+                        else None
+                    ),
+                    latest_score=(
+                        latest_record.overall_score if latest_record is not None else None
+                    ),
+                    created_at=device.created_at,
+                    updated_at=device.updated_at,
+                    device_model=DeviceModelSummaryPayload.model_validate(device.device_model),
+                    seller=build_masked_customer(device.seller),
+                )
+            )
+
+        total_pages = math.ceil(total / page_size) if total > 0 else 0
+        return DeviceListPayload(
+            items=items,
+            total=total,
+            page=page,
+            page_size=page_size,
+            total_pages=total_pages,
+        )
+
+    @classmethod
+    def get_device_detail(cls, session: Session, *, device_id: str) -> DeviceDetailPayload:
+        """Lấy chi tiết thiết bị, ảnh 4 góc, tóm tắt vòng đời, timeline & masking PII."""
+        device = DeviceRepository.get_device_with_lifecycle(session, device_id)
+        if device is None:
+            raise NotFoundError(
+                f"Không tìm thấy thiết bị '{device_id}'",
+                errors=[
+                    {
+                        "field": "device_id",
+                        "message": "Hồ sơ thiết bị không tồn tại",
+                        "type": "device_not_found",
+                    }
+                ],
+            )
+
+        sorted_images = sorted(
+            device.images,
+            key=lambda img: (img.created_at, img.image_id),
+        )
+        present_types = {img.image_type for img in sorted_images}
+        uploaded_required, missing_required, has_required = cls.evaluate_four_angle_status(
+            present_types
+        )
+
+        latest_record = cls._pick_latest_inspection(device.inspection_records)
+        latest_inspection = (
+            DeviceInspectionSummaryPayload(
+                record_id=latest_record.record_id,
+                technician_id=latest_record.technician_id,
+                technician_name=(
+                    latest_record.technician.full_name if latest_record.technician else None
+                ),
+                approved_by=latest_record.approved_by,
+                overall_score=latest_record.overall_score,
+                overall_grade=OverallGrade(latest_record.overall_grade),
+                total_replacement_cost=latest_record.total_replacement_cost,
+                suggested_price=latest_record.suggested_price,
+                final_retail_price=latest_record.final_retail_price,
+                seller_agreed=latest_record.seller_agreed,
+                is_locked=latest_record.is_locked,
+                locked_at=latest_record.locked_at,
+                created_at=latest_record.created_at,
+            )
+            if latest_record is not None
+            else None
+        )
+
+        sorted_replacements = sorted(
+            device.replacement_histories,
+            key=lambda rep: (rep.replaced_at, rep.replacement_id),
+        )
+        replacements = [
+            DeviceReplacementSummaryPayload(
+                replacement_id=rep.replacement_id,
+                record_id=rep.record_id,
+                part_id=rep.part_id,
+                part_code=rep.spare_part.part_code if rep.spare_part else rep.part_id,
+                part_name=rep.spare_part.part_name if rep.spare_part else rep.part_id,
+                criteria_id=rep.criteria_id,
+                quantity=rep.quantity,
+                unit_cost_snapshot=rep.unit_cost_snapshot,
+                approved_by=rep.approved_by,
+                approved_by_name=rep.approver.full_name if rep.approver else None,
+                replaced_by=rep.replaced_by,
+                replaced_by_name=rep.replacer.full_name if rep.replacer else None,
+                replaced_at=rep.replaced_at,
+            )
+            for rep in sorted_replacements
+        ]
+
+        invoice = device.sales_invoice
+        sales_invoice = (
+            DeviceSalesSummaryPayload(
+                invoice_id=invoice.invoice_id,
+                invoice_code=invoice.invoice_code,
+                salesperson_id=invoice.salesperson_id,
+                salesperson_name=invoice.salesperson.full_name if invoice.salesperson else None,
+                sale_price=invoice.sale_price,
+                payment_method=PaymentMethod(invoice.payment_method),
+                warranty_months=invoice.warranty_months,
+                warranty_start_date=invoice.warranty_start_date,
+                warranty_end_date=invoice.warranty_end_date,
+                sold_at=invoice.sold_at,
+                buyer=build_masked_customer(invoice.buyer),
+            )
+            if invoice is not None
+            else None
+        )
+
+        sorted_tickets = sorted(
+            device.warranty_tickets,
+            key=lambda wt: (wt.created_at, wt.ticket_id),
+        )
+        warranty_tickets = [
+            DeviceWarrantySummaryPayload(
+                ticket_id=wt.ticket_id,
+                ticket_code=wt.ticket_code,
+                invoice_id=wt.invoice_id,
+                received_by=wt.received_by,
+                received_by_name=wt.receiver.full_name if wt.receiver else None,
+                technician_id=wt.technician_id,
+                technician_name=wt.technician.full_name if wt.technician else None,
+                issue_description=wt.issue_description,
+                intake_image_url=wt.intake_image_url,
+                ticket_status=WarrantyTicketStatus(wt.ticket_status),
+                resolution_note=wt.resolution_note,
+                created_at=wt.created_at,
+                closed_at=wt.closed_at,
+            )
+            for wt in sorted_tickets
+        ]
+
+        audit_logs = DeviceRepository.list_device_audit_logs(session, device=device)
+        timeline = LifecycleTimelineService.build_timeline(device, audit_logs)
+
+        return DeviceDetailPayload(
+            device_id=device.device_id,
+            receipt_code=device.receipt_code,
+            model_id=device.model_id,
+            seller_id=device.seller_id,
+            received_by=device.received_by,
+            received_by_name=device.receiver.full_name if device.receiver else None,
+            imei_1=device.imei_1,
+            imei_2=device.imei_2,
+            serial_number=device.serial_number,
+            color=device.color,
+            accessories_note=device.accessories_note,
+            initial_condition_note=device.initial_condition_note,
+            qr_code=device.qr_code,
+            specs_json=device.specs_json,
+            status=DeviceStatus(device.status),
+            has_required_images=has_required,
+            ready_for_inspection_queue=(
+                device.status == DeviceStatus.PENDING_INSPECTION.value and has_required
+            ),
+            uploaded_required_image_types=uploaded_required,
+            missing_image_types=missing_required,
+            total_images=len(sorted_images),
+            created_at=device.created_at,
+            updated_at=device.updated_at,
+            device_model=DeviceModelSummaryPayload.model_validate(device.device_model),
+            seller=build_masked_customer(device.seller),
+            images=[DeviceImageItemPayload.model_validate(img) for img in sorted_images],
+            latest_inspection=latest_inspection,
+            replacements=replacements,
+            sales_invoice=sales_invoice,
+            warranty_tickets=warranty_tickets,
+            timeline=timeline,
         )

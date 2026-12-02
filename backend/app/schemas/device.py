@@ -1,11 +1,20 @@
 import re
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.models.enums import CustomerType, DeviceStatus, DeviceType, ImageType
+from app.models.enums import (
+    CustomerType,
+    DeviceStatus,
+    DeviceType,
+    ImageType,
+    OverallGrade,
+    PaymentMethod,
+    UserRole,
+    WarrantyTicketStatus,
+)
 
 IMEI_PATTERN = re.compile(r"^[0-9]{15}$")
 PHONE_PATTERN = re.compile(r"^\+?[0-9]{8,15}$")
@@ -284,3 +293,166 @@ class DeviceImageUploadPayload(BaseModel):
     uploaded_required_image_types: list[ImageType]
     missing_image_types: list[ImageType]
     total_images: int
+
+
+class DeviceListItemPayload(BaseModel):
+    """Thông tin tóm tắt thiết bị trên danh sách tra cứu & hàng đợi kiểm định."""
+
+    device_id: str
+    receipt_code: str
+    model_id: str
+    imei_1: str
+    imei_2: str | None = None
+    serial_number: str | None = None
+    color: str | None = None
+    status: DeviceStatus
+    has_required_images: bool = Field(
+        description="True khi thiết bị đã đủ 4 ảnh góc BM-01 (FRONT, BACK, LEFT_EDGE, RIGHT_EDGE)"
+    )
+    ready_for_inspection_queue: bool = Field(
+        description="True khi thiết bị đang ở PENDING_INSPECTION và đã đủ 4 ảnh góc"
+    )
+    uploaded_required_image_types: list[ImageType]
+    missing_image_types: list[ImageType]
+    total_images: int
+    thumbnail_url: str | None = Field(
+        default=None,
+        description="Ảnh đại diện ưu tiên góc FRONT hoặc ảnh đầu tiên đã tải lên",
+    )
+    latest_grade: OverallGrade | None = None
+    latest_score: int | None = None
+    created_at: datetime
+    updated_at: datetime
+    device_model: DeviceModelSummaryPayload
+    seller: MaskedSellerPayload
+
+
+class DeviceListPayload(BaseModel):
+    """Dữ liệu phân trang trả về cho GET /api/v1/devices."""
+
+    items: list[DeviceListItemPayload]
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+
+
+class DeviceInspectionSummaryPayload(BaseModel):
+    """Thông tin tóm tắt phiếu kiểm định gần nhất gắn với hồ sơ thiết bị."""
+
+    record_id: str
+    technician_id: str
+    technician_name: str | None = None
+    approved_by: str | None = None
+    overall_score: int
+    overall_grade: OverallGrade
+    total_replacement_cost: Decimal
+    suggested_price: Decimal | None = None
+    final_retail_price: Decimal | None = None
+    seller_agreed: bool | None = None
+    is_locked: bool
+    locked_at: datetime | None = None
+    created_at: datetime
+
+
+class DeviceReplacementSummaryPayload(BaseModel):
+    """Thông tin một lần xuất kho / thay thế linh kiện trên thiết bị."""
+
+    replacement_id: str
+    record_id: str
+    part_id: str
+    part_code: str
+    part_name: str
+    criteria_id: str | None = None
+    quantity: int
+    unit_cost_snapshot: Decimal
+    approved_by: str
+    approved_by_name: str | None = None
+    replaced_by: str | None = None
+    replaced_by_name: str | None = None
+    replaced_at: datetime
+
+
+class DeviceSalesSummaryPayload(BaseModel):
+    """Thông tin hóa đơn bán lẻ & bảo hành điện tử (đã masking PII người mua)."""
+
+    invoice_id: str
+    invoice_code: str
+    salesperson_id: str
+    salesperson_name: str | None = None
+    sale_price: Decimal
+    payment_method: PaymentMethod
+    warranty_months: int
+    warranty_start_date: date
+    warranty_end_date: date
+    sold_at: datetime
+    buyer: MaskedSellerPayload
+
+
+class DeviceWarrantySummaryPayload(BaseModel):
+    """Thông tin phiếu bảo hành điện tử gắn với thiết bị."""
+
+    ticket_id: str
+    ticket_code: str
+    invoice_id: str
+    received_by: str
+    received_by_name: str | None = None
+    technician_id: str | None = None
+    technician_name: str | None = None
+    issue_description: str
+    intake_image_url: str | None = None
+    ticket_status: WarrantyTicketStatus
+    resolution_note: str | None = None
+    created_at: datetime
+    closed_at: datetime | None = None
+
+
+class DeviceTimelineEventPayload(BaseModel):
+    """Một sự kiện trong dòng thời gian vòng đời do LifecycleTimelineService tổng hợp."""
+
+    event_id: str
+    event_type: str
+    source_table: str
+    source_id: str
+    title: str
+    description: str
+    actor_id: str | None = None
+    actor_name: str | None = None
+    actor_role: UserRole | None = None
+    occurred_at: datetime
+    metadata: dict[str, Any] | None = None
+
+
+class DeviceDetailPayload(BaseModel):
+    """Hồ sơ chi tiết thiết bị, ảnh, tóm tắt vòng đời, timeline & masking PII."""
+
+    device_id: str
+    receipt_code: str
+    model_id: str
+    seller_id: str
+    received_by: str
+    received_by_name: str | None = None
+    imei_1: str
+    imei_2: str | None = None
+    serial_number: str | None = None
+    color: str | None = None
+    accessories_note: str | None = None
+    initial_condition_note: str | None = None
+    qr_code: str | None = None
+    specs_json: dict[str, Any] | None = None
+    status: DeviceStatus
+    has_required_images: bool
+    ready_for_inspection_queue: bool
+    uploaded_required_image_types: list[ImageType]
+    missing_image_types: list[ImageType]
+    total_images: int
+    created_at: datetime
+    updated_at: datetime
+    device_model: DeviceModelSummaryPayload
+    seller: MaskedSellerPayload
+    images: list[DeviceImageItemPayload]
+    latest_inspection: DeviceInspectionSummaryPayload | None = None
+    replacements: list[DeviceReplacementSummaryPayload]
+    sales_invoice: DeviceSalesSummaryPayload | None = None
+    warranty_tickets: list[DeviceWarrantySummaryPayload]
+    timeline: list[DeviceTimelineEventPayload]
