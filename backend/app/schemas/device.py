@@ -456,3 +456,22 @@ class DeviceDetailPayload(BaseModel):
     sales_invoice: DeviceSalesSummaryPayload | None = None
     warranty_tickets: list[DeviceWarrantySummaryPayload]
     timeline: list[DeviceTimelineEventPayload]
+
+
+class StartInspectionPayload(BaseModel):
+    """Dữ liệu trả về khi Technician khóa nhận máy chuyển sang INSPECTING (TR-02)."""
+
+    device_id: str
+    receipt_code: str
+    model_id: str
+    imei_1: str
+    imei_2: str | None = None
+    serial_number: str | None = None
+    color: str | None = None
+    previous_status: DeviceStatus
+    status: DeviceStatus
+    started_by: str
+    started_by_name: str
+    started_at: datetime
+    has_required_images: bool
+    device_model: DeviceModelSummaryPayload

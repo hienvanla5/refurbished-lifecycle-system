@@ -868,6 +868,250 @@
         }
       }
     },
+    "/api/v1/devices/{device_id}/start-inspection": {
+      "post": {
+        "tags": [
+          "Device Intake & Lifecycle (BM-01)"
+        ],
+        "summary": "Kỹ thuật viên khóa nhận máy kiểm định (PENDING_INSPECTION -> INSPECTING)",
+        "description": "Chuyển trạng thái nguyên tử từ `PENDING_INSPECTION` sang `INSPECTING` bằng khóa hàng `SELECT ... FOR UPDATE` nhằm chặn 2 kỹ thuật viên nhận kiểm trùng cùng một thiết bị (HTTP 409, TR-02), đồng thời kiểm tra điều kiện đủ 4 ảnh góc BM-01 (TR-01).",
+        "operationId": "start_inspection_api_v1_devices__device_id__start_inspection_post",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_StartInspectionPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/criteria": {
+      "get": {
+        "tags": [
+          "Technical Inspection (BM-02)"
+        ],
+        "summary": "Danh mục 25 tiêu chí kiểm định kỹ thuật BM-02 (CK01–CK25)",
+        "description": "Trả về danh sách tiêu chí kiểm định chuẩn BM-02 sắp xếp theo `display_order` (hỗ trợ lọc tùy chọn theo `group_name` hoặc `is_critical`).",
+        "operationId": "list_criteria_api_v1_criteria_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tùy chọn lọc theo nhóm hạng mục BM-02",
+              "title": "Group Name"
+            },
+            "description": "Tùy chọn lọc theo nhóm hạng mục BM-02"
+          },
+          {
+            "name": "is_critical",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tùy chọn lọc riêng tiêu chí điểm liệt (ví dụ CK25)",
+              "title": "Is Critical"
+            },
+            "description": "Tùy chọn lọc riêng tiêu chí điểm liệt (ví dụ CK25)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_CriteriaListPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/": {
       "get": {
         "tags": [
@@ -992,6 +1236,37 @@
         },
         "type": "object",
         "title": "ApiResponse[AuthenticatedUserPayload]"
+      },
+      "ApiResponse_CriteriaListPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CriteriaListPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[CriteriaListPayload]"
       },
       "ApiResponse_DeviceDetailPayload_": {
         "properties": {
@@ -1179,6 +1454,37 @@
         "type": "object",
         "title": "ApiResponse[LoginTokenPayload]"
       },
+      "ApiResponse_StartInspectionPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StartInspectionPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[StartInspectionPayload]"
+      },
       "AuthenticatedUserPayload": {
         "properties": {
           "user_id": {
@@ -1237,6 +1543,33 @@
           "file"
         ],
         "title": "Body_upload_device_image_api_v1_devices__device_id__images_post"
+      },
+      "CriteriaListPayload": {
+        "properties": {
+          "form_code": {
+            "type": "string",
+            "title": "Form Code",
+            "default": "BM-02"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InspectionCriterionPayload"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "CriteriaListPayload",
+        "description": "Danh mục tiêu chí kiểm định BM-02 trả về cho GET /api/v1/criteria."
       },
       "CustomerType": {
         "type": "string",
@@ -2746,6 +3079,55 @@
         "title": "ImageType",
         "description": "Loại ảnh thiết bị: 4 góc tiếp nhận BM-01, ảnh lỗi kiểm định và ảnh bảo hành."
       },
+      "InspectionCriterionPayload": {
+        "properties": {
+          "criteria_id": {
+            "type": "string",
+            "title": "Criteria Id"
+          },
+          "group_name": {
+            "type": "string",
+            "title": "Group Name"
+          },
+          "criteria_name": {
+            "type": "string",
+            "title": "Criteria Name"
+          },
+          "pass_standard": {
+            "type": "string",
+            "title": "Pass Standard"
+          },
+          "min_deduction": {
+            "type": "integer",
+            "title": "Min Deduction"
+          },
+          "max_deduction": {
+            "type": "integer",
+            "title": "Max Deduction"
+          },
+          "is_critical": {
+            "type": "boolean",
+            "title": "Is Critical"
+          },
+          "display_order": {
+            "type": "integer",
+            "title": "Display Order"
+          }
+        },
+        "type": "object",
+        "required": [
+          "criteria_id",
+          "group_name",
+          "criteria_name",
+          "pass_standard",
+          "min_deduction",
+          "max_deduction",
+          "is_critical",
+          "display_order"
+        ],
+        "title": "InspectionCriterionPayload",
+        "description": "Thông tin một hạng mục trong danh mục 25 tiêu chí kiểm định BM-02."
+      },
       "LoginRequest": {
         "properties": {
           "username": {
@@ -2944,6 +3326,101 @@
         ],
         "title": "SellerReceiveInput",
         "description": "Thông tin người bán (Seller) nhập trực tiếp trên biểu mẫu BM-01."
+      },
+      "StartInspectionPayload": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "receipt_code": {
+            "type": "string",
+            "title": "Receipt Code"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "imei_1": {
+            "type": "string",
+            "title": "Imei 1"
+          },
+          "imei_2": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imei 2"
+          },
+          "serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Number"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "previous_status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "started_by": {
+            "type": "string",
+            "title": "Started By"
+          },
+          "started_by_name": {
+            "type": "string",
+            "title": "Started By Name"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "has_required_images": {
+            "type": "boolean",
+            "title": "Has Required Images"
+          },
+          "device_model": {
+            "$ref": "#/components/schemas/DeviceModelSummaryPayload"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "receipt_code",
+          "model_id",
+          "imei_1",
+          "previous_status",
+          "status",
+          "started_by",
+          "started_by_name",
+          "started_at",
+          "has_required_images",
+          "device_model"
+        ],
+        "title": "StartInspectionPayload",
+        "description": "Dữ liệu trả về khi Technician khóa nhận máy chuyển sang INSPECTING (TR-02)."
       },
       "UserRole": {
         "type": "string",

@@ -36,6 +36,7 @@ from app.schemas.device import (
     DeviceReplacementSummaryPayload,
     DeviceSalesSummaryPayload,
     DeviceWarrantySummaryPayload,
+    StartInspectionPayload,
 )
 from app.services.image_storage import ImageStorageService
 from app.services.lifecycle_timeline_service import LifecycleTimelineService
@@ -315,19 +316,23 @@ class DeviceService:
         )
 
     @staticmethod
-    def _ensure_device_exists(session: Session, device_id: str) -> Device:
+    def _build_device_not_found_error(device_id: str) -> NotFoundError:
+        return NotFoundError(
+            f"Không tìm thấy thiết bị '{device_id}'",
+            errors=[
+                {
+                    "field": "device_id",
+                    "message": "Hồ sơ thiết bị không tồn tại",
+                    "type": "device_not_found",
+                }
+            ],
+        )
+
+    @classmethod
+    def _ensure_device_exists(cls, session: Session, device_id: str) -> Device:
         device = DeviceRepository.get_device_by_id(session, device_id)
         if device is None:
-            raise NotFoundError(
-                f"Không tìm thấy thiết bị '{device_id}'",
-                errors=[
-                    {
-                        "field": "device_id",
-                        "message": "Hồ sơ thiết bị không tồn tại",
-                        "type": "device_not_found",
-                    }
-                ],
-            )
+            raise cls._build_device_not_found_error(device_id)
         return device
 
     @staticmethod
@@ -346,13 +351,11 @@ class DeviceService:
         return uploaded, missing, len(missing) == 0
 
     @classmethod
-    def ensure_four_angle_images_complete(
+    def _assert_four_angle_images_complete(
         cls,
         session: Session,
         device_id: str,
     ) -> list[ImageType]:
-        """Cổng TR-01: chặn đưa vào hàng đợi hoặc kiểm định nếu chưa đủ 4 ảnh góc BM-01."""
-        cls._ensure_device_exists(session, device_id)
         present_types = DeviceRepository.get_uploaded_required_angle_types(session, device_id)
         uploaded, missing, has_required = cls.evaluate_four_angle_status(present_types)
         if not has_required:
@@ -369,6 +372,16 @@ class DeviceService:
                 ],
             )
         return uploaded
+
+    @classmethod
+    def ensure_four_angle_images_complete(
+        cls,
+        session: Session,
+        device_id: str,
+    ) -> list[ImageType]:
+        """Cổng TR-01: chặn đưa vào hàng đợi hoặc kiểm định nếu chưa đủ 4 ảnh góc BM-01."""
+        cls._ensure_device_exists(session, device_id)
+        return cls._assert_four_angle_images_complete(session, device_id)
 
     @classmethod
     def upload_device_image(
@@ -563,16 +576,7 @@ class DeviceService:
         """Lấy chi tiết thiết bị, ảnh 4 góc, tóm tắt vòng đời, timeline & masking PII."""
         device = DeviceRepository.get_device_with_lifecycle(session, device_id)
         if device is None:
-            raise NotFoundError(
-                f"Không tìm thấy thiết bị '{device_id}'",
-                errors=[
-                    {
-                        "field": "device_id",
-                        "message": "Hồ sơ thiết bị không tồn tại",
-                        "type": "device_not_found",
-                    }
-                ],
-            )
+            raise cls._build_device_not_found_error(device_id)
 
         sorted_images = sorted(
             device.images,
@@ -707,4 +711,113 @@ class DeviceService:
             sales_invoice=sales_invoice,
             warranty_tickets=warranty_tickets,
             timeline=timeline,
+        )
+
+    @classmethod
+    def start_inspection(
+        cls,
+        session: Session,
+        *,
+        device_id: str,
+        actor: User,
+    ) -> StartInspectionPayload:
+        """Khóa nhận máy nguyên tử PENDING_INSPECTION -> INSPECTING chống trùng thợ (TR-02)."""
+        device = DeviceRepository.get_device_for_update(session, device_id)
+        if device is None:
+            session.rollback()
+            raise cls._build_device_not_found_error(device_id)
+
+        if device.status == DeviceStatus.INSPECTING.value:
+            latest_start_log = DeviceRepository.get_latest_device_audit_log_by_action(
+                session,
+                device_id=device.device_id,
+                action="START_INSPECTION",
+            )
+            holder_name = (
+                latest_start_log.actor.full_name
+                if latest_start_log is not None and latest_start_log.actor is not None
+                else None
+            )
+            holder_suffix = (
+                f" (đang được Kỹ thuật viên {holder_name} kiểm định)"
+                if holder_name
+                else ""
+            )
+            session.rollback()
+            raise ConflictError(
+                f"Thiết bị '{device.receipt_code}' đã được nhận kiểm định trước đó"
+                f"{holder_suffix}",
+                errors=[
+                    {
+                        "field": "status",
+                        "message": (
+                            f"Máy đã ở trạng thái INSPECTING{holder_suffix}, "
+                            "không thể nhận kiểm trùng (TR-02)"
+                        ),
+                        "type": "inspection_already_started",
+                    }
+                ],
+            )
+
+        if device.status != DeviceStatus.PENDING_INSPECTION.value:
+            current_status = device.status
+            session.rollback()
+            raise ConflictError(
+                f"Không thể nhận kiểm định khi thiết bị đang ở trạng thái '{current_status}' "
+                "(yêu cầu PENDING_INSPECTION)",
+                errors=[
+                    {
+                        "field": "status",
+                        "message": (
+                            f"Chuyển trạng thái từ '{current_status}' sang 'INSPECTING' "
+                            "vi phạm vòng đời BR-02"
+                        ),
+                        "type": "invalid_device_status_transition",
+                    }
+                ],
+            )
+
+        try:
+            cls._assert_four_angle_images_complete(session, device.device_id)
+        except Exception:
+            session.rollback()
+            raise
+
+        previous_status = DeviceStatus(device.status)
+        device.status = DeviceStatus.INSPECTING.value
+        audit_log = AuditLog(
+            log_id=generate_uuid_str(),
+            actor_id=actor.user_id,
+            action="START_INSPECTION",
+            entity_name="devices",
+            entity_id=device.device_id,
+            payload_json={
+                "device_id": device.device_id,
+                "receipt_code": device.receipt_code,
+                "from_status": previous_status.value,
+                "to_status": DeviceStatus.INSPECTING.value,
+                "technician_id": actor.user_id,
+            },
+        )
+        DeviceRepository.add_audit_log(session, audit_log)
+        device_model = cls._ensure_model_exists(session, device.model_id)
+        session.commit()
+        session.refresh(device)
+        session.refresh(audit_log)
+
+        return StartInspectionPayload(
+            device_id=device.device_id,
+            receipt_code=device.receipt_code,
+            model_id=device.model_id,
+            imei_1=device.imei_1,
+            imei_2=device.imei_2,
+            serial_number=device.serial_number,
+            color=device.color,
+            previous_status=previous_status,
+            status=DeviceStatus(device.status),
+            started_by=actor.user_id,
+            started_by_name=actor.full_name,
+            started_at=audit_log.created_at,
+            has_required_images=True,
+            device_model=DeviceModelSummaryPayload.model_validate(device_model),
         )

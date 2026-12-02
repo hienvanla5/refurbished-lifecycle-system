@@ -36,6 +36,37 @@ class DeviceRepository:
         return session.get(Device, device_id)
 
     @staticmethod
+    def get_device_for_update(session: Session, device_id: str) -> Device | None:
+        """Khóa hàng thiết bị bằng SELECT ... FOR UPDATE để chuyển trạng thái nguyên tử."""
+        stmt = (
+            select(Device)
+            .where(Device.device_id == device_id)
+            .with_for_update(of=Device)
+        )
+        return session.scalar(stmt)
+
+    @staticmethod
+    def get_latest_device_audit_log_by_action(
+        session: Session,
+        *,
+        device_id: str,
+        action: str,
+    ) -> AuditLog | None:
+        """Lấy bản ghi AuditLog mới nhất của một hành động trên thiết bị."""
+        stmt = (
+            select(AuditLog)
+            .options(joinedload(AuditLog.actor))
+            .where(
+                AuditLog.entity_name == "devices",
+                AuditLog.entity_id == device_id,
+                AuditLog.action == action,
+            )
+            .order_by(AuditLog.created_at.desc(), AuditLog.log_id.desc())
+            .limit(1)
+        )
+        return session.scalar(stmt)
+
+    @staticmethod
     def get_model_by_id(session: Session, model_id: str) -> DeviceModel | None:
         return session.get(DeviceModel, model_id)
 
