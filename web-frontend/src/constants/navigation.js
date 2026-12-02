@@ -52,12 +52,12 @@ export const ADMIN_NAV_ITEMS = [
   {
     key: '/admin/intake',
     path: '/admin/intake',
-    label: 'Tiếp nhận BM-01',
+    label: 'Tiếp nhận thiết bị',
     iconName: 'ScanBarcode',
     roles: ['SALESPERSON', 'ADMIN'],
     taskRef: 'WEB-006 / WEB-007',
-    phaseStatus: 'Kế hoạch Tuần 4',
-    description: 'Quét IMEI USB Barcode, kiểm tra trùng BR-01 và tải đủ 4 ảnh góc.',
+    phaseStatus: 'Sẵn sàng',
+    description: 'Quét IMEI, chọn dòng máy và lập phiếu thu mua thiết bị.',
   },
   {
     key: '/admin/devices',
