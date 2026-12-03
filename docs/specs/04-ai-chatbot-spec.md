@@ -1,12 +1,14 @@
 # Đặc tả Mô-đun AI Chatbot Hỗ trợ Kỹ thuật (`AIAssistantService`)
 
 > Nguồn: Báo cáo ĐATN Mục 3.4 (Bảng 3.9, Hình 3.7), `FR-04`, `NFR-07`, `TR-09`.
+> Kết quả thử nghiệm Spike Tuần 4 (`AI-003`) & chính sách model Free Tier: [04b-ai-spike-report.md](./04b-ai-spike-report.md).
 
 ---
 
 ## 1. Kiến trúc & Bảo mật
 - Android App tuyệt đối **không** gọi trực tiếp LLM API; toàn bộ yêu cầu đi qua `POST /api/v1/ai/diagnose` (RBAC: `TECHNICIAN`) tại Backend FastAPI.
 - API Key (`GEMINI_API_KEY` / `OPENAI_API_KEY`, provider config) chỉ đọc từ biến môi trường `.env` qua `pydantic-settings`.
+- Theo kết quả Spike Tuần 4 (`AI-003`), gói miễn phí Gemini (không cần thẻ) gồm các dòng **Gemini Flash** (`3.8 Flash`, `3.6 Flash`), **Flash-Lite** (`3.5 Flash-Lite`, `3.1 Flash-Lite`), **Gemma 4**, model âm thanh & embedding (trong khi **Gemini 4 Argon**, tạo ảnh/video chỉ thuộc gói trả phí). Provider mặc định được chốt cho giai đoạn phát triển là **`gemini-3.5-flash-lite`** (bật `thinkingLevel: "minimal"`, HTTP keep-alive, ép luồng tool `ANY -> NONE` và `maxOutputTokens: 260` để đạt `~2.70–3.88s < 5.0s`).
 
 ---
 
