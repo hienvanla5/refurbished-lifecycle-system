@@ -251,18 +251,28 @@ def seed_base_data(
 
 
 def main() -> None:
-    """Điểm vào CLI cho lệnh `make db-seed`."""
+    """Điểm vào CLI cho lệnh `make db-seed` (nạp nền BE-010 và kho sớm BE-017)."""
+    from app.db.seed_inventory import seed_early_inventory_data
+
     setup_logging()
     with SessionLocal() as session:
         summary = seed_base_data(session)
+        inv_summary = seed_early_inventory_data(session)
     logger.info(
-        "Seed BE-010 hoàn tất: criteria(+%d/~%d), users(+%d/~%d), device_models(+%d/~%d)",
+        "Seed BE-010 hoàn tất: criteria(+%d/~%d), users(+%d/~%d), device_models(+%d/~%d) | "
+        "Seed BE-017 hoàn tất: models(+%d/~%d), spare_parts(+%d/~%d), compatibilities(+%d/~%d)",
         summary.criteria_inserted,
         summary.criteria_updated,
         summary.users_inserted,
         summary.users_updated,
         summary.device_models_inserted,
         summary.device_models_updated,
+        inv_summary.device_models_inserted,
+        inv_summary.device_models_updated,
+        inv_summary.spare_parts_inserted,
+        inv_summary.spare_parts_updated,
+        inv_summary.compatibilities_inserted,
+        inv_summary.compatibilities_updated,
     )
 
 
