@@ -1,0 +1,863 @@
+import {
+  Alert,
+  Button,
+  Descriptions,
+  Empty,
+  Image,
+  Segmented,
+  Skeleton,
+  Tag,
+  Timeline,
+  Typography,
+} from 'antd';
+import {
+  ArrowLeft,
+  Camera,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
+
+import { resolveMediaUrl } from '../api/client';
+import { devicesApi } from '../api/devicesApi';
+import { LinkButton } from '../components/common/LinkButton';
+import { FourAngleImageUploader } from '../components/devices/FourAngleImageUploader';
+import { WORST_CASE_DEVICE_DETAIL } from '../components/devices/devicesDevFixtures';
+import {
+  DEVICE_STATUS_META,
+  DEVICE_TYPE_META,
+  IMAGE_TYPE_META,
+  OVERALL_GRADE_META,
+  PAYMENT_METHOD_META,
+  WARRANTY_TICKET_STATUS_META,
+  formatDateTimeVi,
+  formatSpecsEntries,
+  formatVnd,
+  humanizeApiMessage,
+  humanizeTimelineEvent,
+} from '../constants/deviceMeta';
+
+const DEV_BREAKUI_OPTIONS = [
+  { label: 'Dữ liệu thật', value: 'live' },
+  { label: 'Hồ sơ đầy đủ & biên dài', value: 'worst' },
+];
+
+function GalleryThumbnail({ image }) {
+  const [broken, setBroken] = useState(false);
+  const src = resolveMediaUrl(image.image_url);
+  const label = IMAGE_TYPE_META[image.image_type] || 'Ảnh thiết bị';
+
+  return (
+    <div
+      style={{
+        border: '1px solid var(--border-hairline)',
+        borderRadius: 10,
+        padding: 10,
+        backgroundColor: '#FFFFFF',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+        minWidth: 0,
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 6,
+        }}
+      >
+        <span style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--text-primary)' }}>
+          {label}
+        </span>
+        <span className="tabular-nums" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+          {formatDateTimeVi(image.created_at)}
+        </span>
+      </div>
+
+      <div className={`angle-preview-frame${src && !broken ? ' has-image' : ''}`}>
+        {src && !broken ? (
+          <Image
+            src={src}
+            alt={`Ảnh ${label.toLowerCase()} của thiết bị`}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              display: 'block',
+            }}
+            styles={{
+              root: { width: '100%', height: '100%' },
+            }}
+            preview={{
+              cover: 'Xem lớn',
+            }}
+            onError={() => setBroken(true)}
+          />
+        ) : (
+          <div
+            style={{
+              padding: 12,
+              textAlign: 'center',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 6,
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <Camera size={20} color="#B45309" aria-hidden="true" />
+            <span style={{ fontSize: 12.5 }}>Chưa tải được ảnh xem trước.</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function DeviceDetailPage() {
+  const { deviceId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const devDataMode = import.meta.env.DEV ? searchParams.get('data') || 'live' : 'live';
+  const showDevSwitcher = import.meta.env.DEV && searchParams.get('dev') === '1';
+
+  const [detailState, setDetailState] = useState({
+    loading: true,
+    data: null,
+    error: null,
+    notFound: false,
+  });
+
+  const fetchDetail = useCallback(async () => {
+    if (!deviceId) {
+      return;
+    }
+    setDetailState((prev) => ({ ...prev, loading: true, error: null, notFound: false }));
+    try {
+      const res = await devicesApi.getDeviceDetail(deviceId, {
+        skipGlobalErrorHandler: true,
+      });
+      setDetailState({
+        loading: false,
+        data: res.data || null,
+        error: null,
+        notFound: !res.data,
+      });
+    } catch (err) {
+      setDetailState({
+        loading: false,
+        data: null,
+        error: humanizeApiMessage(err.message) || 'Chưa tải được chi tiết hồ sơ thiết bị.',
+        notFound: err.status === 404,
+      });
+    }
+  }, [deviceId]);
+
+  useEffect(() => {
+    if (devDataMode === 'worst') {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      fetchDetail();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [devDataMode, fetchDetail]);
+
+  const device = devDataMode === 'worst' ? WORST_CASE_DEVICE_DETAIL : detailState.data;
+  const rawTimeline = device?.timeline;
+  const rawSpecsJson = device?.specs_json;
+
+  const timelineItems = useMemo(() => {
+    if (!Array.isArray(rawTimeline)) {
+      return [];
+    }
+    return rawTimeline
+      .map(humanizeTimelineEvent)
+      .filter(Boolean)
+      .map((item) => ({
+        key: item.id,
+        color: item.color,
+        content: (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingBottom: 6 }}>
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'baseline',
+                justifyContent: 'space-between',
+                gap: 6,
+              }}
+            >
+              <span style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--text-primary)' }}>
+                {item.title}
+              </span>
+              <span className="tabular-nums" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                {formatDateTimeVi(item.occurredAt)}
+              </span>
+            </div>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.45, overflowWrap: 'anywhere' }}>
+              {item.description}
+            </div>
+          </div>
+        ),
+      }));
+  }, [rawTimeline]);
+
+  const specsEntries = useMemo(
+    () => formatSpecsEntries(rawSpecsJson),
+    [rawSpecsJson],
+  );
+
+  const listBackPath = showDevSwitcher
+    ? `/admin/devices?dev=1${devDataMode !== 'live' ? `&data=${encodeURIComponent(devDataMode)}` : ''}`
+    : '/admin/devices';
+
+  if (devDataMode === 'live' && detailState.loading && !device) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <LinkButton to={listBackPath} icon={<ArrowLeft size={15} />} className="app-touch-target">
+          Quay lại danh sách thiết bị
+        </LinkButton>
+        <div
+          style={{
+            backgroundColor: '#FFFFFF',
+            border: '1px solid var(--border-hairline)',
+            borderRadius: 12,
+            padding: 20,
+          }}
+        >
+          <Skeleton active paragraph={{ rows: 8 }} />
+        </div>
+      </div>
+    );
+  }
+
+  if (devDataMode === 'live' && (detailState.notFound || (!device && detailState.error))) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <LinkButton to={listBackPath} icon={<ArrowLeft size={15} />} className="app-touch-target">
+          Quay lại danh sách thiết bị
+        </LinkButton>
+        <div
+          style={{
+            backgroundColor: '#FFFFFF',
+            border: '1px solid var(--border-hairline)',
+            borderRadius: 12,
+            padding: 28,
+          }}
+        >
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={
+              detailState.notFound
+                ? 'Không tìm thấy hồ sơ thiết bị này trong hệ thống.'
+                : detailState.error
+            }
+          >
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 10 }}>
+              <LinkButton to={listBackPath} type="primary" className="app-touch-target">
+                Về danh sách thiết bị
+              </LinkButton>
+              {!detailState.notFound ? (
+                <Button onClick={fetchDetail} className="app-touch-target">
+                  Thử lại
+                </Button>
+              ) : null}
+            </div>
+          </Empty>
+        </div>
+      </div>
+    );
+  }
+
+  if (!device) {
+    return null;
+  }
+
+  const statusMeta = DEVICE_STATUS_META[device.status] || {
+    label: device.status,
+    tagColor: 'default',
+  };
+  const deviceTypeMeta = DEVICE_TYPE_META[device.device_model?.device_type] || {
+    label: 'Thiết bị',
+    tagColor: 'default',
+  };
+  const showInteractiveUploader =
+    devDataMode === 'live' && device.status === 'PENDING_INSPECTION' && !device.has_required_images;
+  const inspectionGradeMeta = device.latest_inspection?.overall_grade
+    ? OVERALL_GRADE_META[device.latest_inspection.overall_grade] || {
+        label: device.latest_inspection.overall_grade,
+        tagColor: 'default',
+      }
+    : null;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+        }}
+      >
+        <LinkButton to={listBackPath} icon={<ArrowLeft size={15} />} className="app-touch-target">
+          Quay lại danh sách thiết bị
+        </LinkButton>
+
+        {devDataMode === 'live' ? (
+          <Button
+            icon={<RefreshCw size={14} />}
+            loading={detailState.loading}
+            onClick={fetchDetail}
+            className="app-touch-target"
+          >
+            Làm mới hồ sơ
+          </Button>
+        ) : null}
+      </div>
+
+      <section
+        aria-label="Tổng quan hồ sơ thiết bị"
+        style={{
+          backgroundColor: '#FFFFFF',
+          border: '1px solid var(--border-hairline)',
+          borderRadius: 12,
+          padding: 20,
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'flex-start',
+          justifyContent: 'space-between',
+          gap: 14,
+        }}
+      >
+        <div style={{ minWidth: 0, flex: '1 1 300px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+            <span className="mono-nowrap" style={{ fontSize: 14, fontWeight: 700, color: '#0F766E' }}>
+              {device.receipt_code}
+            </span>
+            <Tag color={deviceTypeMeta.tagColor} style={{ margin: 0 }}>
+              {deviceTypeMeta.label}
+            </Tag>
+            <Tag
+              color={device.has_required_images ? 'success' : 'orange'}
+              style={{ margin: 0 }}
+            >
+              {device.has_required_images
+                ? 'Đủ 4/4 ảnh góc'
+                : `Ảnh ${device.uploaded_required_image_types?.length || 0}/4`}
+            </Tag>
+          </div>
+          <Typography.Title
+            level={2}
+            style={{ margin: '6px 0 4px', fontSize: 21, lineHeight: 1.3, overflowWrap: 'anywhere' }}
+          >
+            {device.device_model?.brand} {device.device_model?.model_name} (
+            {device.device_model?.storage_capacity})
+          </Typography.Title>
+          <Typography.Text style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>
+            IMEI 1: <span className="mono-nowrap">{device.imei_1}</span> · Tiếp nhận lúc{' '}
+            <span className="tabular-nums">{formatDateTimeVi(device.created_at)}</span>
+          </Typography.Text>
+        </div>
+
+        <Tag color={statusMeta.tagColor} style={{ margin: 0, fontSize: 13, padding: '4px 10px', fontWeight: 600 }}>
+          {statusMeta.label}
+        </Tag>
+      </section>
+
+      <div className="device-detail-grid">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, minWidth: 0 }}>
+          <section
+            aria-label="Thông số và thông tin tiếp nhận"
+            style={{
+              backgroundColor: '#FFFFFF',
+              border: '1px solid var(--border-hairline)',
+              borderRadius: 12,
+              padding: 20,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+            }}
+          >
+            <Typography.Title level={4} style={{ margin: 0, fontSize: 16 }}>
+              Thông tin tiếp nhận và cấu hình
+            </Typography.Title>
+
+            <Descriptions
+              bordered
+              size="small"
+              column={{ xs: 1, sm: 2 }}
+              styles={{ label: { color: 'var(--text-secondary)', width: 155 } }}
+            >
+              <Descriptions.Item label="IMEI 1">
+                <span className="mono-nowrap">{device.imei_1}</span>
+              </Descriptions.Item>
+              <Descriptions.Item label="IMEI 2">
+                {device.imei_2 ? (
+                  <span className="mono-nowrap">{device.imei_2}</span>
+                ) : (
+                  <span style={{ color: 'var(--text-secondary)' }}>Không có</span>
+                )}
+              </Descriptions.Item>
+              <Descriptions.Item label="Số Serial">
+                <span className="mono-code">{device.serial_number || 'Không có'}</span>
+              </Descriptions.Item>
+              <Descriptions.Item label="Màu sắc">
+                <span style={{ overflowWrap: 'anywhere' }}>{device.color || 'Chưa ghi nhận'}</span>
+              </Descriptions.Item>
+              <Descriptions.Item label="Giá tham khảo">
+                <strong className="tabular-nums" style={{ color: '#0F766E' }}>
+                  {formatVnd(device.device_model?.base_market_price)}
+                </strong>
+              </Descriptions.Item>
+              <Descriptions.Item label="Nhân viên tiếp nhận">
+                {device.received_by_name || 'Nhân viên quầy'}
+              </Descriptions.Item>
+              <Descriptions.Item label="Phụ kiện đi kèm" span={{ xs: 1, sm: 2 }}>
+                <span style={{ overflowWrap: 'anywhere' }}>
+                  {device.accessories_note || 'Không có phụ kiện kèm theo'}
+                </span>
+              </Descriptions.Item>
+              <Descriptions.Item label="Tình trạng ban đầu" span={{ xs: 1, sm: 2 }}>
+                <span style={{ overflowWrap: 'anywhere' }}>
+                  {device.initial_condition_note || 'Chưa ghi chú thêm'}
+                </span>
+              </Descriptions.Item>
+              {specsEntries.length > 0 ? (
+                <Descriptions.Item label="Thông số bổ sung" span={{ xs: 1, sm: 2 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {specsEntries.map((spec) => (
+                      <Tag key={spec.key} style={{ margin: 0 }}>
+                        {spec.label}: {spec.value}
+                      </Tag>
+                    ))}
+                  </div>
+                </Descriptions.Item>
+              ) : null}
+            </Descriptions>
+          </section>
+
+          <section
+            aria-label="Thư viện ảnh thiết bị"
+            style={{
+              backgroundColor: '#FFFFFF',
+              border: '1px solid var(--border-hairline)',
+              borderRadius: 12,
+              padding: 20,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+            }}
+          >
+            {showInteractiveUploader ? (
+              <FourAngleImageUploader
+                deviceId={device.device_id}
+                deviceStatus={device.status}
+                initialImages={device.images}
+                initialUploadedAngles={device.uploaded_required_image_types}
+                onStatusChange={() => {
+                  fetchDetail();
+                }}
+              />
+            ) : (
+              <>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                  }}
+                >
+                  <Typography.Title level={4} style={{ margin: 0, fontSize: 16 }}>
+                    Bộ ảnh hiện trạng thiết bị
+                  </Typography.Title>
+                  <Tag color="cyan" style={{ margin: 0 }}>
+                    <span className="tabular-nums">{device.images?.length || 0} ảnh đã lưu</span>
+                  </Tag>
+                </div>
+
+                {!device.images || device.images.length === 0 ? (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description="Chưa có hình ảnh nào được tải lên cho thiết bị này."
+                  />
+                ) : (
+                  <Image.PreviewGroup>
+                    <div className="four-angle-grid">
+                      {device.images.map((img) => (
+                        <GalleryThumbnail key={img.image_id} image={img} />
+                      ))}
+                    </div>
+                  </Image.PreviewGroup>
+                )}
+              </>
+            )}
+          </section>
+
+          {device.latest_inspection ? (
+            <section
+              aria-label="Kết quả kiểm định gần nhất"
+              style={{
+                backgroundColor: '#FFFFFF',
+                border: '1px solid var(--border-hairline)',
+                borderRadius: 12,
+                padding: 20,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                }}
+              >
+                <Typography.Title level={4} style={{ margin: 0, fontSize: 16 }}>
+                  Kết quả kiểm định kỹ thuật
+                </Typography.Title>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {inspectionGradeMeta ? (
+                    <Tag color={inspectionGradeMeta.tagColor} style={{ margin: 0, fontWeight: 600 }}>
+                      <span className="tabular-nums">
+                        {inspectionGradeMeta.label} · {device.latest_inspection.overall_score}/100 điểm
+                      </span>
+                    </Tag>
+                  ) : null}
+                  <Tag color={device.latest_inspection.is_locked ? 'cyan' : 'default'} style={{ margin: 0 }}>
+                    {device.latest_inspection.is_locked ? 'Đã khóa hồ sơ' : 'Đang xử lý'}
+                  </Tag>
+                </div>
+              </div>
+
+              <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }}>
+                <Descriptions.Item label="Kỹ thuật viên">
+                  {device.latest_inspection.technician_name || 'Chưa cập nhật'}
+                </Descriptions.Item>
+                <Descriptions.Item label="Thỏa thuận người bán">
+                  {device.latest_inspection.seller_agreed === true
+                    ? 'Người bán đã đồng ý'
+                    : device.latest_inspection.seller_agreed === false
+                      ? 'Người bán từ chối'
+                      : 'Chờ xác nhận'}
+                </Descriptions.Item>
+                <Descriptions.Item label="Chi phí linh kiện">
+                  <span className="tabular-nums">
+                    {formatVnd(device.latest_inspection.total_replacement_cost)}
+                  </span>
+                </Descriptions.Item>
+                <Descriptions.Item label="Giá thu mua đề xuất">
+                  <span className="tabular-nums" style={{ fontWeight: 600 }}>
+                    {formatVnd(device.latest_inspection.suggested_price)}
+                  </span>
+                </Descriptions.Item>
+                {device.latest_inspection.final_retail_price !== null &&
+                device.latest_inspection.final_retail_price !== undefined ? (
+                  <Descriptions.Item label="Giá bán lẻ niêm yết" span={{ xs: 1, sm: 2 }}>
+                    <strong className="tabular-nums" style={{ color: '#0F766E' }}>
+                      {formatVnd(device.latest_inspection.final_retail_price)}
+                    </strong>
+                  </Descriptions.Item>
+                ) : null}
+              </Descriptions>
+            </section>
+          ) : null}
+
+          {Array.isArray(device.replacements) && device.replacements.length > 0 ? (
+            <section
+              aria-label="Lịch sử thay thế linh kiện"
+              style={{
+                backgroundColor: '#FFFFFF',
+                border: '1px solid var(--border-hairline)',
+                borderRadius: 12,
+                padding: 20,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+              }}
+            >
+              <Typography.Title level={4} style={{ margin: 0, fontSize: 16 }}>
+                Lịch sử xuất kho và thay thế linh kiện
+              </Typography.Title>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {device.replacements.map((rep) => (
+                  <div
+                    key={rep.replacement_id}
+                    style={{
+                      border: '1px solid var(--border-hairline)',
+                      borderRadius: 10,
+                      padding: 12,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                      }}
+                    >
+                      <span style={{ fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere' }}>
+                        {rep.part_name}{' '}
+                        <span className="mono-nowrap" style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                          ({rep.part_code})
+                        </span>
+                      </span>
+                      <span className="tabular-nums" style={{ fontWeight: 600, color: '#0F766E' }}>
+                        {formatVnd(rep.unit_cost_snapshot)} × {rep.quantity}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                      Duyệt xuất: {rep.approved_by_name || 'Quản trị viên'} · Lắp đặt:{' '}
+                      {rep.replaced_by_name || 'Đang chờ kỹ thuật viên hoàn tất'} ·{' '}
+                      <span className="tabular-nums">{formatDateTimeVi(rep.replaced_at)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {device.sales_invoice || (device.warranty_tickets && device.warranty_tickets.length > 0) ? (
+            <section
+              aria-label="Thông tin bán lẻ và bảo hành"
+              style={{
+                backgroundColor: '#FFFFFF',
+                border: '1px solid var(--border-hairline)',
+                borderRadius: 12,
+                padding: 20,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 14,
+              }}
+            >
+              <Typography.Title level={4} style={{ margin: 0, fontSize: 16 }}>
+                Bán lẻ và bảo hành điện tử
+              </Typography.Title>
+
+              {device.sales_invoice ? (
+                <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }}>
+                  <Descriptions.Item label="Mã hóa đơn">
+                    <span className="mono-nowrap">{device.sales_invoice.invoice_code}</span>
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Giá bán lẻ">
+                    <strong className="tabular-nums" style={{ color: '#0F766E' }}>
+                      {formatVnd(device.sales_invoice.sale_price)}
+                    </strong>
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Người mua (ẩn thông tin)">
+                    {device.sales_invoice.buyer?.full_name || 'Khách hàng'} ·{' '}
+                    <span className="mono-nowrap">
+                      {device.sales_invoice.buyer?.masked_phone_number || '—'}
+                    </span>
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Thanh toán">
+                    {PAYMENT_METHOD_META[device.sales_invoice.payment_method] ||
+                      device.sales_invoice.payment_method}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Thời hạn bảo hành" span={{ xs: 1, sm: 2 }}>
+                    <span className="tabular-nums">
+                      {device.sales_invoice.warranty_months} tháng ({device.sales_invoice.warranty_start_date} đến{' '}
+                      {device.sales_invoice.warranty_end_date})
+                    </span>
+                  </Descriptions.Item>
+                </Descriptions>
+              ) : null}
+
+              {Array.isArray(device.warranty_tickets) && device.warranty_tickets.length > 0 ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {device.warranty_tickets.map((wt) => {
+                    const wtMeta = WARRANTY_TICKET_STATUS_META[wt.ticket_status] || {
+                      label: wt.ticket_status,
+                      tagColor: 'default',
+                    };
+                    return (
+                      <div
+                        key={wt.ticket_id}
+                        style={{
+                          border: '1px solid var(--border-hairline)',
+                          borderRadius: 10,
+                          padding: 12,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 4,
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                          }}
+                        >
+                          <span className="mono-nowrap" style={{ fontWeight: 600 }}>
+                            {wt.ticket_code}
+                          </span>
+                          <Tag color={wtMeta.tagColor} style={{ margin: 0 }}>
+                            {wtMeta.label}
+                          </Tag>
+                        </div>
+                        <div style={{ fontSize: 13, overflowWrap: 'anywhere' }}>
+                          {wt.issue_description}
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                          Tiếp nhận: {wt.received_by_name || 'Nhân viên'} · Kỹ thuật viên:{' '}
+                          {wt.technician_name || 'Chưa phân công'} ·{' '}
+                          <span className="tabular-nums">{formatDateTimeVi(wt.created_at)}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, minWidth: 0 }}>
+          <section
+            aria-label="Thông tin người bán đã ẩn bớt"
+            style={{
+              backgroundColor: '#FFFFFF',
+              border: '1px solid var(--border-hairline)',
+              borderRadius: 12,
+              padding: 20,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <ShieldCheck size={18} color="#0F766E" aria-hidden="true" />
+              <Typography.Title level={4} style={{ margin: 0, fontSize: 16 }}>
+                Thông tin người bán
+              </Typography.Title>
+            </div>
+
+            <Alert
+              type="info"
+              showIcon
+              icon={<ShieldAlert size={15} />}
+              title="Bảo vệ dữ liệu cá nhân"
+              description="Số điện thoại và CCCD được tự động ẩn bớt ký tự đầu khi hiển thị nội bộ."
+            />
+
+            <Descriptions bordered size="small" column={1}>
+              <Descriptions.Item label="Họ và tên">
+                <span style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
+                  {device.seller?.full_name || 'Chưa rõ'}
+                </span>
+              </Descriptions.Item>
+              <Descriptions.Item label="Số điện thoại">
+                <span className="mono-nowrap" style={{ fontWeight: 600 }}>
+                  {device.seller?.masked_phone_number || 'Chưa cung cấp'}
+                </span>
+              </Descriptions.Item>
+              <Descriptions.Item label="Số CCCD">
+                <span className="mono-nowrap">
+                  {device.seller?.masked_cccd_number || 'Chưa cung cấp'}
+                </span>
+              </Descriptions.Item>
+            </Descriptions>
+          </section>
+
+          <section
+            aria-label="Dòng thời gian vòng đời thiết bị"
+            style={{
+              backgroundColor: '#FFFFFF',
+              border: '1px solid var(--border-hairline)',
+              borderRadius: 12,
+              padding: 20,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}
+            >
+              <Typography.Title level={4} style={{ margin: 0, fontSize: 16 }}>
+                Dòng thời gian xử lý
+              </Typography.Title>
+              <Tag color="default" style={{ margin: 0 }}>
+                <span className="tabular-nums">{timelineItems.length} sự kiện</span>
+              </Tag>
+            </div>
+
+            {timelineItems.length === 0 ? (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="Chưa ghi nhận sự kiện xử lý nào."
+              />
+            ) : (
+              <Timeline items={timelineItems} />
+            )}
+          </section>
+        </div>
+      </div>
+
+      {showDevSwitcher ? (
+        <div
+          style={{
+            marginInline: 'auto',
+            maxWidth: '100%',
+            backgroundColor: '#FFFFFF',
+            border: '1px solid var(--border-strong)',
+            borderRadius: 12,
+            padding: '6px 10px',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+          }}
+        >
+          <span
+            style={{
+              fontSize: 11.5,
+              fontWeight: 600,
+              color: 'var(--text-secondary)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Kiểm thử dữ liệu biên:
+          </span>
+          <div className="intake-segmented-wrap">
+            <Segmented
+              size="small"
+              value={devDataMode}
+              onChange={(next) => {
+                setSearchParams(
+                  next === 'live' ? { dev: '1' } : { dev: '1', data: next },
+                  { replace: true },
+                );
+              }}
+              options={DEV_BREAKUI_OPTIONS}
+            />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

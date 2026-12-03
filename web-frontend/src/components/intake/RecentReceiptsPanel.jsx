@@ -1,5 +1,6 @@
 import { Alert, Button, Empty, Skeleton, Tag, Typography } from 'antd';
 import { RefreshCw } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 import {
   DEVICE_STATUS_META,
@@ -108,12 +109,19 @@ export function RecentReceiptsPanel({
                     minWidth: 0,
                   }}
                 >
-                  <span
+                  <Link
+                    to={`/admin/devices/${device.device_id}`}
                     className="mono-code"
-                    style={{ fontWeight: 600, fontSize: 13, color: '#0F766E', minWidth: 0 }}
+                    style={{
+                      fontWeight: 600,
+                      fontSize: 13,
+                      color: '#0F766E',
+                      minWidth: 0,
+                      textDecoration: 'none',
+                    }}
                   >
                     {device.receipt_code}
-                  </span>
+                  </Link>
                   <Tag
                     color={statusMeta.tagColor}
                     style={{ margin: 0, whiteSpace: 'nowrap', flexShrink: 0 }}

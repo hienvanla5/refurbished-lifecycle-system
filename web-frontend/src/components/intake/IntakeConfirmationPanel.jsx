@@ -1,19 +1,20 @@
-import { Alert, Button, Descriptions, Tag, Typography } from 'antd';
-import { ArrowRight, CheckCircle2, RotateCcw, ShieldCheck, UserPlus } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Alert, Button, Descriptions, Divider, Tag, Typography } from 'antd';
+import { ArrowRight, CheckCircle2, RotateCcw, UserPlus } from 'lucide-react';
 
 import {
   DEVICE_STATUS_META,
   DEVICE_TYPE_META,
-  REQUIRED_IMAGE_ANGLE_META,
   formatDateTimeVi,
   formatVnd,
 } from '../../constants/deviceMeta';
+import { LinkButton } from '../common/LinkButton';
+import { FourAngleImageUploader } from '../devices/FourAngleImageUploader';
 
 export function IntakeConfirmationPanel({
   receipt,
   onResetForNewDevice,
   onReuseSeller,
+  onImagesUpdated,
 }) {
   if (!receipt) {
     return null;
@@ -27,9 +28,7 @@ export function IntakeConfirmationPanel({
     label: receipt.device_model?.device_type || 'Thiết bị',
     tagColor: 'default',
   };
-  const missingAngles = Array.isArray(receipt.missing_image_types)
-    ? receipt.missing_image_types
-    : ['FRONT', 'BACK', 'LEFT_EDGE', 'RIGHT_EDGE'];
+  const detailPath = receipt.device_id ? `/admin/devices/${receipt.device_id}` : '/admin/devices';
 
   return (
     <section
@@ -145,34 +144,23 @@ export function IntakeConfirmationPanel({
         </Descriptions.Item>
       </Descriptions>
 
-      <Alert
-        type={receipt.has_required_images ? 'success' : 'warning'}
-        showIcon
-        icon={<ShieldCheck size={16} />}
-        title={
-          receipt.has_required_images
-            ? 'Đã đủ 4 ảnh góc — Sẵn sàng kiểm định'
-            : `Cần chụp bổ sung ${missingAngles.length}/4 ảnh góc trước khi kiểm định`
-        }
-        description={
-          receipt.has_required_images ? (
-            'Thiết bị đã đủ điều kiện để Kỹ thuật viên nhận kiểm tra.'
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
-              <span style={{ fontSize: 13 }}>
-                Tải đủ 4 góc dưới đây để chuyển máy sang hàng đợi của Kỹ thuật viên:
-              </span>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {missingAngles.map((angle) => (
-                  <Tag key={angle} color="orange" style={{ margin: 0 }}>
-                    {REQUIRED_IMAGE_ANGLE_META[angle] || angle}
-                  </Tag>
-                ))}
-              </div>
-            </div>
-          )
-        }
-      />
+      <Divider style={{ marginBlock: 4 }} />
+
+      {receipt.device_id === '9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f' ? (
+        <Alert
+          type="info"
+          showIcon
+          title="Chế độ xem thử dữ liệu biên"
+          description="Đang hiển thị phiếu mẫu kiểm thử giao diện; chọn chế độ Dữ liệu thật để tải ảnh lên máy chủ."
+        />
+      ) : (
+        <FourAngleImageUploader
+          deviceId={receipt.device_id}
+          deviceStatus={receipt.status}
+          initialUploadedAngles={receipt.uploaded_required_image_types || []}
+          onStatusChange={onImagesUpdated}
+        />
+      )}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
         <Button
@@ -192,15 +180,14 @@ export function IntakeConfirmationPanel({
           Nhận thêm máy cho khách này
         </Button>
 
-        <Link to="/admin/devices">
-          <Button
-            icon={<ArrowRight size={15} />}
-            iconPlacement="end"
-            className="app-touch-target"
-          >
-            Xem danh sách thiết bị
-          </Button>
-        </Link>
+        <LinkButton
+          to={detailPath}
+          icon={<ArrowRight size={15} />}
+          iconPlacement="end"
+          className="app-touch-target"
+        >
+          Xem chi tiết thiết bị
+        </LinkButton>
       </div>
     </section>
   );

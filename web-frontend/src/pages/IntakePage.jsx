@@ -399,6 +399,28 @@ export function IntakePage() {
     focusImei1Input();
   };
 
+  const handleImagesUpdated = useCallback(
+    (uploadPayload) => {
+      if (!uploadPayload) {
+        return;
+      }
+      setCreatedReceipt((prev) =>
+        prev && prev.device_id === uploadPayload.device_id
+          ? {
+              ...prev,
+              status: uploadPayload.status || prev.status,
+              has_required_images: Boolean(uploadPayload.has_required_images),
+              ready_for_inspection_queue: Boolean(uploadPayload.ready_for_inspection_queue),
+              uploaded_required_image_types: uploadPayload.uploaded_required_image_types || [],
+              missing_image_types: uploadPayload.missing_image_types || [],
+            }
+          : prev,
+      );
+      fetchRecentDevices();
+    },
+    [fetchRecentDevices],
+  );
+
   const handleSubmit = async (values) => {
     setSubmitting(true);
     setSubmitError(null);
@@ -498,6 +520,7 @@ export function IntakePage() {
                 receipt={activeConfirmationReceipt}
                 onResetForNewDevice={handleResetAll}
                 onReuseSeller={handleReuseSeller}
+                onImagesUpdated={handleImagesUpdated}
               />
             </div>
           ) : null}
