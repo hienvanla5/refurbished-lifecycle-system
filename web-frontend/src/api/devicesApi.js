@@ -50,4 +50,23 @@ export const devicesApi = {
   getDeviceDetail(deviceId, config = {}) {
     return apiClient.get(`/api/v1/devices/${encodeURIComponent(deviceId)}`, config);
   },
+
+  /**
+   * Tải ảnh thiết bị qua multipart/form-data (POST /api/v1/devices/{id}/images).
+   */
+  uploadDeviceImage(deviceId, { imageType, file, confirmQueue = false }, config = {}) {
+    const formData = new FormData();
+    formData.append('image_type', imageType);
+    formData.append('file', file);
+    formData.append('confirm_queue', confirmQueue ? 'true' : 'false');
+    return apiClient.post(
+      `/api/v1/devices/${encodeURIComponent(deviceId)}/images`,
+      formData,
+      {
+        skipGlobalErrorHandler: true,
+        timeout: 30000,
+        ...config,
+      },
+    );
+  },
 };

@@ -61,8 +61,8 @@ export const ADMIN_NAV_ITEMS = [
     label: 'Quản lý thiết bị',
     iconName: 'Smartphone',
     roles: ['ADMIN', 'SALESPERSON'],
-    phaseStatus: 'Đang phát triển',
-    description: 'Tra cứu hồ sơ thiết bị, thỏa thuận giá với khách và in tem QR.',
+    phaseStatus: 'Sẵn sàng',
+    description: 'Lọc 9 trạng thái vòng đời, xem ảnh 4 góc, dòng thời gian và thông tin đã ẩn bớt.',
   },
   {
     key: '/admin/approvals',
@@ -125,5 +125,11 @@ export function getAccessibleNavItems(role) {
 }
 
 export function findNavItemByPath(pathname) {
-  return ADMIN_NAV_ITEMS.find((item) => item.path === pathname) || null;
+  return (
+    ADMIN_NAV_ITEMS.find(
+      (item) =>
+        pathname === item.path ||
+        (item.path !== '/admin' && pathname.startsWith(`${item.path}/`)),
+    ) || null
+  );
 }
