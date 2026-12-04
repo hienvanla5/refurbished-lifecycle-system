@@ -165,3 +165,47 @@ class InspectionRecordPayload(BaseModel):
     rejected_reasons: list[str] = Field(default_factory=list)
     is_idempotent_replay: bool = False
     details: list[InspectionDetailItemPayload]
+
+
+class SellerDecisionRequest(BaseModel):
+    """Payload ghi nhận quyết định đồng ý hoặc từ chối giá của người bán tại Cổng 2."""
+
+    seller_agreed: bool = Field(
+        examples=[True],
+        description=(
+            "True nếu người bán đồng ý giá thu mua (chuyển WAITING_APPROVAL); "
+            "False nếu từ chối bán (chuyển RETURNED_TO_SELLER)"
+        ),
+    )
+    note: str | None = Field(
+        default=None,
+        max_length=1000,
+        examples=["Người bán đã xác nhận mức giá thu mua và đồng ý sửa chữa/tân trang"],
+        description="Ghi chú thêm tại quầy về thỏa thuận với người bán",
+    )
+
+    @field_validator("note")
+    @classmethod
+    def strip_note(cls, value: str | None) -> str | None:
+        return _strip_optional_text(value)
+
+
+class SellerDecisionPayload(BaseModel):
+    """Kết quả xử lý Cổng 2 sau khi ghi nhận seller_agreed (PATCH /seller-decision)."""
+
+    record_id: str
+    device_id: str
+    receipt_code: str
+    imei_1: str
+    previous_device_status: DeviceStatus
+    device_status: DeviceStatus
+    overall_score: int
+    overall_grade: OverallGrade
+    total_replacement_cost: Decimal
+    suggested_price: Decimal | None = None
+    seller_agreed: bool
+    requires_refurbish: bool
+    decided_by: str
+    decided_by_name: str | None = None
+    decided_at: datetime
+    next_step_hint: str

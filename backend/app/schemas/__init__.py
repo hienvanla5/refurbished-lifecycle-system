@@ -37,6 +37,8 @@ from app.schemas.inspection import (
     InspectionDetailSubmitItem,
     InspectionRecordPayload,
     InspectionSubmitRequest,
+    SellerDecisionPayload,
+    SellerDecisionRequest,
     SuggestedPartSummaryPayload,
 )
 from app.schemas.part import (
@@ -95,6 +97,8 @@ __all__ = [
     "PartCompatibilityInput",
     "PartCompatibilityListPayload",
     "PartCompatibilityModelPayload",
+    "SellerDecisionPayload",
+    "SellerDecisionRequest",
     "SellerReceiveInput",
     "SparePartCreateRequest",
     "SparePartItemPayload",

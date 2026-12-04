@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models import (
@@ -30,6 +30,16 @@ class InspectionRepository:
         stmt = select(SparePart).where(SparePart.part_id.in_(part_ids))
         parts = session.scalars(stmt).all()
         return {part.part_id: part for part in parts}
+
+    @staticmethod
+    def get_record_for_update(session: Session, record_id: str) -> InspectionRecord | None:
+        """Khóa hàng phiếu kiểm định bằng SELECT ... FOR UPDATE để cập nhật trạng thái an toàn."""
+        stmt = (
+            select(InspectionRecord)
+            .where(InspectionRecord.record_id == record_id)
+            .with_for_update(of=InspectionRecord)
+        )
+        return session.scalar(stmt)
 
     @staticmethod
     def get_record_by_id_with_details(
@@ -84,6 +94,19 @@ class InspectionRepository:
             .limit(1)
         )
         return session.scalar(stmt)
+
+    @staticmethod
+    def count_fail_replace_details(session: Session, record_id: str) -> int:
+        """Đếm số hạng mục FAIL_REPLACE cần thay thế linh kiện trong phiếu kiểm định."""
+        stmt = (
+            select(func.count())
+            .select_from(InspectionDetail)
+            .where(
+                InspectionDetail.record_id == record_id,
+                InspectionDetail.result_status == "FAIL_REPLACE",
+            )
+        )
+        return int(session.scalar(stmt) or 0)
 
     @staticmethod
     def add_record(session: Session, record: InspectionRecord) -> InspectionRecord:
