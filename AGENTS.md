@@ -37,7 +37,7 @@ Khi nhận một `Task ID` (ví dụ `BE-006`, `WEB-004`, `AND-004`, `AI-003`):
 3. Viết code tuân thủ `<module>/AGENTS.md` và viết test tự động ánh xạ 1-1 tới các mã `TC-xx` của Story.
 4. Chạy lệnh kiểm chứng thực tế cho phân hệ (`make test-be`, `make test-web`, `make test-android`); chỉ hoàn tất khi test pass 100%.
 5. Nếu Backend API đổi route hoặc schema, chạy `make export-openapi` để cập nhật `docs/specs/openapi.json`.
-6. Rà soát `.agents/workflows/review-guardrails.md`, cập nhật `docs/STATE.md` (chuyển trạng thái, kết quả test, quyết định mới), kiểm tra `git status` sạch bí mật, báo cáo ngắn gọn kèm **hướng dẫn reviewer tự kiểm tra**, và khi mở PR thì viết PR Description ngắn gọn, dễ tự kiểm chứng theo `.agents/workflows/implement-task.md`.
+6. Rà soát `.agents/workflows/review-guardrails.md`, cập nhật `docs/STATE.md` (trạng thái, kết quả test, quyết định mới), kiểm tra `git status` sạch bí mật, báo cáo theo khung ngắn gọn gồm **gạch đầu dòng nghiệp vụ & các ngưỡng/quy tắc vừa đặt**, kết quả test, kèm **hướng dẫn tự kiểm tra**; khi mở PR viết mô tả súc tích theo `.agents/workflows/implement-task.md`.
 
 ## 5. Lệnh kiểm chứng chuẩn (Verification Commands)
 - Khởi động PostgreSQL: `make up-db`

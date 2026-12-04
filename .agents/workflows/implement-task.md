@@ -29,12 +29,13 @@
    - Kiểm tra toàn bộ checklist trong `.agents/workflows/review-guardrails.md`.
 6. **Cập nhật Bộ nhớ & Báo cáo cho Reviewer:**
    - Cập nhật trạng thái `<TASK_ID>`, `Last Completed Task`, `Next Recommended Task`, và kết quả test vào `docs/STATE.md`.
-   - Báo cáo ngắn gọn, dễ hiểu cho người dùng/reviewer gồm 3 mục rõ ràng:
-     - **Thay đổi chính:** các file chính vừa tạo/sửa (nhóm theo chức năng).
+   - Báo cáo súc tích bằng các gạch đầu dòng ngắn gọn (không viết thành đoạn văn dài), gồm 4 mục:
+     - **Nghiệp vụ & Ngưỡng/Quy tắc đã đặt:** 2–5 gạch đầu dòng ngắn, dễ hiểu — nêu bài toán thực tế giải quyết được (ai dùng, làm được gì) và các con số/ngưỡng mặc định hoặc quy tắc cốt lõi vừa thiết lập (VD: ngưỡng cảnh báo `<= 5`, `timeout 5s`, thứ tự ưu tiên, quy tắc chặn lỗi...).
+     - **Thay đổi chính:** danh sách file tạo/sửa theo nhóm chức năng.
      - **Kết quả kiểm thử thực tế:** lệnh đã chạy (`make test-be` / `make test-web` / `make test-android`, `make validate`...) và số lượng pass.
-     - **Hướng dẫn Reviewer tự kiểm tra:** 2–5 bước cụ thể, dễ làm nhất (nêu rõ điều kiện cần như `make up-db`, `make db-migrate`, `make db-seed` nếu có; lệnh chạy test; thao tác kiểm tra & kết quả kỳ vọng) để reviewer tự tay kiểm chứng trước khi commit/merge. Riêng nếu Task có xây dựng **Backend API endpoint mới**, bắt buộc bổ sung **hướng dẫn test API cơ bản** (cách khởi chạy server local `uvicorn app.main:app --reload`, đăng nhập/lấy JWT nếu cần, và mẫu test qua Swagger `/docs` hoặc lệnh `curl`/`Invoke-RestMethod` kèm payload mẫu & HTTP/JSON kỳ vọng).
+     - **Hướng dẫn Reviewer tự kiểm tra:** 2–5 bước copy-paste chạy được ngay (`make up-db`, migrate/seed nếu có -> test tự động -> thao tác kiểm tra & kết quả kỳ vọng; riêng task **Backend API mới** phải kèm mẫu đăng nhập JWT và lệnh `curl`/`Invoke-RestMethod` hoặc Swagger `/docs`).
 7. **Mở Pull Request cho Reviewer (khi commit/push xong hoặc được yêu cầu):**
-   - Tạo PR từ nhánh công việc vào `main` với PR Description ngắn gọn, tập trung giúp reviewer tự kiểm tra nhanh trước khi merge theo khung 3 mục:
-     - `## Tóm tắt`: 1–3 gạch đầu dòng nêu mục tiêu, Task ID và phạm vi chính (tránh kể lể dài dòng).
-     - `## Hướng dẫn Reviewer tự kiểm tra`: 2–5 bước copy-paste chạy được ngay (`make up-db` / migrate nếu cần -> chạy bộ test tự động -> thao tác test tay qua `curl`/Swagger `/docs`/Web UI/Android kèm kết quả mong đợi).
-     - `## Kiểm chứng & Checklist`: 1 dòng tóm tắt kết quả test/lint/build thực tế + checkbox ngắn gọn (không lộ `.env`/secret, đã sync `openapi.json` & `docs/STATE.md` nếu có).
+   - Tạo PR vào `main` với PR Description súc tích bằng gạch đầu dòng ngắn theo 3 mục:
+     - `## Tóm tắt`: 2–4 gạch đầu dòng (mục tiêu Task ID, nghiệp vụ giải quyết & ngưỡng/quy tắc chính nếu có).
+     - `## Hướng dẫn Reviewer tự kiểm tra`: 2–5 bước chạy test tự động + test tay (`curl`/Swagger `/docs`/Web UI/Android) kèm kết quả mong đợi.
+     - `## Kiểm chứng & Checklist`: 1 dòng kết quả test/lint/build thực tế + checkbox ngắn gọn (không lộ `.env`/secret, đã sync `openapi.json` & `docs/STATE.md`).
