@@ -122,10 +122,53 @@ export const DEVICE_STATUS_ORDER = [
 ];
 
 export const OVERALL_GRADE_META = {
-  A: { label: 'Hạng A', tagColor: 'green', bg: '#DCFCE7', text: '#166534' },
-  B: { label: 'Hạng B', tagColor: 'cyan', bg: '#CCFBF1', text: '#115E59' },
-  C: { label: 'Hạng C', tagColor: 'orange', bg: '#FFEDD5', text: '#9A3412' },
-  REJECTED: { label: 'Không đạt', tagColor: 'red', bg: '#FEE2E2', text: '#991B1B' },
+  A: {
+    label: 'Hạng A',
+    description: 'Từ 90 điểm trở lên, không cần thay linh kiện',
+    warrantyMonths: 12,
+    tagColor: 'green',
+    bg: '#DCFCE7',
+    text: '#166534',
+  },
+  B: {
+    label: 'Hạng B',
+    description: 'Từ 75 điểm trở lên (hoặc có thay linh kiện hao mòn)',
+    warrantyMonths: 6,
+    tagColor: 'cyan',
+    bg: '#CCFBF1',
+    text: '#115E59',
+  },
+  C: {
+    label: 'Hạng C',
+    description: 'Từ 60–74 điểm (hoặc có thay cụm linh kiện chính)',
+    warrantyMonths: 3,
+    tagColor: 'orange',
+    bg: '#FFEDD5',
+    text: '#9A3412',
+  },
+  REJECTED: {
+    label: 'Không đạt',
+    description: 'Dưới 60 điểm hoặc lỗi tiêu chí bắt buộc — hoàn trả người bán',
+    warrantyMonths: null,
+    tagColor: 'red',
+    bg: '#FEE2E2',
+    text: '#991B1B',
+  },
+};
+
+export const INSPECTION_RESULT_STATUS_META = {
+  PASS: {
+    label: 'Đạt chuẩn',
+    tagColor: 'success',
+  },
+  DEGRADED: {
+    label: 'Có hao mòn',
+    tagColor: 'orange',
+  },
+  FAIL_REPLACE: {
+    label: 'Cần thay linh kiện',
+    tagColor: 'red',
+  },
 };
 
 export const PAYMENT_METHOD_META = {
@@ -210,22 +253,39 @@ export function humanizeApiMessage(rawMessage) {
     return '';
   }
   let text = rawMessage;
+  const isWarrantyContext = /bảo hành|warranty/i.test(text);
+
   for (const [statusCode, meta] of Object.entries(DEVICE_STATUS_META)) {
     text = text.replace(new RegExp(`\\b${statusCode}\\b`, 'g'), meta.label);
   }
   for (const [imgCode, label] of Object.entries(IMAGE_TYPE_META)) {
     text = text.replace(new RegExp(`\\b${imgCode}\\b`, 'g'), label);
   }
+  for (const [resultCode, meta] of Object.entries(INSPECTION_RESULT_STATUS_META)) {
+    text = text.replace(new RegExp(`\\b${resultCode}\\b`, 'g'), meta.label.toLowerCase());
+  }
   for (const [ticketCode, meta] of Object.entries(WARRANTY_TICKET_STATUS_META)) {
+    if (ticketCode === 'REJECTED' && !isWarrantyContext) {
+      continue;
+    }
     text = text.replace(new RegExp(`\\b${ticketCode}\\b`, 'g'), meta.label);
+  }
+  if (!isWarrantyContext) {
+    text = text.replace(/\bREJECTED\b/g, 'Không đạt');
   }
   for (const [roleCode, roleLabel] of Object.entries(ROLE_LABEL_TEXT)) {
     text = text.replace(new RegExp(`\\b${roleCode}\\b`, 'g'), roleLabel);
   }
   text = text
-    .replace(/\s*\((?:BR|TR|FR|NFR)-\d+\)/gi, '')
+    .replace(/\s*\((?:BR|TR|FR|NFR)-\d+(?:\s*,\s*(?:BR|TR|FR|NFR)-\d+)*\)/gi, '')
     .replace(/\s*\(Cổng\s*\d+\)/gi, '')
+    .replace(/\bCổng\s*1\b/gi, 'khâu sàng lọc đầu vào')
+    .replace(/\bCổng\s*2\b/gi, 'bước thỏa thuận với người bán')
+    .replace(/\bCổng\s*3\b/gi, 'bước duyệt xuất kho')
+    .replace(/\b(?:BR|TR|FR|NFR)-\d+\b/gi, '')
     .replace(/\b(?:BM-01|BM-02)\b/gi, '')
+    .replace(/\bCK25\b/g, 'bắt buộc')
+    .replace(/\bCK\d{2}\b/g, 'kỹ thuật')
     .replace(/\s{2,}/g, ' ')
     .trim();
   return text;
@@ -344,15 +404,53 @@ export function humanizeTimelineEvent(event) {
         occurredAt: event.occurred_at,
       };
     }
-    case 'SELLER_DECISION':
+    case 'GATE1_REJECTED': {
+      const score = meta.overall_score;
       return {
         id: event.event_id,
-        color: '#B45309',
-        title: 'Cập nhật thỏa thuận với người bán',
-        description: humanizeApiMessage(event.description) || `${actorDisplay} đã cập nhật quyết định của khách.`,
+        color: '#DC2626',
+        title: 'Không đạt kiểm định đầu vào — Hoàn trả khách',
+        description:
+          score !== undefined
+            ? `Thiết bị đạt ${score}/100 điểm nhưng không đủ chuẩn thu mua nên tự động hoàn trả người bán.`
+            : 'Thiết bị không đủ chuẩn thu mua sau kiểm định và đã hoàn trả người bán.',
         actorDisplay,
         occurredAt: event.occurred_at,
       };
+    }
+    case 'SELLER_DECISION': {
+      const agreed = meta.seller_agreed === true;
+      const refused = meta.seller_agreed === false;
+      const priceText =
+        meta.suggested_price !== undefined && meta.suggested_price !== null
+          ? formatVnd(meta.suggested_price)
+          : null;
+      const noteText =
+        typeof meta.note === 'string' && meta.note.trim() ? ` Ghi chú: ${meta.note.trim()}` : '';
+      let desc = `${actorDisplay} đã cập nhật kết quả thỏa thuận với người bán.`;
+      if (agreed) {
+        const nextPhase = meta.requires_refurbish
+          ? 'chuyển chờ duyệt xuất kho linh kiện'
+          : 'chuyển chờ khóa hồ sơ (không cần thay linh kiện)';
+        desc = `${actorDisplay} xác nhận người bán đồng ý mức giá ${
+          priceText && priceText !== '—' ? priceText : 'đề xuất'
+        }, ${nextPhase}.${noteText}`;
+      } else if (refused) {
+        desc = `${actorDisplay} xác nhận người bán từ chối giá thu mua, chuyển hoàn trả thiết bị cho khách.${noteText}`;
+      }
+      return {
+        id: event.event_id,
+        color: agreed ? '#15803D' : '#DC2626',
+        title: agreed
+          ? 'Người bán đồng ý giá thu mua'
+          : refused
+            ? 'Người bán từ chối giá — Hoàn trả máy'
+            : 'Cập nhật thỏa thuận với người bán',
+        description: desc,
+        actorDisplay,
+        occurredAt: event.occurred_at,
+      };
+    }
     case 'APPROVE_PARTS':
       return {
         id: event.event_id,
