@@ -462,3 +462,82 @@ body {
     text-align: center;
   }
 }
+
+/* Parts Inventory & IMEI Lookup grids (WEB-011) */
+.parts-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.parts-kpi-tile {
+  text-align: left;
+  border: 1px solid var(--border-hairline);
+  background-color: #ffffff;
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  cursor: pointer;
+  font-family: var(--font-sans);
+}
+
+.parts-kpi-tile[aria-pressed='true'] {
+  border-color: var(--accent-primary);
+  background-color: #f0fdfa;
+}
+
+.parts-kpi-tile.is-warning {
+  border-color: #fed7aa;
+  background-color: #fffbeb;
+}
+
+.parts-kpi-tile.is-warning[aria-pressed='true'] {
+  border-color: #b45309;
+  background-color: #fef3c7;
+}
+
+.parts-kpi-tile.is-danger {
+  border-color: #fecaca;
+  background-color: #fef2f2;
+}
+
+.parts-kpi-tile.is-danger[aria-pressed='true'] {
+  border-color: #dc2626;
+  background-color: #fee2e2;
+}
+
+.parts-three-col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.parts-lookup-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.parts-imei-search-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+@media (max-width: 899px) {
+  .parts-kpi-grid,
+  .parts-lookup-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .parts-three-col,
+  .parts-imei-search-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

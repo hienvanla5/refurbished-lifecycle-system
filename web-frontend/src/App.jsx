@@ -23,6 +23,9 @@ const DevicesPage = lazy(() =>
 const DeviceDetailPage = lazy(() =>
   import('./pages/DeviceDetailPage').then((m) => ({ default: m.DeviceDetailPage })),
 );
+const PartsInventoryPage = lazy(() =>
+  import('./pages/PartsInventoryPage').then((m) => ({ default: m.PartsInventoryPage })),
+);
 const PublicTracePage = lazy(() =>
   import('./pages/PublicTracePage').then((m) => ({ default: m.PublicTracePage })),
 );
@@ -98,7 +101,7 @@ function App() {
             path="parts"
             element={
               <RequireWebRole allowedRoles={['ADMIN']}>
-                <ModuleScaffoldPage />
+                <PartsInventoryPage />
               </RequireWebRole>
             }
           />
