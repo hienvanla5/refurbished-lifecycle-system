@@ -88,6 +88,7 @@ class InspectionRecord(Base):
         ForeignKey("users.user_id", ondelete="RESTRICT"),
         nullable=True,
     )
+    client_offline_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     overall_score: Mapped[int] = mapped_column(Integer, nullable=False)
     overall_grade: Mapped[str] = mapped_column(String(15), nullable=False)
     total_replacement_cost: Mapped[Decimal] = mapped_column(
@@ -125,6 +126,10 @@ class InspectionRecord(Base):
         CheckConstraint(
             "final_retail_price >= 0",
             name="ck_inspection_records_final_retail_price",
+        ),
+        UniqueConstraint(
+            "client_offline_id",
+            name="uq_inspection_records_client_offline_id",
         ),
         Index(
             "idx_inspections_device_locked",
