@@ -1,5 +1,6 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -14,6 +15,7 @@ from app.models import (
     InspectionRecord,
     InspectionResultStatus,
     OverallGrade,
+    ReplacementHistory,
     SparePart,
     User,
 )
@@ -21,6 +23,10 @@ from app.models.common import generate_uuid_str
 from app.repositories import DeviceRepository, InspectionRepository
 from app.schemas.device import DeviceModelSummaryPayload
 from app.schemas.inspection import (
+    ApprovedReplacementItemPayload,
+    ApprovePartItemOverride,
+    ApprovePartsPayload,
+    ApprovePartsRequest,
     InspectionDetailItemPayload,
     InspectionRecordPayload,
     InspectionSubmitRequest,
@@ -693,4 +699,448 @@ class InspectionService:
             decided_by_name=actor.full_name,
             decided_at=audit_log.created_at,
             next_step_hint=next_hint,
+        )
+
+    @staticmethod
+    def _validate_gate3_record_and_device(
+        session: Session,
+        *,
+        record_id: str,
+    ) -> tuple[InspectionRecord, Device]:
+        """Khóa record + device bằng FOR UPDATE và kiểm tra điều kiện tiên quyết Cổng 3."""
+        record = InspectionRepository.get_record_for_update(session, record_id)
+        if record is None:
+            session.rollback()
+            raise NotFoundError(
+                f"Không tìm thấy phiếu kiểm định '{record_id}'",
+                errors=[
+                    {
+                        "field": "record_id",
+                        "message": "Phiếu kiểm định không tồn tại",
+                        "type": "inspection_record_not_found",
+                    }
+                ],
+            )
+
+        device = DeviceRepository.get_device_for_update(session, record.device_id)
+        assert device is not None
+
+        if record.is_locked:
+            session.rollback()
+            raise ConflictError(
+                "Phiếu kiểm định đã được khóa bất biến (BR-04), không thể duyệt xuất kho Cổng 3",
+                errors=[
+                    {
+                        "field": "is_locked",
+                        "message": "Phiếu kiểm định đã bị khóa bất biến",
+                        "type": "inspection_record_locked",
+                    }
+                ],
+            )
+
+        if (
+            record.overall_grade == OverallGrade.REJECTED.value
+            or device.status == DeviceStatus.RETURNED_TO_SELLER.value
+        ):
+            current_status = device.status
+            session.rollback()
+            raise ConflictError(
+                f"Thiết bị '{device.receipt_code}' đã bị loại hoặc hoàn trả người bán "
+                f"({current_status}), không thể duyệt xuất kho linh kiện (BR-02, TR-04)",
+                errors=[
+                    {
+                        "field": "status",
+                        "message": (
+                            f"Thiết bị đang ở trạng thái '{current_status}' "
+                            "hoặc hạng REJECTED"
+                        ),
+                        "type": "device_rejected_or_returned",
+                    }
+                ],
+            )
+
+        if device.status != DeviceStatus.WAITING_APPROVAL.value:
+            current_status = device.status
+            session.rollback()
+            raise ConflictError(
+                f"Không thể duyệt xuất kho khi thiết bị đang ở trạng thái "
+                f"'{current_status}' (yêu cầu WAITING_APPROVAL)",
+                errors=[
+                    {
+                        "field": "status",
+                        "message": (
+                            f"Chuyển trạng thái Cổng 3 từ '{current_status}' vi phạm vòng đời BR-02"
+                        ),
+                        "type": "invalid_device_status_for_approve_parts",
+                    }
+                ],
+            )
+
+        if record.seller_agreed is not True:
+            session.rollback()
+            raise ConflictError(
+                "Người bán chưa xác nhận đồng ý giá thu mua ở Cổng 2",
+                errors=[
+                    {
+                        "field": "seller_agreed",
+                        "message": (
+                            "Chỉ được xuất kho sau khi người bán đồng ý giá "
+                            "(seller_agreed=true)"
+                        ),
+                        "type": "seller_decision_required",
+                    }
+                ],
+            )
+
+        latest_record = InspectionRepository.get_latest_record_by_device_id(
+            session,
+            device.device_id,
+        )
+        if latest_record is None or latest_record.record_id != record.record_id:
+            session.rollback()
+            raise ConflictError(
+                "Chỉ được duyệt xuất kho trên phiếu kiểm định mới nhất của thiết bị",
+                errors=[
+                    {
+                        "field": "record_id",
+                        "message": "Phiếu kiểm định không phải bản mới nhất",
+                        "type": "stale_inspection_record",
+                    }
+                ],
+            )
+
+        if InspectionRepository.count_replacements_by_record_id(session, record_id) > 0:
+            session.rollback()
+            raise ConflictError(
+                "Phiếu kiểm định này đã được duyệt xuất kho linh kiện trước đó",
+                errors=[
+                    {
+                        "field": "record_id",
+                        "message": "Không thể duyệt xuất kho trùng lặp cho cùng một phiếu",
+                        "type": "parts_already_approved",
+                    }
+                ],
+            )
+
+        return record, device
+
+    @staticmethod
+    def _resolve_gate3_issue_plan(
+        session: Session,
+        *,
+        details: list[InspectionDetail],
+        overrides: list[ApprovePartItemOverride] | None,
+    ) -> list[tuple[InspectionDetail, str, int, str | None]]:
+        """Kết hợp suggested_part_id với điều chỉnh của Admin cho toàn bộ mục FAIL_REPLACE."""
+        all_details_by_criteria = {det.criteria_id: det for det in details}
+        fail_replace_details = [
+            det
+            for det in details
+            if det.result_status == InspectionResultStatus.FAIL_REPLACE.value
+        ]
+        if not fail_replace_details:
+            session.rollback()
+            raise ConflictError(
+                "Phiếu kiểm định không có hạng mục FAIL_REPLACE cần thay thế; "
+                "Quản trị viên có thể chuyển thẳng sang bước khóa phiếu",
+                errors=[
+                    {
+                        "field": "details",
+                        "message": "Thiết bị không phát sinh linh kiện cần xuất kho (BR-02)",
+                        "type": "no_parts_required_for_refurbish",
+                    }
+                ],
+            )
+
+        override_map: dict[str, ApprovePartItemOverride] = {}
+        for item in overrides or []:
+            if item.criteria_id in override_map:
+                session.rollback()
+                raise BadRequestError(
+                    f"Tiêu chí '{item.criteria_id}' bị khai báo trùng lặp trong danh sách xuất kho",
+                    errors=[
+                        {
+                            "field": "items",
+                            "message": f"Trùng lặp criteria_id '{item.criteria_id}'",
+                            "type": "duplicate_criteria_id",
+                        }
+                    ],
+                )
+            detail = all_details_by_criteria.get(item.criteria_id)
+            if detail is None:
+                session.rollback()
+                raise BadRequestError(
+                    f"Tiêu chí '{item.criteria_id}' không tồn tại trong phiếu kiểm định",
+                    errors=[
+                        {
+                            "field": "items",
+                            "message": f"Không tìm thấy '{item.criteria_id}' trong phiếu",
+                            "type": "unknown_criteria_id_in_record",
+                        }
+                    ],
+                )
+            if detail.result_status != InspectionResultStatus.FAIL_REPLACE.value:
+                session.rollback()
+                raise BadRequestError(
+                    f"Hạng mục '{item.criteria_id}' có trạng thái '{detail.result_status}', "
+                    "chỉ được duyệt xuất linh kiện cho hạng mục FAIL_REPLACE",
+                    errors=[
+                        {
+                            "field": "items",
+                            "message": (
+                                f"Hạng mục '{item.criteria_id}' không phải loại FAIL_REPLACE"
+                            ),
+                            "type": "criteria_not_fail_replace",
+                        }
+                    ],
+                )
+            override_map[item.criteria_id] = item
+
+        plan: list[tuple[InspectionDetail, str, int, str | None]] = []
+        missing_suggestions: list[str] = []
+        for detail in fail_replace_details:
+            original_part_id = detail.suggested_part_id
+            override = override_map.get(detail.criteria_id)
+            target_part_id = override.part_id if override is not None else original_part_id
+            target_qty = override.quantity if override is not None else 1
+            if target_part_id is None:
+                missing_suggestions.append(detail.criteria_id)
+                continue
+            plan.append((detail, target_part_id, target_qty, original_part_id))
+
+        if missing_suggestions:
+            session.rollback()
+            raise BadRequestError(
+                f"Hạng mục FAIL_REPLACE ({', '.join(missing_suggestions)}) chưa gắn "
+                "linh kiện đề xuất; vui lòng chỉ định part_id để xuất kho",
+                errors=[
+                    {
+                        "field": "suggested_part_id",
+                        "message": (
+                            f"Thiếu linh kiện xuất kho cho: {', '.join(missing_suggestions)}"
+                        ),
+                        "type": "missing_part_id_for_fail_replace",
+                    }
+                ],
+            )
+
+        return plan
+
+    @classmethod
+    def approve_parts(
+        cls,
+        session: Session,
+        *,
+        record_id: str,
+        payload: ApprovePartsRequest,
+        actor: User,
+    ) -> ApprovePartsPayload:
+        """Cổng 3: trừ kho (SELECT FOR UPDATE), ghi replacement_history -> REFURBISHING."""
+        record, device = cls._validate_gate3_record_and_device(session, record_id=record_id)
+        details = InspectionRepository.list_details_by_record_id(session, record_id)
+        issue_plan = cls._resolve_gate3_issue_plan(
+            session,
+            details=details,
+            overrides=payload.items,
+        )
+
+        # Tổng hợp nhu cầu theo part_id trước khi khóa hàng theo thứ tự tăng dần để tránh deadlock
+        required_qty_by_part: dict[str, int] = {}
+        for _, part_id, quantity, _ in issue_plan:
+            required_qty_by_part[part_id] = required_qty_by_part.get(part_id, 0) + quantity
+
+        part_ids = list(required_qty_by_part.keys())
+        locked_parts = InspectionRepository.lock_spare_parts_for_update(session, part_ids)
+        missing_part_ids = [pid for pid in sorted(part_ids) if pid not in locked_parts]
+        if missing_part_ids:
+            session.rollback()
+            raise NotFoundError(
+                f"Không tìm thấy linh kiện '{missing_part_ids[0]}' trong kho để xuất",
+                errors=[
+                    {
+                        "field": "part_id",
+                        "message": f"Linh kiện không tồn tại: {', '.join(missing_part_ids)}",
+                        "type": "spare_part_not_found",
+                    }
+                ],
+            )
+
+        # Kiểm tra toàn bộ tồn kho khả dụng (bao gồm trường hợp 2 mục dùng chung 1 mã linh kiện)
+        shortage_labels: list[str] = []
+        shortage_errors: list[dict[str, object]] = []
+        for pid in sorted(required_qty_by_part.keys()):
+            part = locked_parts[pid]
+            needed_qty = required_qty_by_part[pid]
+            if part.stock_quantity < needed_qty:
+                shortage_labels.append(
+                    f"{part.part_name} [{part.part_code}] "
+                    f"(tồn {part.stock_quantity}, cần {needed_qty})"
+                )
+                shortage_errors.append(
+                    {
+                        "field": "stock_quantity",
+                        "message": (
+                            f"Linh kiện trong kho không đủ cho {part.part_code}: "
+                            f"tồn {part.stock_quantity}, yêu cầu {needed_qty}"
+                        ),
+                        "type": "insufficient_part_stock",
+                        "part_id": part.part_id,
+                        "part_code": part.part_code,
+                        "available_stock": part.stock_quantity,
+                        "requested_quantity": needed_qty,
+                    }
+                )
+
+        if shortage_errors:
+            session.rollback()
+            raise ConflictError(
+                f"Linh kiện trong kho không đủ: {'; '.join(shortage_labels)}",
+                errors=shortage_errors,
+            )
+
+        previous_status = DeviceStatus(device.status)
+        replacement_rows: list[ReplacementHistory] = []
+        item_metadata: list[tuple[InspectionDetail, SparePart, int, bool, str | None]] = []
+
+        for detail, target_part_id, qty, original_part_id in issue_plan:
+            part = locked_parts[target_part_id]
+            part.stock_quantity = part.stock_quantity - qty
+            part.updated_at = func.current_timestamp()
+
+            is_overridden = target_part_id != original_part_id
+            if is_overridden:
+                detail.suggested_part_id = target_part_id
+
+            rep_row = ReplacementHistory(
+                replacement_id=generate_uuid_str(),
+                device_id=device.device_id,
+                record_id=record.record_id,
+                part_id=part.part_id,
+                criteria_id=detail.criteria_id,
+                quantity=qty,
+                unit_cost_snapshot=part.unit_price,
+                approved_by=actor.user_id,
+                replaced_by=None,
+            )
+            replacement_rows.append(rep_row)
+            item_metadata.append((detail, part, qty, is_overridden, original_part_id))
+
+        record.approved_by = actor.user_id
+        device.status = DeviceStatus.REFURBISHING.value
+
+        approved_total_cost = sum(
+            (rep.unit_cost_snapshot * rep.quantity for rep in replacement_rows),
+            Decimal("0.00"),
+        ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        total_units_issued = sum(rep.quantity for rep in replacement_rows)
+
+        audit_log = AuditLog(
+            log_id=generate_uuid_str(),
+            actor_id=actor.user_id,
+            action="APPROVE_PARTS",
+            entity_name="inspection_records",
+            entity_id=record.record_id,
+            payload_json={
+                "device_id": device.device_id,
+                "receipt_code": device.receipt_code,
+                "previous_status": previous_status.value,
+                "new_status": DeviceStatus.REFURBISHING.value,
+                "total_items_issued": len(replacement_rows),
+                "total_units_issued": total_units_issued,
+                "approved_total_cost": str(approved_total_cost),
+                "note": payload.note,
+                "items": [
+                    {
+                        "criteria_id": det.criteria_id,
+                        "part_id": part.part_id,
+                        "part_code": part.part_code,
+                        "quantity": qty,
+                        "unit_cost_snapshot": str(part.unit_price),
+                        "remaining_stock": part.stock_quantity,
+                        "is_overridden": is_overridden,
+                        "original_suggested_part_id": orig_pid,
+                    }
+                    for det, part, qty, is_overridden, orig_pid in item_metadata
+                ],
+            },
+        )
+
+        try:
+            with session.begin_nested():
+                InspectionRepository.add_replacements(session, replacement_rows)
+                InspectionRepository.add_audit_log(session, audit_log)
+                session.flush()
+        except IntegrityError as exc:
+            constraint_name = cls._extract_pg_constraint_name(exc).lower()
+            combined = f"{constraint_name} {str(exc.orig or exc).lower()}"
+            session.rollback()
+            if "ck_spare_parts_stock_quantity" in combined:
+                raise ConflictError(
+                    "Linh kiện trong kho không đủ để thực hiện giao dịch xuất kho (BR-05)",
+                    errors=[
+                        {
+                            "field": "stock_quantity",
+                            "message": "Tồn kho linh kiện không thể nhỏ hơn 0",
+                            "type": "insufficient_part_stock",
+                        }
+                    ],
+                ) from exc
+            raise
+
+        session.commit()
+        session.refresh(audit_log)
+        for rep in replacement_rows:
+            session.refresh(rep)
+
+        response_items: list[ApprovedReplacementItemPayload] = []
+        for rep, (det, part, qty, is_overridden, orig_pid) in zip(
+            replacement_rows,
+            item_metadata,
+            strict=True,
+        ):
+            line_total = (rep.unit_cost_snapshot * qty).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            response_items.append(
+                ApprovedReplacementItemPayload(
+                    replacement_id=rep.replacement_id,
+                    criteria_id=det.criteria_id,
+                    part_id=part.part_id,
+                    part_code=part.part_code,
+                    part_name=part.part_name,
+                    category=part.category,
+                    quantity=qty,
+                    unit_cost_snapshot=rep.unit_cost_snapshot,
+                    line_total_cost=line_total,
+                    remaining_stock=part.stock_quantity,
+                    min_stock_threshold=part.min_stock_threshold,
+                    is_low_stock=part.stock_quantity <= part.min_stock_threshold,
+                    is_out_of_stock=part.stock_quantity == 0,
+                    is_overridden=is_overridden,
+                    original_suggested_part_id=orig_pid,
+                    approved_by=actor.user_id,
+                    approved_by_name=actor.full_name,
+                    replaced_by=rep.replaced_by,
+                    replaced_at=rep.replaced_at,
+                )
+            )
+
+        return ApprovePartsPayload(
+            record_id=record.record_id,
+            device_id=device.device_id,
+            receipt_code=device.receipt_code,
+            imei_1=device.imei_1,
+            previous_device_status=previous_status,
+            device_status=DeviceStatus.REFURBISHING,
+            approved_by=actor.user_id,
+            approved_by_name=actor.full_name,
+            approved_at=audit_log.created_at,
+            total_items_issued=len(response_items),
+            total_units_issued=total_units_issued,
+            approved_total_cost=approved_total_cost,
+            items=response_items,
+            next_step_hint=(
+                "Đã xuất kho linh kiện nguyên tử; thiết bị chuyển sang đang tân trang "
+                "chờ Kỹ thuật viên xác nhận hoàn tất thay thế"
+            ),
         )

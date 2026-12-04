@@ -7,6 +7,7 @@ from app.models import (
     InspectionCriterion,
     InspectionDetail,
     InspectionRecord,
+    ReplacementHistory,
     SparePart,
 )
 
@@ -38,6 +39,7 @@ class InspectionRepository:
             select(InspectionRecord)
             .where(InspectionRecord.record_id == record_id)
             .with_for_update(of=InspectionRecord)
+            .execution_options(populate_existing=True)
         )
         return session.scalar(stmt)
 
@@ -109,6 +111,52 @@ class InspectionRepository:
         return int(session.scalar(stmt) or 0)
 
     @staticmethod
+    def list_details_by_record_id(session: Session, record_id: str) -> list[InspectionDetail]:
+        """Lấy toàn bộ chi tiết BM-02 của phiếu kiểm định kèm thông tin tiêu chí."""
+        stmt = (
+            select(InspectionDetail)
+            .options(joinedload(InspectionDetail.criterion))
+            .where(InspectionDetail.record_id == record_id)
+        )
+        details = list(session.scalars(stmt).unique().all())
+        details.sort(
+            key=lambda det: (
+                det.criterion.display_order if det.criterion else 999,
+                det.criteria_id,
+            )
+        )
+        return details
+
+    @staticmethod
+    def count_replacements_by_record_id(session: Session, record_id: str) -> int:
+        """Đếm số bản ghi xuất kho/thay thế đã tạo cho phiếu kiểm định."""
+        stmt = (
+            select(func.count())
+            .select_from(ReplacementHistory)
+            .where(ReplacementHistory.record_id == record_id)
+        )
+        return int(session.scalar(stmt) or 0)
+
+    @staticmethod
+    def lock_spare_parts_for_update(
+        session: Session,
+        part_ids: list[str],
+    ) -> dict[str, SparePart]:
+        """Khóa các dòng linh kiện bằng SELECT ... FOR UPDATE theo thứ tự part_id tăng dần."""
+        unique_sorted_ids = sorted(set(part_ids))
+        if not unique_sorted_ids:
+            return {}
+        stmt = (
+            select(SparePart)
+            .where(SparePart.part_id.in_(unique_sorted_ids))
+            .order_by(SparePart.part_id.asc())
+            .with_for_update(of=SparePart)
+            .execution_options(populate_existing=True)
+        )
+        parts = session.scalars(stmt).all()
+        return {part.part_id: part for part in parts}
+
+    @staticmethod
     def add_record(session: Session, record: InspectionRecord) -> InspectionRecord:
         session.add(record)
         return record
@@ -117,6 +165,14 @@ class InspectionRepository:
     def add_details(session: Session, details: list[InspectionDetail]) -> list[InspectionDetail]:
         session.add_all(details)
         return details
+
+    @staticmethod
+    def add_replacements(
+        session: Session,
+        replacements: list[ReplacementHistory],
+    ) -> list[ReplacementHistory]:
+        session.add_all(replacements)
+        return replacements
 
     @staticmethod
     def add_audit_log(session: Session, audit_log: AuditLog) -> AuditLog:

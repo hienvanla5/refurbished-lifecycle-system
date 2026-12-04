@@ -43,6 +43,7 @@ class PartRepository:
             select(SparePart)
             .where(SparePart.part_id == part_id)
             .with_for_update(of=SparePart)
+            .execution_options(populate_existing=True)
         )
         return session.scalar(stmt)
 

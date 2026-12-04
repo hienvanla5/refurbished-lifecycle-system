@@ -42,6 +42,7 @@ class DeviceRepository:
             select(Device)
             .where(Device.device_id == device_id)
             .with_for_update(of=Device)
+            .execution_options(populate_existing=True)
         )
         return session.scalar(stmt)
 

@@ -1862,6 +1862,152 @@
         }
       }
     },
+    "/api/v1/inspections/{record_id}/approve-parts": {
+      "post": {
+        "tags": [
+          "Technical Inspection (BM-02)"
+        ],
+        "summary": "Duyệt xuất kho linh kiện nguyên tử tại Cổng 3 (BR-05)",
+        "description": "Chỉ dành cho `ADMIN`. Đọc các hạng mục `FAIL_REPLACE` và `suggested_part_id` (hỗ trợ Admin điều chỉnh qua `items`), khóa các dòng `spare_parts` bằng `SELECT ... FOR UPDATE`, trừ tồn kho nguyên tử trong cùng ACID transaction, ghi `replacement_history` (`replaced_by = NULL`) và chuyển thiết bị từ `WAITING_APPROVAL -> REFURBISHING`. Nếu bất kỳ linh kiện nào thiếu tồn kho sẽ rollback toàn bộ và trả HTTP 409.",
+        "operationId": "approve_parts_api_v1_inspections__record_id__approve_parts_post",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Record Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ApprovePartsRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              },
+              "examples": {
+                "approve_suggested_parts_default": {
+                  "summary": "1. Duyệt xuất kho mặc định theo suggested_part_id trên phiếu (SL=1)",
+                  "value": {
+                    "note": "Quản trị viên duyệt xuất kho linh kiện theo đúng đề xuất kỹ thuật viên"
+                  }
+                },
+                "approve_with_admin_override": {
+                  "summary": "2. Admin điều chỉnh mã linh kiện thay thế cho hạng mục CK08",
+                  "value": {
+                    "items": [
+                      {
+                        "criteria_id": "CK08",
+                        "part_id": "part-bat-ip14p-01",
+                        "quantity": 1
+                      }
+                    ],
+                    "note": "Điều chỉnh sang lô Pin chính hãng còn tồn kho"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ApprovePartsPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/parts": {
       "get": {
         "tags": [
@@ -2941,6 +3087,37 @@
   },
   "components": {
     "schemas": {
+      "ApiResponse_ApprovePartsPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovePartsPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[ApprovePartsPayload]"
+      },
       "ApiResponse_AuthenticatedUserPayload_": {
         "properties": {
           "success": {
@@ -3498,6 +3675,297 @@
         },
         "type": "object",
         "title": "ApiResponse[StartInspectionPayload]"
+      },
+      "ApprovePartItemOverride": {
+        "properties": {
+          "criteria_id": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 1,
+            "title": "Criteria Id",
+            "description": "Mã tiêu chí BM-02 đang ở trạng thái FAIL_REPLACE trên phiếu kiểm định",
+            "examples": [
+              "CK08"
+            ]
+          },
+          "part_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Part Id",
+            "description": "ID linh kiện kho cần xuất (ghi đè suggested_part_id nếu Admin điều chỉnh)",
+            "examples": [
+              "part-bat-ip14p-01"
+            ]
+          },
+          "quantity": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "description": "Số lượng linh kiện xuất kho cho hạng mục (mặc định 1, phải > 0)",
+            "default": 1,
+            "examples": [
+              1
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "criteria_id",
+          "part_id"
+        ],
+        "title": "ApprovePartItemOverride",
+        "description": "Điều chỉnh hoặc chỉ định linh kiện xuất kho cho một hạng mục FAIL_REPLACE tại Cổng 3."
+      },
+      "ApprovePartsPayload": {
+        "properties": {
+          "record_id": {
+            "type": "string",
+            "title": "Record Id"
+          },
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "receipt_code": {
+            "type": "string",
+            "title": "Receipt Code"
+          },
+          "imei_1": {
+            "type": "string",
+            "title": "Imei 1"
+          },
+          "previous_device_status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "device_status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "approved_by": {
+            "type": "string",
+            "title": "Approved By"
+          },
+          "approved_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Name"
+          },
+          "approved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Approved At"
+          },
+          "total_items_issued": {
+            "type": "integer",
+            "title": "Total Items Issued"
+          },
+          "total_units_issued": {
+            "type": "integer",
+            "title": "Total Units Issued"
+          },
+          "approved_total_cost": {
+            "type": "string",
+            "title": "Approved Total Cost"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovedReplacementItemPayload"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_step_hint": {
+            "type": "string",
+            "title": "Next Step Hint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "record_id",
+          "device_id",
+          "receipt_code",
+          "imei_1",
+          "previous_device_status",
+          "device_status",
+          "approved_by",
+          "approved_at",
+          "total_items_issued",
+          "total_units_issued",
+          "approved_total_cost",
+          "items",
+          "next_step_hint"
+        ],
+        "title": "ApprovePartsPayload",
+        "description": "Kết quả duyệt xuất kho nguyên tử Cổng 3 (WAITING_APPROVAL -> REFURBISHING, BR-05)."
+      },
+      "ApprovePartsRequest": {
+        "properties": {
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ApprovePartItemOverride"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items",
+            "description": "Danh sách điều chỉnh linh kiện hoặc số lượng xuất theo từng criteria_id FAIL_REPLACE. Bỏ trống hoặc null để tự động xuất toàn bộ suggested_part_id (số lượng 1) trên phiếu."
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Ghi chú duyệt xuất kho tại Cổng 3",
+            "examples": [
+              "Quản trị viên duyệt xuất kho linh kiện chuẩn cho kỹ thuật viên thay thế"
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApprovePartsRequest",
+        "description": "Payload duyệt xuất kho linh kiện Cổng 3 (POST /inspections/{record_id}/approve-parts)."
+      },
+      "ApprovedReplacementItemPayload": {
+        "properties": {
+          "replacement_id": {
+            "type": "string",
+            "title": "Replacement Id"
+          },
+          "criteria_id": {
+            "type": "string",
+            "title": "Criteria Id"
+          },
+          "part_id": {
+            "type": "string",
+            "title": "Part Id"
+          },
+          "part_code": {
+            "type": "string",
+            "title": "Part Code"
+          },
+          "part_name": {
+            "type": "string",
+            "title": "Part Name"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "unit_cost_snapshot": {
+            "type": "string",
+            "title": "Unit Cost Snapshot"
+          },
+          "line_total_cost": {
+            "type": "string",
+            "title": "Line Total Cost"
+          },
+          "remaining_stock": {
+            "type": "integer",
+            "title": "Remaining Stock"
+          },
+          "min_stock_threshold": {
+            "type": "integer",
+            "title": "Min Stock Threshold"
+          },
+          "is_low_stock": {
+            "type": "boolean",
+            "title": "Is Low Stock"
+          },
+          "is_out_of_stock": {
+            "type": "boolean",
+            "title": "Is Out Of Stock"
+          },
+          "is_overridden": {
+            "type": "boolean",
+            "title": "Is Overridden"
+          },
+          "original_suggested_part_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Suggested Part Id"
+          },
+          "approved_by": {
+            "type": "string",
+            "title": "Approved By"
+          },
+          "approved_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Name"
+          },
+          "replaced_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaced By"
+          },
+          "replaced_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Replaced At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "replacement_id",
+          "criteria_id",
+          "part_id",
+          "part_code",
+          "part_name",
+          "category",
+          "quantity",
+          "unit_cost_snapshot",
+          "line_total_cost",
+          "remaining_stock",
+          "min_stock_threshold",
+          "is_low_stock",
+          "is_out_of_stock",
+          "is_overridden",
+          "approved_by",
+          "replaced_at"
+        ],
+        "title": "ApprovedReplacementItemPayload",
+        "description": "Thông tin một dòng replacement_history vừa tạo kèm tồn kho còn lại sau xuất kho."
       },
       "AuthenticatedUserPayload": {
         "properties": {
