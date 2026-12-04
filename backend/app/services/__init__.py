@@ -4,6 +4,12 @@ from app.services.auth_service import AuthService
 from app.services.criteria_service import CriteriaService
 from app.services.device_service import DeviceService
 from app.services.image_storage import ImageStorageService
+from app.services.inspection_pricing_service import (
+    CriterionRuleBound,
+    InspectionPricingResult,
+    InspectionPricingService,
+    ScoringItemInput,
+)
 from app.services.lifecycle_timeline_service import LifecycleTimelineService
 from app.services.part_service import PartService
 from app.services.privacy import build_masked_customer, mask_sensitive_tail
@@ -11,10 +17,14 @@ from app.services.privacy import build_masked_customer, mask_sensitive_tail
 __all__ = [
     "AuthService",
     "CriteriaService",
+    "CriterionRuleBound",
     "DeviceService",
     "ImageStorageService",
+    "InspectionPricingResult",
+    "InspectionPricingService",
     "LifecycleTimelineService",
     "PartService",
+    "ScoringItemInput",
     "build_masked_customer",
     "mask_sensitive_tail",
 ]
