@@ -1361,6 +1361,373 @@
         }
       }
     },
+    "/api/v1/inspections": {
+      "post": {
+        "tags": [
+          "Technical Inspection (BM-02)"
+        ],
+        "summary": "Nộp phiếu kiểm định BM-02 (25/25 tiêu chí), chấm điểm/giá & Cổng 1",
+        "description": "Kỹ thuật viên nộp đủ 25/25 tiêu chí `CK01–CK25` (kèm `suggested_part_id` cho mục `FAIL_REPLACE`). Backend đảm bảo idempotent theo `client_offline_id` (`TR-03`), tự tính `OverallScore`/`OverallGrade`/`SuggestedPrice` (`BR-03`), và xử lý Cổng 1 (`REJECTED -> RETURNED_TO_SELLER`, `TR-04`).",
+        "operationId": "submit_inspection_api_v1_inspections_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspectionSubmitRequest"
+              },
+              "examples": {
+                "standard_25_items_with_battery": {
+                  "summary": "1. Nộp đủ 25 hạng mục BM-02 kèm linh kiện đề xuất Pin CK08",
+                  "description": "Đạt Cổng 1 (Score=88, Grade=B); giữ INSPECTING chờ Cổng 2.",
+                  "value": {
+                    "device_id": "dev-41f82c10-89ab-4d12-9011-77e812094501",
+                    "client_offline_id": "room-draft-20261204-001",
+                    "details": [
+                      {
+                        "criteria_id": "CK01",
+                        "result_status": "DEGRADED",
+                        "deducted_points": 4,
+                        "note": "Trầy xước nhẹ khung viền",
+                        "evidence_image_url": "/uploads/defects/sample-ck01.jpg"
+                      },
+                      {
+                        "criteria_id": "CK02",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK03",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK04",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK05",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK06",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK07",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK08",
+                        "result_status": "FAIL_REPLACE",
+                        "deducted_points": 8,
+                        "suggested_part_id": "part-bat-ip14p-01",
+                        "note": "Pin còn 79%, cần thay pin mới",
+                        "evidence_image_url": "/uploads/defects/sample-ck08.jpg"
+                      },
+                      {
+                        "criteria_id": "CK09",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK10",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK11",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK12",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK13",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK14",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK15",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK16",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK17",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK18",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK19",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK20",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK21",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK22",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK23",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK24",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      },
+                      {
+                        "criteria_id": "CK25",
+                        "result_status": "PASS",
+                        "deducted_points": 0
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_InspectionRecordPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Đồng bộ ngoại tuyến idempotent trả lại phiếu đã lưu (TR-03)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_InspectionRecordPayload_"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inspections/{record_id}": {
+      "get": {
+        "tags": [
+          "Technical Inspection (BM-02)"
+        ],
+        "summary": "Chi tiết phiếu kiểm định BM-02, điểm trừ & linh kiện đề xuất",
+        "description": "Trả về đầy đủ thông tin phiếu kiểm định, điểm/hạng/giá đề xuất và toàn bộ 25 hạng mục BM-02 kèm thông tin linh kiện kho đề xuất `suggested_part`.",
+        "operationId": "get_inspection_detail_api_v1_inspections__record_id__get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Record Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_InspectionRecordPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/parts": {
       "get": {
         "tags": [
@@ -2718,6 +3085,37 @@
         },
         "type": "object",
         "title": "ApiResponse[HealthPayload]"
+      },
+      "ApiResponse_InspectionRecordPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InspectionRecordPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[InspectionRecordPayload]"
       },
       "ApiResponse_LoginTokenPayload_": {
         "properties": {
@@ -4879,6 +5277,451 @@
         "title": "InspectionCriterionPayload",
         "description": "Thông tin một hạng mục trong danh mục 25 tiêu chí kiểm định BM-02."
       },
+      "InspectionDetailItemPayload": {
+        "properties": {
+          "detail_id": {
+            "type": "string",
+            "title": "Detail Id"
+          },
+          "criteria_id": {
+            "type": "string",
+            "title": "Criteria Id"
+          },
+          "group_name": {
+            "type": "string",
+            "title": "Group Name"
+          },
+          "criteria_name": {
+            "type": "string",
+            "title": "Criteria Name"
+          },
+          "pass_standard": {
+            "type": "string",
+            "title": "Pass Standard"
+          },
+          "min_deduction": {
+            "type": "integer",
+            "title": "Min Deduction"
+          },
+          "max_deduction": {
+            "type": "integer",
+            "title": "Max Deduction"
+          },
+          "is_critical": {
+            "type": "boolean",
+            "title": "Is Critical"
+          },
+          "display_order": {
+            "type": "integer",
+            "title": "Display Order"
+          },
+          "result_status": {
+            "$ref": "#/components/schemas/InspectionResultStatus"
+          },
+          "deducted_points": {
+            "type": "integer",
+            "title": "Deducted Points"
+          },
+          "suggested_part_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Part Id"
+          },
+          "suggested_part": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SuggestedPartSummaryPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "evidence_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Image Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail_id",
+          "criteria_id",
+          "group_name",
+          "criteria_name",
+          "pass_standard",
+          "min_deduction",
+          "max_deduction",
+          "is_critical",
+          "display_order",
+          "result_status",
+          "deducted_points"
+        ],
+        "title": "InspectionDetailItemPayload",
+        "description": "Chi tiết một hạng mục kiểm định kèm thông số tiêu chí BM-02 & linh kiện đề xuất."
+      },
+      "InspectionDetailSubmitItem": {
+        "properties": {
+          "criteria_id": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 1,
+            "title": "Criteria Id",
+            "description": "Mã tiêu chí BM-02 (CK01 đến CK25)",
+            "examples": [
+              "CK08"
+            ]
+          },
+          "result_status": {
+            "$ref": "#/components/schemas/InspectionResultStatus",
+            "description": "Trạng thái đánh giá hạng mục (PASS, DEGRADED, FAIL_REPLACE)",
+            "examples": [
+              "FAIL_REPLACE"
+            ]
+          },
+          "deducted_points": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Deducted Points",
+            "description": "Điểm trừ áp dụng (0 với PASS, nằm trong [min, max] với DEGRADED/FAIL_REPLACE)",
+            "examples": [
+              8
+            ]
+          },
+          "suggested_part_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Part Id",
+            "description": "Mã linh kiện kho đề xuất thay thế (chỉ dùng cho mục FAIL_REPLACE)",
+            "examples": [
+              "part-bat-ip14p-01"
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Ghi chú kỹ thuật chi tiết tại hạng mục",
+            "examples": [
+              "Dung lượng pin thực tế còn 79%, cần thay pin mới"
+            ]
+          },
+          "evidence_image_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Image Url",
+            "description": "Đường dẫn ảnh minh chứng lỗi vừa tải lên",
+            "examples": [
+              "/uploads/defects/dev-41f82c10-ck08.jpg"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "criteria_id",
+          "result_status",
+          "deducted_points"
+        ],
+        "title": "InspectionDetailSubmitItem",
+        "description": "Một hạng mục trong 25 tiêu chí BM-02 (CK01–CK25) khi Kỹ thuật viên nộp phiếu."
+      },
+      "InspectionRecordPayload": {
+        "properties": {
+          "record_id": {
+            "type": "string",
+            "title": "Record Id"
+          },
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "receipt_code": {
+            "type": "string",
+            "title": "Receipt Code"
+          },
+          "imei_1": {
+            "type": "string",
+            "title": "Imei 1"
+          },
+          "device_status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "device_model": {
+            "$ref": "#/components/schemas/DeviceModelSummaryPayload"
+          },
+          "technician_id": {
+            "type": "string",
+            "title": "Technician Id"
+          },
+          "technician_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technician Name"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By"
+          },
+          "approved_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Name"
+          },
+          "client_offline_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Offline Id"
+          },
+          "overall_score": {
+            "type": "integer",
+            "title": "Overall Score"
+          },
+          "overall_grade": {
+            "$ref": "#/components/schemas/OverallGrade"
+          },
+          "total_replacement_cost": {
+            "type": "string",
+            "title": "Total Replacement Cost"
+          },
+          "suggested_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Price"
+          },
+          "final_retail_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Retail Price"
+          },
+          "seller_agreed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seller Agreed"
+          },
+          "is_locked": {
+            "type": "boolean",
+            "title": "Is Locked"
+          },
+          "locked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "is_rejected": {
+            "type": "boolean",
+            "title": "Is Rejected"
+          },
+          "requires_refurbish": {
+            "type": "boolean",
+            "title": "Requires Refurbish"
+          },
+          "recommended_warranty_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Warranty Months"
+          },
+          "rejected_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Rejected Reasons"
+          },
+          "is_idempotent_replay": {
+            "type": "boolean",
+            "title": "Is Idempotent Replay",
+            "default": false
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/InspectionDetailItemPayload"
+            },
+            "type": "array",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "record_id",
+          "device_id",
+          "receipt_code",
+          "imei_1",
+          "device_status",
+          "device_model",
+          "technician_id",
+          "overall_score",
+          "overall_grade",
+          "total_replacement_cost",
+          "is_locked",
+          "created_at",
+          "is_rejected",
+          "requires_refurbish",
+          "details"
+        ],
+        "title": "InspectionRecordPayload",
+        "description": "Chi tiết đầy đủ phiếu kiểm định BM-02, điểm, hạng, giá đề xuất & 25 hạng mục."
+      },
+      "InspectionResultStatus": {
+        "type": "string",
+        "enum": [
+          "PASS",
+          "DEGRADED",
+          "FAIL_REPLACE"
+        ],
+        "title": "InspectionResultStatus",
+        "description": "Kết quả đánh giá từng hạng mục CK01-CK25."
+      },
+      "InspectionSubmitRequest": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Device Id",
+            "description": "ID thiết bị đang ở trạng thái INSPECTING do kỹ thuật viên hiện tại nhận kiểm",
+            "examples": [
+              "dev-41f82c10-89ab-4d12-9011-77e812094501"
+            ]
+          },
+          "client_offline_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Offline Id",
+            "description": "Khóa idempotency duy nhất từ Room DB Android chống nhân bản phiếu khi đồng bộ lại",
+            "examples": [
+              "room-draft-20261128-009"
+            ]
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/InspectionDetailSubmitItem"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Details",
+            "description": "Danh sách đầy đủ 25/25 hạng mục BM-02 (CK01–CK25)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "details"
+        ],
+        "title": "InspectionSubmitRequest",
+        "description": "Payload nộp phiếu kiểm định kỹ thuật BM-02 (POST /api/v1/inspections)."
+      },
       "LoginRequest": {
         "properties": {
           "username": {
@@ -5753,6 +6596,50 @@
         ],
         "title": "StockWarningLevel",
         "description": "Mức cảnh báo tồn kho linh kiện so với ngưỡng tối thiểu min_stock_threshold."
+      },
+      "SuggestedPartSummaryPayload": {
+        "properties": {
+          "part_id": {
+            "type": "string",
+            "title": "Part Id"
+          },
+          "part_code": {
+            "type": "string",
+            "title": "Part Code"
+          },
+          "part_name": {
+            "type": "string",
+            "title": "Part Name"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "unit_price": {
+            "type": "string",
+            "title": "Unit Price"
+          },
+          "stock_quantity": {
+            "type": "integer",
+            "title": "Stock Quantity"
+          },
+          "is_out_of_stock": {
+            "type": "boolean",
+            "title": "Is Out Of Stock"
+          }
+        },
+        "type": "object",
+        "required": [
+          "part_id",
+          "part_code",
+          "part_name",
+          "category",
+          "unit_price",
+          "stock_quantity",
+          "is_out_of_stock"
+        ],
+        "title": "SuggestedPartSummaryPayload",
+        "description": "Thông tin linh kiện đề xuất gắn tại một hạng mục kiểm định FAIL_REPLACE."
       },
       "UserRole": {
         "type": "string",

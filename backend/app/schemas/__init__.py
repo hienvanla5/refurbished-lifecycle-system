@@ -32,6 +32,13 @@ from app.schemas.device import (
     SellerReceiveInput,
     StartInspectionPayload,
 )
+from app.schemas.inspection import (
+    InspectionDetailItemPayload,
+    InspectionDetailSubmitItem,
+    InspectionRecordPayload,
+    InspectionSubmitRequest,
+    SuggestedPartSummaryPayload,
+)
 from app.schemas.part import (
     DeviceImeiSessionSummaryPayload,
     DeviceReplacementByImeiItemPayload,
@@ -75,6 +82,10 @@ __all__ = [
     "ErrorResponse",
     "HealthPayload",
     "InspectionCriterionPayload",
+    "InspectionDetailItemPayload",
+    "InspectionDetailSubmitItem",
+    "InspectionRecordPayload",
+    "InspectionSubmitRequest",
     "LoginRequest",
     "LoginTokenPayload",
     "MaskedSellerPayload",
@@ -91,6 +102,7 @@ __all__ = [
     "SparePartUpdateRequest",
     "StartInspectionPayload",
     "StockWarningLevel",
+    "SuggestedPartSummaryPayload",
     "error_envelope",
     "success_response",
 ]
