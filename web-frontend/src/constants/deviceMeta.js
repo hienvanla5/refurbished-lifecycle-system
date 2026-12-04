@@ -171,6 +171,44 @@ export const INSPECTION_RESULT_STATUS_META = {
   },
 };
 
+export const PART_CATEGORY_ORDER = [
+  'PIN',
+  'MAN_HINH',
+  'CAMERA',
+  'IC_BO_MACH',
+  'CONG_SAC',
+  'AM_THANH',
+];
+
+export const PART_CATEGORY_META = {
+  PIN: { label: 'Pin & Nguồn', tagColor: 'cyan' },
+  MAN_HINH: { label: 'Màn hình & Hiển thị', tagColor: 'blue' },
+  CAMERA: { label: 'Cụm Camera', tagColor: 'gold' },
+  IC_BO_MACH: { label: 'IC & Bo mạch', tagColor: 'orange' },
+  CONG_SAC: { label: 'Cổng sạc & Cáp', tagColor: 'green' },
+  AM_THANH: { label: 'Loa & Âm thanh', tagColor: 'default' },
+};
+
+export function getPartCategoryMeta(category) {
+  if (!category) {
+    return { label: 'Nhóm khác', tagColor: 'default' };
+  }
+  const key = String(category).trim().toUpperCase();
+  if (PART_CATEGORY_META[key]) {
+    return PART_CATEGORY_META[key];
+  }
+  return {
+    label: key.replace(/_/g, ' '),
+    tagColor: 'default',
+  };
+}
+
+export const STOCK_WARNING_META = {
+  OK: { label: 'Đủ tồn kho', tagColor: 'success', bg: '#F0FDF4', text: '#166534' },
+  LOW_STOCK: { label: 'Sắp hết hàng', tagColor: 'warning', bg: '#FFFBEB', text: '#B45309' },
+  OUT_OF_STOCK: { label: 'Hết hàng', tagColor: 'error', bg: '#FEF2F2', text: '#DC2626' },
+};
+
 export const PAYMENT_METHOD_META = {
   CASH: 'Tiền mặt',
   BANK_TRANSFER: 'Chuyển khoản',
@@ -286,6 +324,16 @@ export function humanizeApiMessage(rawMessage) {
     .replace(/\b(?:BM-01|BM-02)\b/gi, '')
     .replace(/\bCK25\b/g, 'bắt buộc')
     .replace(/\bCK\d{2}\b/g, 'kỹ thuật')
+    .replace(/\bspare_parts\b/g, 'kho linh kiện')
+    .replace(/\bpart_compatibilities\b/g, 'danh sách dòng máy tương thích')
+    .replace(/\bdevice_models\b/g, 'danh mục dòng máy')
+    .replace(/\bstock_delta\b/g, 'số lượng điều chỉnh')
+    .replace(/\bstock_quantity\b/g, 'số lượng tồn kho')
+    .replace(/\bmin_stock_threshold\b/g, 'ngưỡng cảnh báo tối thiểu')
+    .replace(/\bpart_code\b/g, 'mã linh kiện')
+    .replace(/\bunit_price\b/g, 'đơn giá')
+    .replace(/\bmodel_id\b/g, 'dòng máy')
+    .replace(/\bcompatibility_id\b/g, 'liên kết dòng máy')
     .replace(/\s{2,}/g, ' ')
     .trim();
   return text;

@@ -79,7 +79,7 @@ export const ADMIN_NAV_ITEMS = [
     label: 'Kho linh kiện',
     iconName: 'PackageCheck',
     roles: ['ADMIN'],
-    phaseStatus: 'Đang phát triển',
+    phaseStatus: 'Sẵn sàng',
     description: 'Quản lý tồn kho, gán dòng máy tương thích và tra lịch sử thay thế.',
   },
   {
