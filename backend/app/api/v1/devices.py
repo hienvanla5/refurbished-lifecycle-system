@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Body, Depends, File, Form, Path, Query, UploadFile
 from fastapi import status as http_status
 from sqlalchemy.orm import Session
 
@@ -14,10 +14,11 @@ from app.schemas import (
     DeviceListPayload,
     DeviceReceivePayload,
     DeviceReceiveRequest,
+    DeviceReplacementsByImeiPayload,
     StartInspectionPayload,
     success_response,
 )
-from app.services import DeviceService
+from app.services import DeviceService, PartService
 
 router = APIRouter(prefix="/devices", tags=["Device Intake & Lifecycle (BM-01)"])
 
@@ -129,6 +130,46 @@ def list_devices(
     return success_response(
         data=list_payload,
         message="Lấy danh sách thiết bị thành công",
+        code=http_status.HTTP_200_OK,
+    )
+
+
+@router.get(
+    "/by-imei/{imei}/replacements",
+    response_model=ApiResponse[DeviceReplacementsByImeiPayload],
+    status_code=http_status.HTTP_200_OK,
+    summary="Tra cứu lịch sử thay thế linh kiện theo IMEI (FR-06)",
+    description=(
+        "Tra cứu toàn bộ lịch sử xuất kho & thay thế linh kiện gắn với IMEI 15 chữ số "
+        "(khớp cả IMEI 1/2 và hỗ trợ thiết bị thu mua lại nhiều vòng đời theo BR-01; không "
+        "trả PII khách hàng theo BR-06)."
+    ),
+)
+def get_device_replacements_by_imei(
+    imei: Annotated[
+        str,
+        Path(
+            min_length=15,
+            max_length=15,
+            pattern=r"^[0-9]{15}$",
+            description="Mã IMEI gồm đúng 15 chữ số ASCII (0-9)",
+        ),
+    ],
+    current_user: Annotated[
+        User,
+        Depends(require_roles(UserRole.ADMIN, UserRole.SALESPERSON, UserRole.TECHNICIAN)),
+    ],
+    db: Annotated[Session, Depends(get_db)],
+) -> ApiResponse[DeviceReplacementsByImeiPayload]:
+    """Endpoint tra cứu lịch sử thay thế linh kiện theo IMEI dành cho mọi vai trò xác thực."""
+    _ = current_user
+    replacements_payload = PartService.get_device_replacements_by_imei(
+        db,
+        imei=imei,
+    )
+    return success_response(
+        data=replacements_payload,
+        message="Tra cứu lịch sử thay thế linh kiện theo IMEI thành công",
         code=http_status.HTTP_200_OK,
     )
 

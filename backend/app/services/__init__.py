@@ -5,6 +5,7 @@ from app.services.criteria_service import CriteriaService
 from app.services.device_service import DeviceService
 from app.services.image_storage import ImageStorageService
 from app.services.lifecycle_timeline_service import LifecycleTimelineService
+from app.services.part_service import PartService
 from app.services.privacy import build_masked_customer, mask_sensitive_tail
 
 __all__ = [
@@ -13,6 +14,7 @@ __all__ = [
     "DeviceService",
     "ImageStorageService",
     "LifecycleTimelineService",
+    "PartService",
     "build_masked_customer",
     "mask_sensitive_tail",
 ]

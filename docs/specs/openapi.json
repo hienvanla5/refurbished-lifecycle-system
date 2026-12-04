@@ -486,6 +486,119 @@
         }
       }
     },
+    "/api/v1/devices/by-imei/{imei}/replacements": {
+      "get": {
+        "tags": [
+          "Device Intake & Lifecycle (BM-01)"
+        ],
+        "summary": "Tra cứu lịch sử thay thế linh kiện theo IMEI (FR-06)",
+        "description": "Tra cứu toàn bộ lịch sử xuất kho & thay thế linh kiện gắn với IMEI 15 chữ số (khớp cả IMEI 1/2 và hỗ trợ thiết bị thu mua lại nhiều vòng đời theo BR-01; không trả PII khách hàng theo BR-06).",
+        "operationId": "get_device_replacements_by_imei_api_v1_devices_by_imei__imei__replacements_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "imei",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 15,
+              "maxLength": 15,
+              "pattern": "^[0-9]{15}$",
+              "description": "Mã IMEI gồm đúng 15 chữ số ASCII (0-9)",
+              "title": "Imei"
+            },
+            "description": "Mã IMEI gồm đúng 15 chữ số ASCII (0-9)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_DeviceReplacementsByImeiPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/devices/{device_id}": {
       "get": {
         "tags": [
@@ -1248,6 +1361,991 @@
         }
       }
     },
+    "/api/v1/parts": {
+      "get": {
+        "tags": [
+          "Spare Parts & Compatibility (FR-06)"
+        ],
+        "summary": "Danh sách linh kiện kho, lọc dòng máy tương thích & cảnh báo tồn thấp",
+        "description": "Truy vấn danh sách linh kiện trong bảng `spare_parts` có phân trang; hỗ trợ lọc linh kiện tương thích theo `model_id` (tận dụng chỉ mục `idx_part_compat_model` cho Android Picker & AI), lọc theo `category`, từ khóa `part_code`/`part_name` và cảnh báo tồn kho thấp (`stock_quantity <= min_stock_threshold`).",
+        "operationId": "list_parts_api_v1_parts_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 36
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lọc các linh kiện tương thích với dòng máy `model_id`",
+              "title": "Model Id"
+            },
+            "description": "Lọc các linh kiện tương thích với dòng máy `model_id`"
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lọc theo nhóm linh kiện (VD: PIN, MAN_HINH, CAMERA, IC_BO_MACH, CONG_SAC, AM_THANH)",
+              "title": "Category"
+            },
+            "description": "Lọc theo nhóm linh kiện (VD: PIN, MAN_HINH, CAMERA, IC_BO_MACH, CONG_SAC, AM_THANH)"
+          },
+          {
+            "name": "low_stock_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Chỉ hiển thị linh kiện có stock_quantity <= min_stock_threshold",
+              "default": false,
+              "title": "Low Stock Only"
+            },
+            "description": "Chỉ hiển thị linh kiện có stock_quantity <= min_stock_threshold"
+          },
+          {
+            "name": "out_of_stock_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Chỉ hiển thị linh kiện đã hết hàng (stock_quantity == 0)",
+              "default": false,
+              "title": "Out Of Stock Only"
+            },
+            "description": "Chỉ hiển thị linh kiện đã hết hàng (stock_quantity == 0)"
+          },
+          {
+            "name": "in_stock_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Chỉ hiển thị linh kiện còn hàng trong kho (stock_quantity > 0)",
+              "default": false,
+              "title": "In Stock Only"
+            },
+            "description": "Chỉ hiển thị linh kiện còn hàng trong kho (stock_quantity > 0)"
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tìm theo mã linh kiện (part_code) hoặc tên (part_name)",
+              "title": "Search"
+            },
+            "description": "Tìm theo mã linh kiện (part_code) hoặc tên (part_name)"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Số trang (bắt đầu từ 1)",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Số trang (bắt đầu từ 1)"
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Số bản ghi mỗi trang",
+              "default": 20,
+              "title": "Page Size"
+            },
+            "description": "Số bản ghi mỗi trang"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SparePartListPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Spare Parts & Compatibility (FR-06)"
+        ],
+        "summary": "Tạo mới linh kiện trong kho (Admin)",
+        "description": "Tạo linh kiện mới trong `spare_parts`; kiểm tra trùng `part_code` (HTTP 409) và ràng buộc `unit_price >= 0`, `stock_quantity >= 0` (HTTP 422). Hỗ trợ gán kèm danh sách dòng máy tương thích nếu truyền `compatibilities`.",
+        "operationId": "create_part_api_v1_parts_post",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SparePartCreateRequest"
+              },
+              "examples": {
+                "standard_part": {
+                  "summary": "1. Tạo linh kiện mới kèm gán dòng máy tương thích",
+                  "value": {
+                    "part_code": "BAT-IP14P-OEM-02",
+                    "part_name": "Pin iPhone 14 Pro Dung lượng cao (3200mAh)",
+                    "category": "PIN",
+                    "unit_price": "1180000.00",
+                    "stock_quantity": 8,
+                    "min_stock_threshold": 5,
+                    "compatibilities": [
+                      {
+                        "model_id": "mdl-apple-ip14pro-256",
+                        "technical_note": "Kiểm tra cell >= 3.85V và sang cổ cáp BMS."
+                      }
+                    ]
+                  }
+                },
+                "low_stock_part": {
+                  "summary": "2. Tạo linh kiện ở mức cảnh báo tồn thấp (stock <= threshold)",
+                  "value": {
+                    "part_code": "CAM-IP15PM-SUB-01",
+                    "part_name": "Cụm Camera Sau iPhone 15 Pro Max (5x Telephoto)",
+                    "category": "CAMERA",
+                    "unit_price": "3850000.00",
+                    "stock_quantity": 2,
+                    "min_stock_threshold": 4
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SparePartItemPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/parts/{part_id}": {
+      "get": {
+        "tags": [
+          "Spare Parts & Compatibility (FR-06)"
+        ],
+        "summary": "Chi tiết linh kiện, trạng thái tồn kho & danh sách dòng máy tương thích",
+        "description": "Trả về thông tin chi tiết một linh kiện theo `part_id`, cảnh báo tồn thấp và tương thích.",
+        "operationId": "get_part_detail_api_v1_parts__part_id__get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "part_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Part Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SparePartItemPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Spare Parts & Compatibility (FR-06)"
+        ],
+        "summary": "Cập nhật thông tin, đơn giá hoặc tồn kho linh kiện (Admin)",
+        "description": "Cập nhật tên, nhóm, mã `part_code`, `unit_price`, `min_stock_threshold` hoặc tồn kho qua `stock_quantity` / `stock_delta` bằng khóa hàng `SELECT ... FOR UPDATE`.",
+        "operationId": "update_part_api_v1_parts__part_id__patch",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "part_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Part Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SparePartUpdateRequest"
+              },
+              "examples": {
+                "restock_delta": {
+                  "summary": "1. Nhập thêm +10 chiếc vào tồn kho (stock_delta)",
+                  "value": {
+                    "stock_delta": 10
+                  }
+                },
+                "adjust_price_and_threshold": {
+                  "summary": "2. Cập nhật đơn giá & ngưỡng cảnh báo tồn tối thiểu",
+                  "value": {
+                    "unit_price": "1290000.00",
+                    "min_stock_threshold": 6
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SparePartItemPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/parts/{part_id}/compatibilities": {
+      "get": {
+        "tags": [
+          "Spare Parts & Compatibility (FR-06)"
+        ],
+        "summary": "Danh sách dòng máy tương thích của linh kiện",
+        "description": "Lấy toàn bộ bản ghi `part_compatibilities` gắn với `part_id` kèm thông tin `device_models` và `technical_note`.",
+        "operationId": "list_part_compatibilities_api_v1_parts__part_id__compatibilities_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "part_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Part Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_PartCompatibilityListPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Spare Parts & Compatibility (FR-06)"
+        ],
+        "summary": "Gán 1 hoặc nhiều dòng máy tương thích cho linh kiện (Admin)",
+        "description": "Gán ánh xạ N-M vào `part_compatibilities` cho AI & Android Picker; chặn trùng cặp `(part_id, model_id)` với HTTP 409.",
+        "operationId": "assign_part_compatibilities_api_v1_parts__part_id__compatibilities_post",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "part_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Part Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartCompatibilityAssignRequest"
+              },
+              "examples": {
+                "single_model": {
+                  "summary": "1. Gán 1 dòng máy tương thích",
+                  "value": {
+                    "model_id": "mdl-apple-ip14pro-256",
+                    "technical_note": "Khuyến nghị thay kèm ron chống nước mới."
+                  }
+                },
+                "batch_models": {
+                  "summary": "2. Gán hàng loạt nhiều dòng máy tương thích",
+                  "value": {
+                    "items": [
+                      {
+                        "model_id": "mdl-apple-ip14pro-256",
+                        "technical_note": "Đo dòng sạc 5V/2A ổn định sau lắp."
+                      },
+                      {
+                        "model_id": "mdl-apple-ip15pm-256",
+                        "technical_note": "Kiểm tra chuẩn USB-C PD 27W."
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_PartCompatibilityAssignPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Spare Parts & Compatibility (FR-06)"
+        ],
+        "summary": "Xóa ánh xạ tương thích linh kiện - dòng máy (Admin)",
+        "description": "Gỡ một dòng máy khỏi danh sách tương thích của linh kiện theo `model_id` hoặc `compatibility_id`.",
+        "operationId": "delete_part_compatibility_api_v1_parts__part_id__compatibilities_delete",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "part_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Part Id"
+            }
+          },
+          {
+            "name": "model_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 36
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Mã dòng máy cần gỡ khỏi danh sách tương thích",
+              "title": "Model Id"
+            },
+            "description": "Mã dòng máy cần gỡ khỏi danh sách tương thích"
+          },
+          {
+            "name": "compatibility_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 36
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ID bản ghi part_compatibilities cần xóa",
+              "title": "Compatibility Id"
+            },
+            "description": "ID bản ghi part_compatibilities cần xóa"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_PartCompatibilityDeletePayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/": {
       "get": {
         "tags": [
@@ -1559,6 +2657,37 @@
         "type": "object",
         "title": "ApiResponse[DeviceReceivePayload]"
       },
+      "ApiResponse_DeviceReplacementsByImeiPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviceReplacementsByImeiPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[DeviceReplacementsByImeiPayload]"
+      },
       "ApiResponse_HealthPayload_": {
         "properties": {
           "success": {
@@ -1620,6 +2749,161 @@
         },
         "type": "object",
         "title": "ApiResponse[LoginTokenPayload]"
+      },
+      "ApiResponse_PartCompatibilityAssignPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PartCompatibilityAssignPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[PartCompatibilityAssignPayload]"
+      },
+      "ApiResponse_PartCompatibilityDeletePayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PartCompatibilityDeletePayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[PartCompatibilityDeletePayload]"
+      },
+      "ApiResponse_PartCompatibilityListPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PartCompatibilityListPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[PartCompatibilityListPayload]"
+      },
+      "ApiResponse_SparePartItemPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SparePartItemPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[SparePartItemPayload]"
+      },
+      "ApiResponse_SparePartListPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SparePartListPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[SparePartListPayload]"
       },
       "ApiResponse_StartInspectionPayload_": {
         "properties": {
@@ -2076,6 +3360,77 @@
         ],
         "title": "DeviceImageUploadPayload",
         "description": "Dữ liệu trả về sau khi upload ảnh thiết bị & đánh giá cổng 4 ảnh TR-01."
+      },
+      "DeviceImeiSessionSummaryPayload": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "receipt_code": {
+            "type": "string",
+            "title": "Receipt Code"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "imei_1": {
+            "type": "string",
+            "title": "Imei 1"
+          },
+          "imei_2": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imei 2"
+          },
+          "serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Number"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "device_model": {
+            "$ref": "#/components/schemas/DeviceModelSummaryPayload"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "receipt_code",
+          "status",
+          "imei_1",
+          "device_model",
+          "created_at"
+        ],
+        "title": "DeviceImeiSessionSummaryPayload",
+        "description": "Tóm tắt hồ sơ thiết bị gắn với IMEI (không chứa PII khách hàng theo BR-06)."
       },
       "DeviceInspectionSummaryPayload": {
         "properties": {
@@ -2744,6 +4099,140 @@
           }
         }
       },
+      "DeviceReplacementByImeiItemPayload": {
+        "properties": {
+          "replacement_id": {
+            "type": "string",
+            "title": "Replacement Id"
+          },
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "receipt_code": {
+            "type": "string",
+            "title": "Receipt Code"
+          },
+          "device_status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "record_id": {
+            "type": "string",
+            "title": "Record Id"
+          },
+          "part_id": {
+            "type": "string",
+            "title": "Part Id"
+          },
+          "part_code": {
+            "type": "string",
+            "title": "Part Code"
+          },
+          "part_name": {
+            "type": "string",
+            "title": "Part Name"
+          },
+          "part_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part Category"
+          },
+          "criteria_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criteria Id"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "unit_cost_snapshot": {
+            "type": "string",
+            "title": "Unit Cost Snapshot"
+          },
+          "line_total_cost": {
+            "type": "string",
+            "title": "Line Total Cost"
+          },
+          "approved_by": {
+            "type": "string",
+            "title": "Approved By"
+          },
+          "approved_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Name"
+          },
+          "replaced_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaced By"
+          },
+          "replaced_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaced By Name"
+          },
+          "is_completed": {
+            "type": "boolean",
+            "title": "Is Completed"
+          },
+          "replaced_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Replaced At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "replacement_id",
+          "device_id",
+          "receipt_code",
+          "device_status",
+          "record_id",
+          "part_id",
+          "part_code",
+          "part_name",
+          "quantity",
+          "unit_cost_snapshot",
+          "line_total_cost",
+          "approved_by",
+          "is_completed",
+          "replaced_at"
+        ],
+        "title": "DeviceReplacementByImeiItemPayload",
+        "description": "Chi tiết một bản ghi xuất kho / thay thế linh kiện tra cứu theo IMEI."
+      },
       "DeviceReplacementSummaryPayload": {
         "properties": {
           "replacement_id": {
@@ -2842,6 +4331,79 @@
         ],
         "title": "DeviceReplacementSummaryPayload",
         "description": "Thông tin một lần xuất kho / thay thế linh kiện trên thiết bị."
+      },
+      "DeviceReplacementsByImeiPayload": {
+        "properties": {
+          "matched_imei": {
+            "type": "string",
+            "title": "Matched Imei"
+          },
+          "latest_device_id": {
+            "type": "string",
+            "title": "Latest Device Id"
+          },
+          "latest_receipt_code": {
+            "type": "string",
+            "title": "Latest Receipt Code"
+          },
+          "latest_status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "device_model": {
+            "$ref": "#/components/schemas/DeviceModelSummaryPayload"
+          },
+          "matched_device_count": {
+            "type": "integer",
+            "title": "Matched Device Count"
+          },
+          "device_sessions": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceImeiSessionSummaryPayload"
+            },
+            "type": "array",
+            "title": "Device Sessions"
+          },
+          "total_replacements": {
+            "type": "integer",
+            "title": "Total Replacements"
+          },
+          "completed_replacements": {
+            "type": "integer",
+            "title": "Completed Replacements"
+          },
+          "pending_replacements": {
+            "type": "integer",
+            "title": "Pending Replacements"
+          },
+          "total_replacement_cost": {
+            "type": "string",
+            "title": "Total Replacement Cost"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceReplacementByImeiItemPayload"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "matched_imei",
+          "latest_device_id",
+          "latest_receipt_code",
+          "latest_status",
+          "device_model",
+          "matched_device_count",
+          "device_sessions",
+          "total_replacements",
+          "completed_replacements",
+          "pending_replacements",
+          "total_replacement_cost",
+          "items"
+        ],
+        "title": "DeviceReplacementsByImeiPayload",
+        "description": "Kết quả tra cứu thay thế theo IMEI (GET /devices/by-imei/{imei}/replacements)."
       },
       "DeviceSalesSummaryPayload": {
         "properties": {
@@ -3443,6 +5005,252 @@
         "title": "OverallGrade",
         "description": "Phân hạng chất lượng sau chấm điểm BM-02 (BR-03)."
       },
+      "PartCompatibilityAssignPayload": {
+        "properties": {
+          "part_id": {
+            "type": "string",
+            "title": "Part Id"
+          },
+          "part_code": {
+            "type": "string",
+            "title": "Part Code"
+          },
+          "part_name": {
+            "type": "string",
+            "title": "Part Name"
+          },
+          "created_count": {
+            "type": "integer",
+            "title": "Created Count"
+          },
+          "added_items": {
+            "items": {
+              "$ref": "#/components/schemas/PartCompatibilityModelPayload"
+            },
+            "type": "array",
+            "title": "Added Items"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PartCompatibilityModelPayload"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "part_id",
+          "part_code",
+          "part_name",
+          "created_count",
+          "added_items",
+          "items",
+          "total"
+        ],
+        "title": "PartCompatibilityAssignPayload",
+        "description": "Kết quả gán tương thích linh kiện - dòng máy (POST /parts/{part_id}/compatibilities)."
+      },
+      "PartCompatibilityAssignRequest": {
+        "properties": {
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id",
+            "description": "Dùng khi gán 1 dòng máy tương thích (không dùng cùng 'items')"
+          },
+          "technical_note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technical Note",
+            "description": "Ghi chú đo kiểm kỹ thuật đi kèm 'model_id'"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PartCompatibilityInput"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items",
+            "description": "Dùng khi gán hàng loạt nhiều dòng máy tương thích trong 1 request"
+          }
+        },
+        "type": "object",
+        "title": "PartCompatibilityAssignRequest",
+        "description": "Payload gán 1 hoặc nhiều dòng máy tương thích cho linh kiện."
+      },
+      "PartCompatibilityDeletePayload": {
+        "properties": {
+          "part_id": {
+            "type": "string",
+            "title": "Part Id"
+          },
+          "compatibility_id": {
+            "type": "string",
+            "title": "Compatibility Id"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted",
+            "default": true
+          },
+          "remaining_total": {
+            "type": "integer",
+            "title": "Remaining Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "part_id",
+          "compatibility_id",
+          "model_id",
+          "remaining_total"
+        ],
+        "title": "PartCompatibilityDeletePayload",
+        "description": "Kết quả gỡ ánh xạ tương thích (DELETE /parts/{part_id}/compatibilities)."
+      },
+      "PartCompatibilityInput": {
+        "properties": {
+          "model_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Model Id",
+            "description": "Mã định danh dòng máy trong bảng device_models",
+            "examples": [
+              "mdl-apple-ip14pro-256"
+            ]
+          },
+          "technical_note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technical Note",
+            "description": "Ghi chú đo kiểm kỹ thuật khi thay linh kiện trên dòng máy này",
+            "examples": [
+              "Đo cell >= 3.85V và sang cổ cáp BMS trước khi đóng áp suất."
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_id"
+        ],
+        "title": "PartCompatibilityInput",
+        "description": "Dữ liệu ánh xạ tương thích linh kiện với một dòng máy (part_compatibilities)."
+      },
+      "PartCompatibilityListPayload": {
+        "properties": {
+          "part_id": {
+            "type": "string",
+            "title": "Part Id"
+          },
+          "part_code": {
+            "type": "string",
+            "title": "Part Code"
+          },
+          "part_name": {
+            "type": "string",
+            "title": "Part Name"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PartCompatibilityModelPayload"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "part_id",
+          "part_code",
+          "part_name",
+          "total",
+          "items"
+        ],
+        "title": "PartCompatibilityListPayload",
+        "description": "Danh sách dòng máy tương thích với một linh kiện (GET /parts/{part_id}/compatibilities)."
+      },
+      "PartCompatibilityModelPayload": {
+        "properties": {
+          "compatibility_id": {
+            "type": "string",
+            "title": "Compatibility Id"
+          },
+          "part_id": {
+            "type": "string",
+            "title": "Part Id"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "technical_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technical Note"
+          },
+          "device_model": {
+            "$ref": "#/components/schemas/DeviceModelSummaryPayload"
+          }
+        },
+        "type": "object",
+        "required": [
+          "compatibility_id",
+          "part_id",
+          "model_id",
+          "device_model"
+        ],
+        "title": "PartCompatibilityModelPayload",
+        "description": "Thông tin một dòng máy tương thích gắn với linh kiện."
+      },
       "PaymentMethod": {
         "type": "string",
         "enum": [
@@ -3515,6 +5323,331 @@
         ],
         "title": "SellerReceiveInput",
         "description": "Thông tin người bán (Seller) nhập trực tiếp trên biểu mẫu BM-01."
+      },
+      "SparePartCreateRequest": {
+        "properties": {
+          "part_code": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Part Code",
+            "description": "Mã linh kiện duy nhất trong kho (tự chuẩn hóa viết hoa)",
+            "examples": [
+              "BAT-IP14P-OEM-02"
+            ]
+          },
+          "part_name": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Part Name",
+            "description": "Tên hiển thị của linh kiện thay thế",
+            "examples": [
+              "Pin iPhone 14 Pro Cell Dung lượng cao (3200mAh)"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Category",
+            "description": "Nhóm linh kiện (khuyến nghị chuẩn AI: PIN, MAN_HINH, CAMERA, IC_BO_MACH, CONG_SAC, AM_THANH)",
+            "examples": [
+              "PIN"
+            ]
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Unit Price",
+            "description": "Đơn giá linh kiện (VNĐ, bắt buộc >= 0)",
+            "examples": [
+              "1250000.00"
+            ]
+          },
+          "stock_quantity": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Stock Quantity",
+            "description": "Số lượng tồn kho hiện tại (>= 0)",
+            "default": 0,
+            "examples": [
+              10
+            ]
+          },
+          "min_stock_threshold": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Min Stock Threshold",
+            "description": "Ngưỡng cảnh báo tồn kho thấp (cảnh báo khi stock_quantity <= ngưỡng)",
+            "default": 5,
+            "examples": [
+              5
+            ]
+          },
+          "compatibilities": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PartCompatibilityInput"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compatibilities",
+            "description": "Tùy chọn gán luôn danh sách dòng máy tương thích ngay khi tạo linh kiện"
+          }
+        },
+        "type": "object",
+        "required": [
+          "part_code",
+          "part_name",
+          "category",
+          "unit_price"
+        ],
+        "title": "SparePartCreateRequest",
+        "description": "Payload tạo mới linh kiện trong kho (POST /api/v1/parts)."
+      },
+      "SparePartItemPayload": {
+        "properties": {
+          "part_id": {
+            "type": "string",
+            "title": "Part Id"
+          },
+          "part_code": {
+            "type": "string",
+            "title": "Part Code"
+          },
+          "part_name": {
+            "type": "string",
+            "title": "Part Name"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "unit_price": {
+            "type": "string",
+            "title": "Unit Price"
+          },
+          "stock_quantity": {
+            "type": "integer",
+            "title": "Stock Quantity"
+          },
+          "min_stock_threshold": {
+            "type": "integer",
+            "title": "Min Stock Threshold"
+          },
+          "is_low_stock": {
+            "type": "boolean",
+            "title": "Is Low Stock",
+            "description": "True khi stock_quantity <= min_stock_threshold"
+          },
+          "is_out_of_stock": {
+            "type": "boolean",
+            "title": "Is Out Of Stock",
+            "description": "True khi stock_quantity == 0"
+          },
+          "stock_warning_level": {
+            "$ref": "#/components/schemas/StockWarningLevel"
+          },
+          "stock_warning_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Warning Message"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "compatibilities": {
+            "items": {
+              "$ref": "#/components/schemas/PartCompatibilityModelPayload"
+            },
+            "type": "array",
+            "title": "Compatibilities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "part_id",
+          "part_code",
+          "part_name",
+          "category",
+          "unit_price",
+          "stock_quantity",
+          "min_stock_threshold",
+          "is_low_stock",
+          "is_out_of_stock",
+          "stock_warning_level",
+          "updated_at"
+        ],
+        "title": "SparePartItemPayload",
+        "description": "Thông tin linh kiện kèm trạng thái cảnh báo tồn kho và các dòng máy tương thích."
+      },
+      "SparePartListPayload": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SparePartItemPayload"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total_pages": {
+            "type": "integer",
+            "title": "Total Pages"
+          },
+          "low_stock_count": {
+            "type": "integer",
+            "title": "Low Stock Count",
+            "description": "Tổng số linh kiện toàn kho có stock_quantity <= min_stock_threshold"
+          },
+          "out_of_stock_count": {
+            "type": "integer",
+            "title": "Out Of Stock Count",
+            "description": "Tổng số linh kiện toàn kho đang hết hàng (stock_quantity == 0)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "total_pages",
+          "low_stock_count",
+          "out_of_stock_count"
+        ],
+        "title": "SparePartListPayload",
+        "description": "Dữ liệu phân trang kho linh kiện trả về cho GET /api/v1/parts."
+      },
+      "SparePartUpdateRequest": {
+        "properties": {
+          "part_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part Code"
+          },
+          "part_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part Name"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "stock_quantity": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Quantity",
+            "description": "Đặt trực tiếp số lượng tồn kho mới (không dùng cùng stock_delta)"
+          },
+          "stock_delta": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Delta",
+            "description": "Điều chỉnh tăng/giảm tồn kho nguyên tử (ví dụ +10 nhập kho hoặc -1 kiểm kê)"
+          },
+          "min_stock_threshold": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Stock Threshold"
+          }
+        },
+        "type": "object",
+        "title": "SparePartUpdateRequest",
+        "description": "Payload cập nhật thông tin, đơn giá hoặc tồn kho (PATCH /api/v1/parts/{part_id})."
       },
       "StartInspectionPayload": {
         "properties": {
@@ -3610,6 +5743,16 @@
         ],
         "title": "StartInspectionPayload",
         "description": "Dữ liệu trả về khi Technician khóa nhận máy chuyển sang INSPECTING (TR-02)."
+      },
+      "StockWarningLevel": {
+        "type": "string",
+        "enum": [
+          "OK",
+          "LOW_STOCK",
+          "OUT_OF_STOCK"
+        ],
+        "title": "StockWarningLevel",
+        "description": "Mức cảnh báo tồn kho linh kiện so với ngưỡng tối thiểu min_stock_threshold."
       },
       "UserRole": {
         "type": "string",
