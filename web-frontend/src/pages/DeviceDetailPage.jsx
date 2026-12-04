@@ -24,7 +24,16 @@ import { resolveMediaUrl } from '../api/client';
 import { devicesApi } from '../api/devicesApi';
 import { LinkButton } from '../components/common/LinkButton';
 import { FourAngleImageUploader } from '../components/devices/FourAngleImageUploader';
-import { WORST_CASE_DEVICE_DETAIL } from '../components/devices/devicesDevFixtures';
+import { SellerDecisionPanel } from '../components/devices/SellerDecisionPanel';
+import {
+  WORST_CASE_DEVICE_DETAIL,
+  WORST_CASE_DEVICE_INSPECTION,
+  WORST_CASE_GATE2_DETAIL,
+  WORST_CASE_GATE2_INSPECTION,
+  WORST_CASE_REJECTED_DETAIL,
+  WORST_CASE_REJECTED_INSPECTION,
+} from '../components/devices/devicesDevFixtures';
+import { useAuth } from '../context/authContextStore';
 import {
   DEVICE_STATUS_META,
   DEVICE_TYPE_META,
@@ -41,6 +50,8 @@ import {
 
 const DEV_BREAKUI_OPTIONS = [
   { label: 'Dữ liệu thật', value: 'live' },
+  { label: 'Chờ thỏa thuận giá', value: 'gate2' },
+  { label: 'Loại đầu vào', value: 'rejected' },
   { label: 'Hồ sơ đầy đủ & biên dài', value: 'worst' },
 ];
 
@@ -120,11 +131,16 @@ function GalleryThumbnail({ image }) {
 }
 
 export function DeviceDetailPage() {
+  const { user } = useAuth();
   const { deviceId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const devDataMode = import.meta.env.DEV ? searchParams.get('data') || 'live' : 'live';
+  const rawDataParam = import.meta.env.DEV ? searchParams.get('data') || 'live' : 'live';
+  const devDataMode = ['live', 'gate2', 'rejected', 'worst'].includes(rawDataParam)
+    ? rawDataParam
+    : 'live';
   const showDevSwitcher = import.meta.env.DEV && searchParams.get('dev') === '1';
 
+  const [devDecisionOverride, setDevDecisionOverride] = useState(null);
   const [detailState, setDetailState] = useState({
     loading: true,
     data: null,
@@ -158,16 +174,86 @@ export function DeviceDetailPage() {
   }, [deviceId]);
 
   useEffect(() => {
-    if (devDataMode === 'worst') {
-      return;
+    const clearTimer = window.setTimeout(() => {
+      setDevDecisionOverride(null);
+    }, 0);
+    if (devDataMode !== 'live') {
+      return () => window.clearTimeout(clearTimer);
     }
     const timer = window.setTimeout(() => {
       fetchDetail();
     }, 0);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(clearTimer);
+      window.clearTimeout(timer);
+    };
   }, [devDataMode, fetchDetail]);
 
-  const device = devDataMode === 'worst' ? WORST_CASE_DEVICE_DETAIL : detailState.data;
+  const devFixtureBundle = useMemo(() => {
+    if (devDataMode === 'gate2') {
+      if (devDecisionOverride) {
+        const agreed = devDecisionOverride.seller_agreed;
+        return {
+          device: {
+            ...WORST_CASE_GATE2_DETAIL,
+            status: devDecisionOverride.device_status,
+            latest_inspection: {
+              ...WORST_CASE_GATE2_DETAIL.latest_inspection,
+              seller_agreed: agreed,
+            },
+            timeline: [
+              ...(WORST_CASE_GATE2_DETAIL.timeline || []),
+              {
+                event_id: 'ev-dev-seller-decision',
+                event_type: 'SELLER_DECISION',
+                source_table: 'audit_logs',
+                source_id: 'log-dev-gate2',
+                title: 'Cập nhật thỏa thuận với người bán',
+                description: devDecisionOverride.next_step_hint || '',
+                actor_name: user?.full_name || 'Nhân viên kinh doanh',
+                actor_role: user?.role || 'SALESPERSON',
+                occurred_at: new Date().toISOString(),
+                metadata: {
+                  seller_agreed: agreed,
+                  suggested_price: WORST_CASE_GATE2_DETAIL.latest_inspection.suggested_price,
+                  requires_refurbish: WORST_CASE_GATE2_INSPECTION.requires_refurbish,
+                  note: devDecisionOverride.note,
+                },
+              },
+            ],
+          },
+          inspection: {
+            ...WORST_CASE_GATE2_INSPECTION,
+            device_status: devDecisionOverride.device_status,
+            seller_agreed: agreed,
+          },
+        };
+      }
+      return {
+        device: WORST_CASE_GATE2_DETAIL,
+        inspection: WORST_CASE_GATE2_INSPECTION,
+      };
+    }
+    if (devDataMode === 'rejected') {
+      return {
+        device: WORST_CASE_REJECTED_DETAIL,
+        inspection: WORST_CASE_REJECTED_INSPECTION,
+      };
+    }
+    if (devDataMode === 'worst') {
+      return {
+        device: WORST_CASE_DEVICE_DETAIL,
+        inspection: WORST_CASE_DEVICE_INSPECTION,
+      };
+    }
+    return {
+      device: detailState.data,
+      inspection: null,
+    };
+  }, [detailState.data, devDataMode, devDecisionOverride, user?.full_name, user?.role]);
+
+  const device = devFixtureBundle.device;
+  const mockInspectionDetail = devFixtureBundle.inspection;
   const rawTimeline = device?.timeline;
   const rawSpecsJson = device?.specs_json;
 
@@ -366,13 +452,43 @@ export function DeviceDetailPage() {
           </Typography.Text>
         </div>
 
-        <Tag color={statusMeta.tagColor} style={{ margin: 0, fontSize: 13, padding: '4px 10px', fontWeight: 600 }}>
-          {statusMeta.label}
-        </Tag>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, flexShrink: 0 }}>
+          {inspectionGradeMeta ? (
+            <Tag
+              color={inspectionGradeMeta.tagColor}
+              style={{ margin: 0, fontSize: 13, padding: '4px 10px', fontWeight: 600 }}
+            >
+              <span className="tabular-nums">
+                {inspectionGradeMeta.label} · {device.latest_inspection.overall_score}/100
+              </span>
+            </Tag>
+          ) : null}
+          <Tag color={statusMeta.tagColor} style={{ margin: 0, fontSize: 13, padding: '4px 10px', fontWeight: 600 }}>
+            {statusMeta.label}
+          </Tag>
+        </div>
       </section>
 
       <div className="device-detail-grid">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18, minWidth: 0 }}>
+          {device.latest_inspection ? (
+            <SellerDecisionPanel
+              device={device}
+              devMode={devDataMode}
+              mockInspectionDetail={mockInspectionDetail}
+              userRole={user?.role}
+              onDecisionCompleted={async (decisionPayload) => {
+                if (devDataMode !== 'live') {
+                  if (decisionPayload) {
+                    setDevDecisionOverride(decisionPayload);
+                  }
+                  return;
+                }
+                await fetchDetail();
+              }}
+            />
+          ) : null}
+
           <section
             aria-label="Thông số và thông tin tiếp nhận"
             style={{
@@ -501,78 +617,6 @@ export function DeviceDetailPage() {
               </>
             )}
           </section>
-
-          {device.latest_inspection ? (
-            <section
-              aria-label="Kết quả kiểm định gần nhất"
-              style={{
-                backgroundColor: '#FFFFFF',
-                border: '1px solid var(--border-hairline)',
-                borderRadius: 12,
-                padding: 20,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 12,
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                }}
-              >
-                <Typography.Title level={4} style={{ margin: 0, fontSize: 16 }}>
-                  Kết quả kiểm định kỹ thuật
-                </Typography.Title>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {inspectionGradeMeta ? (
-                    <Tag color={inspectionGradeMeta.tagColor} style={{ margin: 0, fontWeight: 600 }}>
-                      <span className="tabular-nums">
-                        {inspectionGradeMeta.label} · {device.latest_inspection.overall_score}/100 điểm
-                      </span>
-                    </Tag>
-                  ) : null}
-                  <Tag color={device.latest_inspection.is_locked ? 'cyan' : 'default'} style={{ margin: 0 }}>
-                    {device.latest_inspection.is_locked ? 'Đã khóa hồ sơ' : 'Đang xử lý'}
-                  </Tag>
-                </div>
-              </div>
-
-              <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }}>
-                <Descriptions.Item label="Kỹ thuật viên">
-                  {device.latest_inspection.technician_name || 'Chưa cập nhật'}
-                </Descriptions.Item>
-                <Descriptions.Item label="Thỏa thuận người bán">
-                  {device.latest_inspection.seller_agreed === true
-                    ? 'Người bán đã đồng ý'
-                    : device.latest_inspection.seller_agreed === false
-                      ? 'Người bán từ chối'
-                      : 'Chờ xác nhận'}
-                </Descriptions.Item>
-                <Descriptions.Item label="Chi phí linh kiện">
-                  <span className="tabular-nums">
-                    {formatVnd(device.latest_inspection.total_replacement_cost)}
-                  </span>
-                </Descriptions.Item>
-                <Descriptions.Item label="Giá thu mua đề xuất">
-                  <span className="tabular-nums" style={{ fontWeight: 600 }}>
-                    {formatVnd(device.latest_inspection.suggested_price)}
-                  </span>
-                </Descriptions.Item>
-                {device.latest_inspection.final_retail_price !== null &&
-                device.latest_inspection.final_retail_price !== undefined ? (
-                  <Descriptions.Item label="Giá bán lẻ niêm yết" span={{ xs: 1, sm: 2 }}>
-                    <strong className="tabular-nums" style={{ color: '#0F766E' }}>
-                      {formatVnd(device.latest_inspection.final_retail_price)}
-                    </strong>
-                  </Descriptions.Item>
-                ) : null}
-              </Descriptions>
-            </section>
-          ) : null}
 
           {Array.isArray(device.replacements) && device.replacements.length > 0 ? (
             <section

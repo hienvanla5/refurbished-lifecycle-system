@@ -1,0 +1,28 @@
+import { apiClient } from './client';
+
+export const inspectionsApi = {
+  /**
+   * Lấy chi tiết phiếu kiểm định BM-02, 25 tiêu chí đánh giá & linh kiện đề xuất.
+   */
+  getInspectionDetail(recordId, config = {}) {
+    return apiClient.get(`/api/v1/inspections/${encodeURIComponent(recordId)}`, config);
+  },
+
+  /**
+   * Ghi nhận thỏa thuận giá thu mua với người bán tại Cổng 2 (PATCH /seller-decision).
+   * Tắt global toast mặc định để panel hiển thị lỗi xung đột trạng thái 409/422 tại chỗ.
+   */
+  submitSellerDecision(recordId, { sellerAgreed, note } = {}, config = {}) {
+    return apiClient.patch(
+      `/api/v1/inspections/${encodeURIComponent(recordId)}/seller-decision`,
+      {
+        seller_agreed: Boolean(sellerAgreed),
+        note: note?.trim() ? note.trim() : null,
+      },
+      {
+        skipGlobalErrorHandler: true,
+        ...config,
+      },
+    );
+  },
+};
