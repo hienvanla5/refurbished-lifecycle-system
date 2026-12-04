@@ -1728,6 +1728,140 @@
         }
       }
     },
+    "/api/v1/inspections/{record_id}/seller-decision": {
+      "patch": {
+        "tags": [
+          "Technical Inspection (BM-02)"
+        ],
+        "summary": "Ghi nhận quyết định người bán tại Cổng 2 (BR-02, TR-04)",
+        "description": "Nhân viên kinh doanh hoặc Quản trị viên xác nhận người bán đồng ý hay từ chối giá thu mua: `seller_agreed = true -> WAITING_APPROVAL`, `seller_agreed = false -> RETURNED_TO_SELLER`. Từ chối HTTP 409 nếu máy đã bị loại REJECTED ở Cổng 1 hoặc không còn ở trạng thái `INSPECTING`.",
+        "operationId": "record_seller_decision_api_v1_inspections__record_id__seller_decision_patch",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Record Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerDecisionRequest"
+              },
+              "examples": {
+                "seller_agreed_true": {
+                  "summary": "1. Người bán đồng ý giá thu mua (Cổng 2 -> WAITING_APPROVAL)",
+                  "value": {
+                    "seller_agreed": true,
+                    "note": "Người bán xác nhận mức giá đề xuất tại quầy thu mua"
+                  }
+                },
+                "seller_agreed_false": {
+                  "summary": "2. Người bán từ chối bán (Cổng 2 -> RETURNED_TO_SELLER)",
+                  "value": {
+                    "seller_agreed": false,
+                    "note": "Khách không đồng ý giá sau trừ chi phí thay linh kiện"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SellerDecisionPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/parts": {
       "get": {
         "tags": [
@@ -3240,6 +3374,37 @@
         },
         "type": "object",
         "title": "ApiResponse[PartCompatibilityListPayload]"
+      },
+      "ApiResponse_SellerDecisionPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SellerDecisionPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[SellerDecisionPayload]"
       },
       "ApiResponse_SparePartItemPayload_": {
         "properties": {
@@ -6103,6 +6268,139 @@
         ],
         "title": "PaymentMethod",
         "description": "Phương thức thanh toán hóa đơn bán lẻ."
+      },
+      "SellerDecisionPayload": {
+        "properties": {
+          "record_id": {
+            "type": "string",
+            "title": "Record Id"
+          },
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "receipt_code": {
+            "type": "string",
+            "title": "Receipt Code"
+          },
+          "imei_1": {
+            "type": "string",
+            "title": "Imei 1"
+          },
+          "previous_device_status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "device_status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "overall_score": {
+            "type": "integer",
+            "title": "Overall Score"
+          },
+          "overall_grade": {
+            "$ref": "#/components/schemas/OverallGrade"
+          },
+          "total_replacement_cost": {
+            "type": "string",
+            "title": "Total Replacement Cost"
+          },
+          "suggested_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Price"
+          },
+          "seller_agreed": {
+            "type": "boolean",
+            "title": "Seller Agreed"
+          },
+          "requires_refurbish": {
+            "type": "boolean",
+            "title": "Requires Refurbish"
+          },
+          "decided_by": {
+            "type": "string",
+            "title": "Decided By"
+          },
+          "decided_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By Name"
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Decided At"
+          },
+          "next_step_hint": {
+            "type": "string",
+            "title": "Next Step Hint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "record_id",
+          "device_id",
+          "receipt_code",
+          "imei_1",
+          "previous_device_status",
+          "device_status",
+          "overall_score",
+          "overall_grade",
+          "total_replacement_cost",
+          "seller_agreed",
+          "requires_refurbish",
+          "decided_by",
+          "decided_at",
+          "next_step_hint"
+        ],
+        "title": "SellerDecisionPayload",
+        "description": "Kết quả xử lý Cổng 2 sau khi ghi nhận seller_agreed (PATCH /seller-decision)."
+      },
+      "SellerDecisionRequest": {
+        "properties": {
+          "seller_agreed": {
+            "type": "boolean",
+            "title": "Seller Agreed",
+            "description": "True nếu người bán đồng ý giá thu mua (chuyển WAITING_APPROVAL); False nếu từ chối bán (chuyển RETURNED_TO_SELLER)",
+            "examples": [
+              true
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Ghi chú thêm tại quầy về thỏa thuận với người bán",
+            "examples": [
+              "Người bán đã xác nhận mức giá thu mua và đồng ý sửa chữa/tân trang"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "seller_agreed"
+        ],
+        "title": "SellerDecisionRequest",
+        "description": "Payload ghi nhận quyết định đồng ý hoặc từ chối giá của người bán tại Cổng 2."
       },
       "SellerReceiveInput": {
         "properties": {

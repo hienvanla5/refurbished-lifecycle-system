@@ -11,6 +11,8 @@ from app.schemas import (
     ApiResponse,
     InspectionRecordPayload,
     InspectionSubmitRequest,
+    SellerDecisionPayload,
+    SellerDecisionRequest,
     success_response,
 )
 from app.services import InspectionService
@@ -43,6 +45,24 @@ _SAMPLE_DETAILS_25 = [
     }
     for idx in range(1, 26)
 ]
+
+_SELLER_DECISION_OPENAPI_EXAMPLES = {
+    "seller_agreed_true": {
+        "summary": "1. Người bán đồng ý giá thu mua (Cổng 2 -> WAITING_APPROVAL)",
+        "value": {
+            "seller_agreed": True,
+            "note": "Người bán xác nhận mức giá đề xuất tại quầy thu mua",
+        },
+    },
+    "seller_agreed_false": {
+        "summary": "2. Người bán từ chối bán (Cổng 2 -> RETURNED_TO_SELLER)",
+        "value": {
+            "seller_agreed": False,
+            "note": "Khách không đồng ý giá sau trừ chi phí thay linh kiện",
+        },
+    },
+}
+
 
 _SUBMIT_INSPECTION_OPENAPI_EXAMPLES = {
     "standard_25_items_with_battery": {
@@ -137,5 +157,48 @@ def get_inspection_detail(
     return success_response(
         data=record_payload,
         message="Lấy chi tiết phiếu kiểm định thành công",
+        code=http_status.HTTP_200_OK,
+    )
+
+
+@router.patch(
+    "/{record_id}/seller-decision",
+    response_model=ApiResponse[SellerDecisionPayload],
+    status_code=http_status.HTTP_200_OK,
+    summary="Ghi nhận quyết định người bán tại Cổng 2 (BR-02, TR-04)",
+    description=(
+        "Nhân viên kinh doanh hoặc Quản trị viên xác nhận người bán đồng ý hay từ chối giá "
+        "thu mua: `seller_agreed = true -> WAITING_APPROVAL`, `seller_agreed = false -> "
+        "RETURNED_TO_SELLER`. Từ chối HTTP 409 nếu máy đã bị loại REJECTED ở Cổng 1 hoặc "
+        "không còn ở trạng thái `INSPECTING`."
+    ),
+)
+def record_seller_decision(
+    record_id: str,
+    payload: Annotated[
+        SellerDecisionRequest,
+        Body(openapi_examples=_SELLER_DECISION_OPENAPI_EXAMPLES),
+    ],
+    current_user: Annotated[
+        User,
+        Depends(require_roles(UserRole.SALESPERSON, UserRole.ADMIN)),
+    ],
+    db: Annotated[Session, Depends(get_db)],
+) -> ApiResponse[SellerDecisionPayload]:
+    """Endpoint Cổng 2 ghi nhận seller_agreed dành cho SALESPERSON và ADMIN."""
+    decision_payload = InspectionService.record_seller_decision(
+        db,
+        record_id=record_id,
+        payload=payload,
+        actor=current_user,
+    )
+    msg = (
+        "Đã ghi nhận người bán đồng ý giá thu mua (chuyển WAITING_APPROVAL)"
+        if decision_payload.seller_agreed
+        else "Đã ghi nhận người bán từ chối bán (chuyển RETURNED_TO_SELLER)"
+    )
+    return success_response(
+        data=decision_payload,
+        message=msg,
         code=http_status.HTTP_200_OK,
     )

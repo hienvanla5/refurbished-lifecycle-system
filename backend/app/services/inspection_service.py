@@ -24,6 +24,8 @@ from app.schemas.inspection import (
     InspectionDetailItemPayload,
     InspectionRecordPayload,
     InspectionSubmitRequest,
+    SellerDecisionPayload,
+    SellerDecisionRequest,
     SuggestedPartSummaryPayload,
 )
 from app.services.inspection_pricing_service import (
@@ -512,3 +514,183 @@ class InspectionService:
                 ],
             )
         return cls._serialize_record(record, is_idempotent_replay=False)
+
+    @classmethod
+    def record_seller_decision(
+        cls,
+        session: Session,
+        *,
+        record_id: str,
+        payload: SellerDecisionRequest,
+        actor: User,
+    ) -> SellerDecisionPayload:
+        """Cổng 2: ghi seller_agreed; đồng ý -> WAITING_APPROVAL, từ chối -> RETURNED_TO_SELLER."""
+        record = InspectionRepository.get_record_for_update(session, record_id)
+        if record is None:
+            session.rollback()
+            raise NotFoundError(
+                f"Không tìm thấy phiếu kiểm định '{record_id}'",
+                errors=[
+                    {
+                        "field": "record_id",
+                        "message": "Phiếu kiểm định không tồn tại",
+                        "type": "inspection_record_not_found",
+                    }
+                ],
+            )
+
+        device = DeviceRepository.get_device_for_update(session, record.device_id)
+        assert device is not None
+
+        if record.is_locked:
+            session.rollback()
+            raise ConflictError(
+                "Phiếu kiểm định đã được khóa bất biến (BR-04), không thể cập nhật Cổng 2",
+                errors=[
+                    {
+                        "field": "is_locked",
+                        "message": "Phiếu kiểm định đã bị khóa bất biến",
+                        "type": "inspection_record_locked",
+                    }
+                ],
+            )
+
+        if (
+            record.overall_grade == OverallGrade.REJECTED.value
+            or device.status == DeviceStatus.RETURNED_TO_SELLER.value
+        ):
+            current_status = device.status
+            session.rollback()
+            raise ConflictError(
+                f"Thiết bị '{device.receipt_code}' đã bị loại ở Cổng 1 hoặc hoàn trả người bán "
+                f"({current_status}), không thể ghi nhận quyết định Cổng 2 (BR-02, TR-04)",
+                errors=[
+                    {
+                        "field": "status",
+                        "message": (
+                            f"Thiết bị đang ở trạng thái '{current_status}' hoặc hạng REJECTED"
+                        ),
+                        "type": "device_rejected_or_returned",
+                    }
+                ],
+            )
+
+        if device.status != DeviceStatus.INSPECTING.value:
+            current_status = device.status
+            session.rollback()
+            raise ConflictError(
+                f"Không thể cập nhật quyết định người bán khi thiết bị đang ở trạng thái "
+                f"'{current_status}' (yêu cầu INSPECTING)",
+                errors=[
+                    {
+                        "field": "status",
+                        "message": (
+                            f"Chuyển trạng thái Cổng 2 từ '{current_status}' vi phạm vòng đời BR-02"
+                        ),
+                        "type": "invalid_device_status_for_seller_decision",
+                    }
+                ],
+            )
+
+        if record.seller_agreed is not None:
+            session.rollback()
+            raise ConflictError(
+                "Quyết định người bán ở Cổng 2 cho phiếu kiểm định này đã được ghi nhận trước đó",
+                errors=[
+                    {
+                        "field": "seller_agreed",
+                        "message": "Không thể ghi đè quyết định Cổng 2 đã xác nhận",
+                        "type": "seller_decision_already_recorded",
+                    }
+                ],
+            )
+
+        latest_record = InspectionRepository.get_latest_record_by_device_id(
+            session,
+            device.device_id,
+        )
+        if latest_record is None or latest_record.record_id != record.record_id:
+            session.rollback()
+            raise ConflictError(
+                "Chỉ được ghi nhận quyết định Cổng 2 trên phiếu kiểm định mới nhất của thiết bị",
+                errors=[
+                    {
+                        "field": "record_id",
+                        "message": "Phiếu kiểm định không phải bản mới nhất",
+                        "type": "stale_inspection_record",
+                    }
+                ],
+            )
+
+        fail_replace_count = InspectionRepository.count_fail_replace_details(session, record_id)
+        requires_refurbish = fail_replace_count > 0
+        previous_status = DeviceStatus(device.status)
+        new_status = (
+            DeviceStatus.WAITING_APPROVAL
+            if payload.seller_agreed
+            else DeviceStatus.RETURNED_TO_SELLER
+        )
+
+        record.seller_agreed = payload.seller_agreed
+        device.status = new_status.value
+
+        audit_payload: dict[str, object] = {
+            "device_id": device.device_id,
+            "receipt_code": device.receipt_code,
+            "previous_status": previous_status.value,
+            "new_status": new_status.value,
+            "seller_agreed": payload.seller_agreed,
+            "overall_score": record.overall_score,
+            "overall_grade": record.overall_grade,
+            "suggested_price": (
+                str(record.suggested_price) if record.suggested_price is not None else None
+            ),
+            "requires_refurbish": requires_refurbish,
+            "note": payload.note,
+        }
+        if not payload.seller_agreed:
+            audit_payload["notify_roles"] = ["SALESPERSON", "ADMIN"]
+
+        audit_log = AuditLog(
+            log_id=generate_uuid_str(),
+            actor_id=actor.user_id,
+            action="SELLER_DECISION",
+            entity_name="inspection_records",
+            entity_id=record.record_id,
+            payload_json=audit_payload,
+        )
+        InspectionRepository.add_audit_log(session, audit_log)
+        session.commit()
+        session.refresh(audit_log)
+
+        if not payload.seller_agreed:
+            next_hint = (
+                "Người bán từ chối giá đề xuất; thiết bị đã chuyển sang hoàn trả người bán"
+            )
+        elif requires_refurbish:
+            next_hint = (
+                "Người bán đồng ý giá; thiết bị chuyển chờ Quản trị viên duyệt xuất kho (Cổng 3)"
+            )
+        else:
+            next_hint = (
+                "Người bán đồng ý và không cần thay linh kiện; chờ Quản trị viên khóa phiếu"
+            )
+
+        return SellerDecisionPayload(
+            record_id=record.record_id,
+            device_id=device.device_id,
+            receipt_code=device.receipt_code,
+            imei_1=device.imei_1,
+            previous_device_status=previous_status,
+            device_status=new_status,
+            overall_score=record.overall_score,
+            overall_grade=OverallGrade(record.overall_grade),
+            total_replacement_cost=record.total_replacement_cost,
+            suggested_price=record.suggested_price,
+            seller_agreed=payload.seller_agreed,
+            requires_refurbish=requires_refurbish,
+            decided_by=actor.user_id,
+            decided_by_name=actor.full_name,
+            decided_at=audit_log.created_at,
+            next_step_hint=next_hint,
+        )
