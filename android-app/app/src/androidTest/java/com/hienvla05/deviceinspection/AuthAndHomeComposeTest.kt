@@ -19,11 +19,18 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hienvla05.deviceinspection.data.remote.dto.AuthenticatedUserDto
+import com.hienvla05.deviceinspection.data.remote.dto.DeviceDetailDto
+import com.hienvla05.deviceinspection.data.remote.dto.DeviceImageItemDto
+import com.hienvla05.deviceinspection.data.remote.dto.DeviceListItemDto
+import com.hienvla05.deviceinspection.data.remote.dto.DeviceModelSummaryDto
 import com.hienvla05.deviceinspection.data.remote.dto.HealthPayloadDto
 import com.hienvla05.deviceinspection.data.repository.AuthRepository
 import com.hienvla05.deviceinspection.ui.auth.AuthUiState
 import com.hienvla05.deviceinspection.ui.auth.LoginScreen
 import com.hienvla05.deviceinspection.ui.home.TechnicianHomeScreen
+import com.hienvla05.deviceinspection.ui.queue.InspectionQueueUiState
+import com.hienvla05.deviceinspection.ui.session.InspectionSessionScreen
+import com.hienvla05.deviceinspection.ui.session.InspectionSessionUiState
 import com.hienvla05.deviceinspection.ui.theme.DeviceInspectionTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -41,12 +48,22 @@ class AuthAndHomeComposeTest {
         "SALESPERSON",
         "ADMIN",
         "PENDING_INSPECTION",
+        "INSPECTING",
         "REFURBISHING",
+        "FRONT",
+        "LEFT_EDGE",
+        "RIGHT_EDGE",
+        "BM-01",
         "BM-02",
         "AND-007",
         "AND-008",
+        "AND-009",
+        "AND-010",
+        "TR-01",
+        "TR-02",
         "TR-05",
         "TR-08",
+        "HTTP 409",
         "JWT DataStore",
         "PostgreSQL",
         "/api/v1/health",
@@ -141,7 +158,7 @@ class AuthAndHomeComposeTest {
     }
 
     @Test
-    fun technicianHomeScreen_breakUi_longName_darkFontScale13_tabsAndFab() {
+    fun technicianHomeScreen_breakUi_queueLongModel_darkFontScale13_tabsAndScannerFab() {
         val longNameUser = AuthenticatedUserDto(
             userId = "usr-tech-worst-01",
             username = "nguyen_hoang_minh_quan_tech04",
@@ -149,6 +166,31 @@ class AuthAndHomeComposeTest {
             role = "TECHNICIAN",
             isActive = true,
         )
+        val worstCaseDevice = DeviceListItemDto(
+            deviceId = "dev-worst-01",
+            receiptCode = "REC-20261205-0999",
+            modelId = "mdl-worst",
+            imei1 = "353912345678901",
+            imei2 = null,
+            serialNumber = null,
+            color = null,
+            status = "PENDING_INSPECTION",
+            hasRequiredImages = true,
+            readyForInspectionQueue = true,
+            createdAt = "2026-12-05T08:15:00Z",
+            updatedAt = "2026-12-05T08:15:00Z",
+            deviceModel = DeviceModelSummaryDto(
+                modelId = "mdl-worst",
+                deviceType = "TABLET",
+                brand = "Samsung",
+                modelName = "Galaxy Tab S9 Ultra 5G Enterprise Edition Phiên Bản Giới Hạn",
+                storageCapacity = "1TB",
+                baseMarketPrice = "25000000.00",
+            ),
+        )
+        var scannerOpened = false
+        var startedId: String? = null
+
         composeRule.setContent {
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(
@@ -168,29 +210,94 @@ class AuthAndHomeComposeTest {
                                 database = "connected",
                             ),
                         ),
+                        queueUiState = InspectionQueueUiState(
+                            devices = listOf(worstCaseDevice),
+                            pendingTotalCount = 1,
+                            totalCount = 1,
+                            currentPage = 1,
+                            totalPages = 1,
+                        ),
                         onRefreshHealth = {},
                         onLogout = {},
                         onSnackbarShown = {},
+                        onStartInspection = { startedId = it.deviceId },
+                        onOpenScanner = { scannerOpened = true },
                     )
                 }
             }
         }
 
-        composeRule.onNodeWithText("Hàng đợi kiểm định").assertIsDisplayed()
-        composeRule.onNodeWithText("Đã sẵn sàng làm việc").assertIsDisplayed()
-        composeRule.onNodeWithText("Kết nối ổn định", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("IMEI: 353912345678901").assertIsDisplayed()
+        composeRule.onNodeWithText("Đủ 4 ảnh góc").assertIsDisplayed()
+        composeRule.onNodeWithText("Nhận kiểm định").performClick()
+        assertEquals("dev-worst-01", startedId)
         assertNoInternalCodesVisible()
 
         composeRule.onNodeWithContentDescription("Quét IMEI").performClick()
-        composeRule.onNodeWithText("Tính năng quét IMEI bằng camera đang được hoàn thiện.").assertIsDisplayed()
-        assertNoInternalCodesVisible()
+        assertEquals(true, scannerOpened)
 
         composeRule.onNodeWithText("Thay linh kiện").performClick()
         composeRule.onNodeWithText("Thay thế linh kiện").assertIsDisplayed()
+        composeRule.onNodeWithText("Kết nối ổn định", substring = true).assertIsDisplayed()
         assertNoInternalCodesVisible()
 
         composeRule.onNodeWithText("Bảo hành").performClick()
         composeRule.onNodeWithText("Xử lý bảo hành").assertIsDisplayed()
+        assertNoInternalCodesVisible()
+    }
+
+    @Test
+    fun inspectionSessionScreen_showsPureVietnameseFourAngles_zeroInternalCodes() {
+        val detail = DeviceDetailDto(
+            deviceId = "dev-session-01",
+            receiptCode = "REC-20261205-0007",
+            modelId = "mdl-ip14p",
+            imei1 = "353912345678901",
+            imei2 = "353912345678902",
+            serialNumber = "F2LX9876Q1MN",
+            color = "Tím đậm",
+            accessoriesNote = "Thân máy trần kèm hộp",
+            initialConditionNote = "Xước nhẹ cạnh viền dưới",
+            status = "INSPECTING",
+            hasRequiredImages = true,
+            readyForInspectionQueue = false,
+            createdAt = "2026-12-05T08:00:00Z",
+            updatedAt = "2026-12-05T08:05:00Z",
+            deviceModel = DeviceModelSummaryDto(
+                modelId = "mdl-ip14p",
+                deviceType = "SMARTPHONE",
+                brand = "Apple",
+                modelName = "iPhone 14 Pro",
+                storageCapacity = "256GB",
+                baseMarketPrice = "15000000.00",
+            ),
+            images = listOf(
+                DeviceImageItemDto("img-1", "dev-session-01", "FRONT", "/uploads/1.jpg", "u1", "2026-12-05T08:01:00Z"),
+                DeviceImageItemDto("img-2", "dev-session-01", "BACK", "/uploads/2.jpg", "u1", "2026-12-05T08:01:00Z"),
+                DeviceImageItemDto("img-3", "dev-session-01", "LEFT_EDGE", "/uploads/3.jpg", "u1", "2026-12-05T08:01:00Z"),
+                DeviceImageItemDto("img-4", "dev-session-01", "RIGHT_EDGE", "/uploads/4.jpg", "u1", "2026-12-05T08:01:00Z"),
+            ),
+        )
+
+        composeRule.setContent {
+            DeviceInspectionTheme(darkTheme = false) {
+                InspectionSessionScreen(
+                    uiState = InspectionSessionUiState(
+                        deviceId = detail.deviceId,
+                        isLoading = false,
+                        detail = detail,
+                        justLockedNow = true,
+                    ),
+                    onNavigateBack = {},
+                    onRetry = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Đã khóa nhận kiểm định thành công").assertIsDisplayed()
+        composeRule.onNodeWithText("353912345678901").assertIsDisplayed()
+        composeRule.onNodeWithText("Mặt trước").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Cạnh phải").performScrollTo().assertIsDisplayed()
         assertNoInternalCodesVisible()
     }
 }

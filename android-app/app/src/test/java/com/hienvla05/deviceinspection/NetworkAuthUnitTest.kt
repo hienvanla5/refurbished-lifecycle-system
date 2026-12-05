@@ -8,9 +8,12 @@ import com.hienvla05.deviceinspection.data.remote.InspectionApiService
 import com.hienvla05.deviceinspection.data.remote.RetrofitClientFactory
 import com.hienvla05.deviceinspection.data.remote.dto.ApiResponse
 import com.hienvla05.deviceinspection.data.remote.dto.AuthenticatedUserDto
+import com.hienvla05.deviceinspection.data.remote.dto.DeviceDetailDto
+import com.hienvla05.deviceinspection.data.remote.dto.DeviceListPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.HealthPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.LoginRequestDto
 import com.hienvla05.deviceinspection.data.remote.dto.LoginTokenPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.StartInspectionPayloadDto
 import com.hienvla05.deviceinspection.data.repository.AuthRepository
 import com.hienvla05.deviceinspection.data.repository.SessionRestoreResult
 import kotlinx.coroutines.flow.Flow
@@ -29,6 +32,38 @@ import retrofit2.Response
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownServiceException
+
+private open class StubInspectionApiService : InspectionApiService {
+    override suspend fun login(request: LoginRequestDto): Response<ApiResponse<LoginTokenPayloadDto>> {
+        throw UnsupportedOperationException()
+    }
+
+    override suspend fun getCurrentUser(): Response<ApiResponse<AuthenticatedUserDto>> {
+        throw UnsupportedOperationException()
+    }
+
+    override suspend fun checkHealth(checkDb: Boolean): Response<ApiResponse<HealthPayloadDto>> {
+        throw UnsupportedOperationException()
+    }
+
+    override suspend fun listDevices(
+        status: String?,
+        search: String?,
+        readyForInspectionQueue: Boolean,
+        page: Int,
+        pageSize: Int,
+    ): Response<ApiResponse<DeviceListPayloadDto>> {
+        throw UnsupportedOperationException()
+    }
+
+    override suspend fun getDeviceDetail(deviceId: String): Response<ApiResponse<DeviceDetailDto>> {
+        throw UnsupportedOperationException()
+    }
+
+    override suspend fun startInspection(deviceId: String): Response<ApiResponse<StartInspectionPayloadDto>> {
+        throw UnsupportedOperationException()
+    }
+}
 
 private class InMemoryTokenStorage(
     initialBaseUrl: String = "http://127.0.0.1:8000/",
@@ -338,7 +373,7 @@ class NetworkAuthUnitTest {
         val repo = AuthRepository(
             tokenStorage = storage,
             apiServiceFactory = {
-                object : InspectionApiService {
+                object : StubInspectionApiService() {
                     override suspend fun login(
                         request: LoginRequestDto,
                     ): Response<ApiResponse<LoginTokenPayloadDto>> {
@@ -373,7 +408,7 @@ class NetworkAuthUnitTest {
         val releaseRepo = AuthRepository(
             tokenStorage = storage,
             apiServiceFactory = {
-                object : InspectionApiService {
+                object : StubInspectionApiService() {
                     override suspend fun login(
                         request: LoginRequestDto,
                     ): Response<ApiResponse<LoginTokenPayloadDto>> {
@@ -408,7 +443,7 @@ class NetworkAuthUnitTest {
         val cleartextRepo = AuthRepository(
             tokenStorage = cleartextStorage,
             apiServiceFactory = {
-                object : InspectionApiService {
+                object : StubInspectionApiService() {
                     override suspend fun login(
                         request: LoginRequestDto,
                     ): Response<ApiResponse<LoginTokenPayloadDto>> {
@@ -438,7 +473,7 @@ class NetworkAuthUnitTest {
         val refusedRepo = AuthRepository(
             tokenStorage = cleartextStorage,
             apiServiceFactory = {
-                object : InspectionApiService {
+                object : StubInspectionApiService() {
                     override suspend fun login(
                         request: LoginRequestDto,
                     ): Response<ApiResponse<LoginTokenPayloadDto>> {
@@ -493,7 +528,7 @@ class NetworkAuthUnitTest {
             tokenStorage = failoverStorage,
             apiServiceFactory = { targetUrl ->
                 if (targetUrl == DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL) {
-                    object : InspectionApiService {
+                    object : StubInspectionApiService() {
                         override suspend fun login(
                             request: LoginRequestDto,
                         ): Response<ApiResponse<LoginTokenPayloadDto>> {
@@ -566,7 +601,7 @@ class NetworkAuthUnitTest {
             tokenStorage = failoverStorage,
             apiServiceFactory = { targetUrl ->
                 if (targetUrl == DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL) {
-                    object : InspectionApiService {
+                    object : StubInspectionApiService() {
                         override suspend fun login(
                             request: LoginRequestDto,
                         ): Response<ApiResponse<LoginTokenPayloadDto>> {
@@ -627,7 +662,7 @@ class NetworkAuthUnitTest {
             tokenStorage = storage,
             apiServiceFactory = { targetUrl ->
                 if (targetUrl == DataStoreTokenStorage.EMULATOR_LOOPBACK_URL) {
-                    object : InspectionApiService {
+                    object : StubInspectionApiService() {
                         override suspend fun login(
                             request: LoginRequestDto,
                         ): Response<ApiResponse<LoginTokenPayloadDto>> {
