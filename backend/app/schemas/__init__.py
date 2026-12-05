@@ -33,6 +33,10 @@ from app.schemas.device import (
     StartInspectionPayload,
 )
 from app.schemas.inspection import (
+    ApprovedReplacementItemPayload,
+    ApprovePartItemOverride,
+    ApprovePartsPayload,
+    ApprovePartsRequest,
     InspectionDetailItemPayload,
     InspectionDetailSubmitItem,
     InspectionRecordPayload,
@@ -60,6 +64,10 @@ from app.schemas.part import (
 
 __all__ = [
     "ApiResponse",
+    "ApprovePartItemOverride",
+    "ApprovePartsPayload",
+    "ApprovePartsRequest",
+    "ApprovedReplacementItemPayload",
     "AuthenticatedUserPayload",
     "ClientPlatform",
     "CriteriaListPayload",

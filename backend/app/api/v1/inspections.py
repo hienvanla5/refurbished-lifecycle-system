@@ -9,6 +9,8 @@ from app.db.session import get_db
 from app.models import User, UserRole
 from app.schemas import (
     ApiResponse,
+    ApprovePartsPayload,
+    ApprovePartsRequest,
     InspectionRecordPayload,
     InspectionSubmitRequest,
     SellerDecisionPayload,
@@ -59,6 +61,29 @@ _SELLER_DECISION_OPENAPI_EXAMPLES = {
         "value": {
             "seller_agreed": False,
             "note": "Khách không đồng ý giá sau trừ chi phí thay linh kiện",
+        },
+    },
+}
+
+
+_APPROVE_PARTS_OPENAPI_EXAMPLES = {
+    "approve_suggested_parts_default": {
+        "summary": "1. Duyệt xuất kho mặc định theo suggested_part_id trên phiếu (SL=1)",
+        "value": {
+            "note": "Quản trị viên duyệt xuất kho linh kiện theo đúng đề xuất kỹ thuật viên",
+        },
+    },
+    "approve_with_admin_override": {
+        "summary": "2. Admin điều chỉnh mã linh kiện thay thế cho hạng mục CK08",
+        "value": {
+            "items": [
+                {
+                    "criteria_id": "CK08",
+                    "part_id": "part-bat-ip14p-01",
+                    "quantity": 1,
+                }
+            ],
+            "note": "Điều chỉnh sang lô Pin chính hãng còn tồn kho",
         },
     },
 }
@@ -200,5 +225,47 @@ def record_seller_decision(
     return success_response(
         data=decision_payload,
         message=msg,
+        code=http_status.HTTP_200_OK,
+    )
+
+
+@router.post(
+    "/{record_id}/approve-parts",
+    response_model=ApiResponse[ApprovePartsPayload],
+    status_code=http_status.HTTP_200_OK,
+    summary="Duyệt xuất kho linh kiện nguyên tử tại Cổng 3 (BR-05)",
+    description=(
+        "Chỉ dành cho `ADMIN`. Đọc các hạng mục `FAIL_REPLACE` và `suggested_part_id` (hỗ trợ "
+        "Admin điều chỉnh qua `items`), khóa các dòng `spare_parts` bằng `SELECT ... FOR UPDATE`, "
+        "trừ tồn kho nguyên tử trong cùng ACID transaction, ghi `replacement_history` "
+        "(`replaced_by = NULL`) và chuyển thiết bị từ `WAITING_APPROVAL -> REFURBISHING`. "
+        "Nếu bất kỳ linh kiện nào thiếu tồn kho sẽ rollback toàn bộ và trả HTTP 409."
+    ),
+)
+def approve_parts(
+    record_id: str,
+    current_user: Annotated[
+        User,
+        Depends(require_roles(UserRole.ADMIN)),
+    ],
+    db: Annotated[Session, Depends(get_db)],
+    payload: Annotated[
+        ApprovePartsRequest | None,
+        Body(openapi_examples=_APPROVE_PARTS_OPENAPI_EXAMPLES),
+    ] = None,
+) -> ApiResponse[ApprovePartsPayload]:
+    """Endpoint Cổng 3 xuất kho nguyên tử linh kiện thay thế chỉ dành cho ADMIN."""
+    approve_payload = InspectionService.approve_parts(
+        db,
+        record_id=record_id,
+        payload=payload or ApprovePartsRequest(),
+        actor=current_user,
+    )
+    return success_response(
+        data=approve_payload,
+        message=(
+            f"Đã duyệt xuất kho {approve_payload.total_units_issued} linh kiện "
+            "(chuyển REFURBISHING)"
+        ),
         code=http_status.HTTP_200_OK,
     )

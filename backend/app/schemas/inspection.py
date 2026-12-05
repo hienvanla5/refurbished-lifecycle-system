@@ -209,3 +209,104 @@ class SellerDecisionPayload(BaseModel):
     decided_by_name: str | None = None
     decided_at: datetime
     next_step_hint: str
+
+
+class ApprovePartItemOverride(BaseModel):
+    """Điều chỉnh hoặc chỉ định linh kiện xuất kho cho một hạng mục FAIL_REPLACE tại Cổng 3."""
+
+    criteria_id: str = Field(
+        min_length=1,
+        max_length=10,
+        examples=["CK08"],
+        description="Mã tiêu chí BM-02 đang ở trạng thái FAIL_REPLACE trên phiếu kiểm định",
+    )
+    part_id: str = Field(
+        min_length=1,
+        max_length=36,
+        examples=["part-bat-ip14p-01"],
+        description="ID linh kiện kho cần xuất (ghi đè suggested_part_id nếu Admin điều chỉnh)",
+    )
+    quantity: int = Field(
+        default=1,
+        ge=1,
+        le=50,
+        examples=[1],
+        description="Số lượng linh kiện xuất kho cho hạng mục (mặc định 1, phải > 0)",
+    )
+
+    @field_validator("criteria_id")
+    @classmethod
+    def validate_criteria_id(cls, value: str) -> str:
+        return _strip_required_text(value, label="Mã tiêu chí BM-02").upper()
+
+    @field_validator("part_id")
+    @classmethod
+    def validate_part_id(cls, value: str) -> str:
+        return _strip_required_text(value, label="Mã định danh linh kiện")
+
+
+class ApprovePartsRequest(BaseModel):
+    """Payload duyệt xuất kho linh kiện Cổng 3 (POST /inspections/{record_id}/approve-parts)."""
+
+    items: list[ApprovePartItemOverride] | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Danh sách điều chỉnh linh kiện hoặc số lượng xuất theo từng criteria_id FAIL_REPLACE. "
+            "Bỏ trống hoặc null để tự động xuất toàn bộ suggested_part_id (số lượng 1) trên phiếu."
+        ),
+    )
+    note: str | None = Field(
+        default=None,
+        max_length=1000,
+        examples=["Quản trị viên duyệt xuất kho linh kiện chuẩn cho kỹ thuật viên thay thế"],
+        description="Ghi chú duyệt xuất kho tại Cổng 3",
+    )
+
+    @field_validator("note")
+    @classmethod
+    def strip_note(cls, value: str | None) -> str | None:
+        return _strip_optional_text(value)
+
+
+class ApprovedReplacementItemPayload(BaseModel):
+    """Thông tin một dòng replacement_history vừa tạo kèm tồn kho còn lại sau xuất kho."""
+
+    replacement_id: str
+    criteria_id: str
+    part_id: str
+    part_code: str
+    part_name: str
+    category: str
+    quantity: int
+    unit_cost_snapshot: Decimal
+    line_total_cost: Decimal
+    remaining_stock: int
+    min_stock_threshold: int
+    is_low_stock: bool
+    is_out_of_stock: bool
+    is_overridden: bool
+    original_suggested_part_id: str | None = None
+    approved_by: str
+    approved_by_name: str | None = None
+    replaced_by: str | None = None
+    replaced_at: datetime
+
+
+class ApprovePartsPayload(BaseModel):
+    """Kết quả duyệt xuất kho nguyên tử Cổng 3 (WAITING_APPROVAL -> REFURBISHING, BR-05)."""
+
+    record_id: str
+    device_id: str
+    receipt_code: str
+    imei_1: str
+    previous_device_status: DeviceStatus
+    device_status: DeviceStatus
+    approved_by: str
+    approved_by_name: str | None = None
+    approved_at: datetime
+    total_items_issued: int
+    total_units_issued: int
+    approved_total_cost: Decimal
+    items: list[ApprovedReplacementItemPayload]
+    next_step_hint: str
