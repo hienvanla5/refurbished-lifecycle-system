@@ -1,16 +1,19 @@
 package com.hienvla05.deviceinspection.ui.home
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -18,12 +21,11 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CheckCircleOutline
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Handyman
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -57,28 +59,39 @@ import com.hienvla05.deviceinspection.ui.auth.AuthUiState
 import kotlinx.coroutines.launch
 
 private data class TechTab(
+    val navLabel: String,
     val title: String,
-    val wbsRef: String,
     val description: String,
+    val emptyHint: String,
 )
 
 private val TECH_TABS = listOf(
     TechTab(
-        title = "Hàng đợi",
-        wbsRef = "AND-007 / AND-008 / AND-010",
-        description = "Danh sách thiết bị PENDING_INSPECTION (đủ 4 ảnh góc), quét/OCR IMEI < 1s và chấm 25 hạng mục BM-02.",
+        navLabel = "Hàng đợi",
+        title = "Hàng đợi kiểm định",
+        description = "Nhận thiết bị đang chờ kiểm tra, quét IMEI bằng camera và chấm 25 hạng mục phần cứng.",
+        emptyHint = "Quét mã IMEI trên máy hoặc chọn thiết bị trong hàng đợi để bắt đầu kiểm định.",
     ),
     TechTab(
-        title = "Thay linh kiện",
-        wbsRef = "AND-014 (TR-05)",
-        description = "Danh sách máy trạng thái REFURBISHING đã duyệt xuất kho Cổng 3 để xác nhận hoàn tất thay thế.",
+        navLabel = "Thay linh kiện",
+        title = "Thay thế linh kiện",
+        description = "Theo dõi thiết bị đã duyệt xuất linh kiện từ kho và xác nhận hoàn tất lắp đặt.",
+        emptyHint = "Danh sách máy cần lắp đặt linh kiện sau khi được duyệt xuất kho sẽ hiển thị tại đây.",
     ),
     TechTab(
-        title = "Bảo hành",
-        wbsRef = "AND-017 (TR-08)",
-        description = "Tiếp nhận hoặc tự nhận xử lý phiếu bảo hành điện tử (RECEIVED -> DIAGNOSING -> REPAIRING -> COMPLETED).",
+        navLabel = "Bảo hành",
+        title = "Xử lý bảo hành",
+        description = "Nhận phiếu bảo hành điện tử, cập nhật tiến độ sửa chữa và hoàn tất trả máy cho khách.",
+        emptyHint = "Các phiếu bảo hành được giao hoặc chờ nhận xử lý sẽ hiển thị tại đây.",
     ),
 )
+
+private fun formatRoleLabel(role: String?): String = when (role) {
+    "TECHNICIAN" -> "Kỹ thuật viên"
+    "ADMIN" -> "Quản trị viên"
+    "SALESPERSON" -> "Nhân viên kinh doanh"
+    else -> "Kỹ thuật viên"
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,6 +105,14 @@ fun TechnicianHomeScreen(
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val user = uiState.authenticatedUser
+    val displayName = user?.fullName?.takeIf { it.isNotBlank() }
+        ?: user?.username?.takeIf { it.isNotBlank() }
+        ?: "Kỹ thuật viên"
+    val roleSummary = if (!user?.username.isNullOrBlank()) {
+        "${formatRoleLabel(user?.role)} · @${user?.username}"
+    } else {
+        formatRoleLabel(user?.role)
+    }
 
     LaunchedEffect(uiState.snackbarMessage) {
         val msg = uiState.snackbarMessage
@@ -115,13 +136,14 @@ fun TechnicianHomeScreen(
                     title = {
                         Column {
                             Text(
-                                text = user?.fullName ?: user?.username ?: "Kỹ thuật viên",
+                                text = displayName,
                                 style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "@${user?.username ?: "technician"} • ${user?.role ?: "TECHNICIAN"}",
+                                text = roleSummary,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
@@ -150,7 +172,13 @@ fun TechnicianHomeScreen(
                                 selected = selectedTab == index,
                                 onClick = { selectedTab = index },
                                 icon = { TabIcon(index) },
-                                label = { Text(tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                label = {
+                                    Text(
+                                        text = tab.navLabel,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                             )
                         }
                     }
@@ -162,14 +190,14 @@ fun TechnicianHomeScreen(
                         onClick = {
                             scope.launch {
                                 snackbarHostState.showSnackbar(
-                                    "Chức năng Quét CameraX/ML Kit IMEI sẽ kích hoạt ở AND-008.",
+                                    "Tính năng quét IMEI bằng camera đang được hoàn thiện.",
                                 )
                             }
                         },
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.QrCodeScanner,
-                            contentDescription = "Quét IMEI nhanh",
+                            contentDescription = "Quét IMEI",
                         )
                     }
                 }
@@ -178,7 +206,8 @@ fun TechnicianHomeScreen(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding),
             ) {
                 if (useNavigationRail) {
                     NavigationRail(modifier = Modifier.fillMaxHeight()) {
@@ -187,7 +216,13 @@ fun TechnicianHomeScreen(
                                 selected = selectedTab == index,
                                 onClick = { selectedTab = index },
                                 icon = { TabIcon(index) },
-                                label = { Text(tab.title, maxLines = 1) },
+                                label = {
+                                    Text(
+                                        text = tab.navLabel,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                             )
                         }
                     }
@@ -202,32 +237,17 @@ fun TechnicianHomeScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     val activeTab = TECH_TABS[selectedTab]
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                        ),
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = MaterialTheme.shapes.large,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                AssistChip(
-                                    onClick = {},
-                                    label = { Text("JWT DataStore Đã Xác Thực") },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.CheckCircleOutline,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    },
-                                )
-                            }
+                            SessionStatusBadge(uiState = uiState)
 
                             Text(
                                 text = activeTab.title,
@@ -242,21 +262,22 @@ fun TechnicianHomeScreen(
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(
-                                    text = "Lộ trình WBS: ${activeTab.wbsRef}",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    text = activeTab.emptyHint,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                 )
                             }
                         }
                     }
 
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                        ),
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = MaterialTheme.shapes.large,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -264,14 +285,16 @@ fun TechnicianHomeScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Text(
-                                text = "Kết nối Backend & PostgreSQL",
+                                text = "Trạng thái kết nối",
                                 style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             val statusText = when {
-                                uiState.isCheckingHealth -> "Đang kiểm tra /api/v1/health..."
+                                uiState.isCheckingHealth -> "Đang kiểm tra kết nối máy chủ..."
                                 uiState.healthStatus != null ->
-                                    "API: ${uiState.healthStatus.status} • PostgreSQL: ${uiState.healthStatus.database}"
-                                uiState.isOfflineSession -> "Phiên ngoại tuyến (dùng token lưu trong DataStore)"
+                                    "Kết nối ổn định · Sẵn sàng đồng bộ dữ liệu kiểm định."
+                                uiState.isOfflineSession ->
+                                    "Đang làm việc ngoại tuyến · Dữ liệu sẽ tự đồng bộ khi có mạng."
                                 else -> uiState.healthError ?: "Chưa kiểm tra kết nối máy chủ."
                             }
                             Text(
@@ -279,11 +302,15 @@ fun TechnicianHomeScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Text(
-                                text = "Endpoint: ${uiState.apiBaseUrl}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            if (uiState.isDebugMode) {
+                                Text(
+                                    text = "Máy chủ thử nghiệm: ${uiState.apiBaseUrl}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             Spacer(modifier = Modifier.size(2.dp))
                             OutlinedButton(
                                 onClick = onRefreshHealth,
@@ -295,8 +322,8 @@ fun TechnicianHomeScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(modifier = Modifier.size(8.dp))
-                                Text("Kiểm tra kết nối API")
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Kiểm tra kết nối")
                             }
                         }
                     }
@@ -305,6 +332,62 @@ fun TechnicianHomeScreen(
         }
     }
 }
+
+@Composable
+private fun SessionStatusBadge(uiState: AuthUiState) {
+    val (bgColor, fgColor, icon, label) = when {
+        uiState.isCheckingHealth -> Quad(
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            Icons.Outlined.Sync,
+            "Đang kiểm tra kết nối",
+        )
+        uiState.isOfflineSession || uiState.healthError != null -> Quad(
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer,
+            Icons.Outlined.CloudOff,
+            if (uiState.isOfflineSession) "Chế độ ngoại tuyến" else "Mất kết nối máy chủ",
+        )
+        else -> Quad(
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.onPrimaryContainer,
+            Icons.Outlined.CheckCircleOutline,
+            "Đã sẵn sàng làm việc",
+        )
+    }
+
+    Surface(
+        color = bgColor,
+        shape = MaterialTheme.shapes.small,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = fgColor,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = fgColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private data class Quad<A, B, C, D>(
+    val first: A,
+    val second: B,
+    val third: C,
+    val fourth: D,
+)
 
 @Composable
 private fun TabIcon(index: Int) {

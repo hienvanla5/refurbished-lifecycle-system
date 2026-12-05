@@ -1,6 +1,7 @@
 package com.hienvla05.deviceinspection.ui.auth
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -95,8 +97,8 @@ fun LoginScreen(
         }
     }
 
-    LaunchedEffect(uiState.isNetworkError) {
-        if (uiState.isNetworkError) {
+    LaunchedEffect(uiState.isNetworkError, uiState.isDebugMode) {
+        if (uiState.isDebugMode && uiState.isNetworkError) {
             serverPanelExpanded = true
         }
     }
@@ -139,24 +141,26 @@ fun LoginScreen(
                             )
                         }
                     }
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "RefurbCheck Tech",
+                            text = "RefurbCheck",
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "Kiểm định thiết bị 25 hạng mục BM-02",
+                            text = "Ứng dụng kiểm định kỹ thuật thiết bị",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
 
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    ),
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -164,12 +168,12 @@ fun LoginScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "Chỉ dành riêng cho Kỹ thuật viên (TECHNICIAN)",
+                            text = "Dành riêng cho Kỹ thuật viên",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "Tài khoản ADMIN và SALESPERSON vui lòng sử dụng cổng Web Dashboard.",
+                            text = "Quản trị viên và Nhân viên kinh doanh vui lòng đăng nhập trên trang quản trị.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -190,22 +194,23 @@ fun LoginScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.ErrorOutline,
-                                contentDescription = "Thông báo lỗi đăng nhập",
+                                contentDescription = "Lỗi đăng nhập",
                                 tint = MaterialTheme.colorScheme.onErrorContainer,
                             )
                             Text(
                                 text = uiState.errorMessage,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
                 }
 
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = MaterialTheme.shapes.large,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -213,7 +218,7 @@ fun LoginScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         Text(
-                            text = "Đăng nhập tài khoản kỹ thuật",
+                            text = "Đăng nhập",
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -222,7 +227,7 @@ fun LoginScreen(
                             value = uiState.username,
                             onValueChange = onUsernameChange,
                             label = { Text("Tên đăng nhập") },
-                            placeholder = { Text("Ví dụ: technician") },
+                            placeholder = { Text("Nhập tên tài khoản") },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Outlined.Person,
@@ -232,7 +237,7 @@ fun LoginScreen(
                             singleLine = true,
                             enabled = !uiState.isSubmitting,
                             keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Text,
+                                keyboardType = KeyboardType.Ascii,
                                 imeAction = ImeAction.Next,
                             ),
                             keyboardActions = KeyboardActions(
@@ -307,13 +312,18 @@ fun LoginScreen(
                         ) {
                             if (uiState.isSubmitting) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(18.dp),
                                     strokeWidth = 2.dp,
                                     color = MaterialTheme.colorScheme.onPrimary,
                                 )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "Đang đăng nhập...",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
                             } else {
                                 Text(
-                                    text = "Đăng nhập Kỹ thuật viên",
+                                    text = "Đăng nhập",
                                     style = MaterialTheme.typography.labelLarge,
                                 )
                             }
@@ -321,207 +331,221 @@ fun LoginScreen(
                     }
                 }
 
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    TextButton(
-                        onClick = { serverPanelExpanded = !serverPanelExpanded },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
+                if (uiState.isDebugMode) {
+                    DebugServerConfigSection(
+                        uiState = uiState,
+                        expanded = serverPanelExpanded,
+                        editableBaseUrl = editableBaseUrl,
+                        onToggleExpanded = { serverPanelExpanded = !serverPanelExpanded },
+                        onEditableBaseUrlChange = { editableBaseUrl = it },
+                        onSaveApiBaseUrl = { url ->
+                            focusManager.clearFocus()
+                            editableBaseUrl = url
+                            onSaveApiBaseUrl(url)
+                        },
+                        onTestConnection = { url ->
+                            focusManager.clearFocus()
+                            onTestConnection(url)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DebugServerConfigSection(
+    uiState: AuthUiState,
+    expanded: Boolean,
+    editableBaseUrl: String,
+    onToggleExpanded: () -> Unit,
+    onEditableBaseUrlChange: (String) -> Unit,
+    onSaveApiBaseUrl: (String) -> Unit,
+    onTestConnection: (String) -> Unit,
+) {
+    val compactCurrentHost = uiState.apiBaseUrl
+        .removePrefix("http://")
+        .removePrefix("https://")
+        .removeSuffix("/")
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        TextButton(
+            onClick = onToggleExpanded,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Dns,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Máy chủ thử nghiệm: $compactCurrentHost",
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = if (expanded) {
+                    Icons.Outlined.ExpandLess
+                } else {
+                    Icons.Outlined.ExpandMore
+                },
+                contentDescription = if (expanded) {
+                    "Thu gọn cấu hình máy chủ"
+                } else {
+                    "Mở rộng cấu hình máy chủ"
+                },
+            )
+        }
+
+        AnimatedVisibility(visible = expanded) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = if (uiState.isPhysicalDevice) {
+                            "Thiết bị: Điện thoại thật"
+                        } else {
+                            "Thiết bị: Máy ảo Android"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = "Chọn nhanh địa chỉ máy chủ nội bộ theo kiểu kết nối khi kiểm thử.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Dns,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                        if (uiState.devLanApiUrl.isNotBlank()) {
+                            val shortHost = uiState.devLanApiUrl
+                                .removePrefix("http://")
+                                .removePrefix("https://")
+                                .removeSuffix("/")
+                            AssistChip(
+                                onClick = { onSaveApiBaseUrl(uiState.devLanApiUrl) },
+                                label = { Text("Wi-Fi LAN: $shortHost") },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                        }
+                        AssistChip(
+                            onClick = { onSaveApiBaseUrl(DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL) },
+                            label = { Text("Cáp USB (127.0.0.1:8000)") },
+                            modifier = Modifier.heightIn(min = 48.dp),
                         )
-                        Spacer(modifier = Modifier.size(8.dp))
-                        Text(
-                            text = "API: ${uiState.apiBaseUrl}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(modifier = Modifier.size(8.dp))
-                        Icon(
-                            imageVector = if (serverPanelExpanded) {
-                                Icons.Outlined.ExpandLess
-                            } else {
-                                Icons.Outlined.ExpandMore
-                            },
-                            contentDescription = if (serverPanelExpanded) {
-                                "Thu gọn cấu hình máy chủ"
-                            } else {
-                                "Mở rộng cấu hình máy chủ"
-                            },
+                        AssistChip(
+                            onClick = { onSaveApiBaseUrl(DataStoreTokenStorage.EMULATOR_LOOPBACK_URL) },
+                            label = { Text("Máy ảo (10.0.2.2:8000)") },
+                            modifier = Modifier.heightIn(min = 48.dp),
                         )
                     }
 
-                    AnimatedVisibility(visible = serverPanelExpanded) {
+                    OutlinedTextField(
+                        value = editableBaseUrl,
+                        onValueChange = onEditableBaseUrlChange,
+                        label = { Text("Địa chỉ máy chủ") },
+                        placeholder = { Text("http://192.168.x.x:8000/") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = { onTestConnection(editableBaseUrl) },
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    if (!uiState.connectionTestNotice.isNullOrBlank()) {
+                        val isOk = uiState.connectionTestSuccess == true
                         Card(
                             colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surface,
+                                containerColor = if (isOk) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.errorContainer
+                                },
                             ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top,
                             ) {
-                                Text(
-                                    text = if (uiState.isPhysicalDevice) {
-                                        "Thiết bị phát hiện: Máy thật Android"
+                                Icon(
+                                    imageVector = if (isOk) {
+                                        Icons.Outlined.CheckCircleOutline
                                     } else {
-                                        "Thiết bị phát hiện: Android Emulator"
+                                        Icons.Outlined.ErrorOutline
                                     },
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    contentDescription = null,
+                                    tint = if (isOk) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    },
                                 )
                                 Text(
-                                    text = buildString {
-                                        append("• Wireless Debugging / Wi-Fi LAN: dùng IP LAN máy tính")
-                                        if (uiState.devLanApiUrl.isNotBlank()) {
-                                            append(" (${uiState.devLanApiUrl})")
-                                        }
-                                        append(" kèm Backend `--host 0.0.0.0`.\n")
-                                        append("• USB / `adb reverse`: dùng http://127.0.0.1:8000/.\n")
-                                        append("• Emulator: dùng http://10.0.2.2:8000/.")
-                                    },
+                                    text = uiState.connectionTestNotice,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (isOk) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    },
+                                    modifier = Modifier.weight(1f),
                                 )
-
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    if (uiState.devLanApiUrl.isNotBlank()) {
-                                        val shortHost = uiState.devLanApiUrl
-                                            .removePrefix("http://")
-                                            .removePrefix("https://")
-                                            .removeSuffix("/")
-                                        AssistChip(
-                                            onClick = {
-                                                editableBaseUrl = uiState.devLanApiUrl
-                                                onSaveApiBaseUrl(uiState.devLanApiUrl)
-                                            },
-                                            label = { Text("Wi-Fi LAN: $shortHost") },
-                                            modifier = Modifier.heightIn(min = 48.dp),
-                                        )
-                                    }
-                                    AssistChip(
-                                        onClick = {
-                                            editableBaseUrl = DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL
-                                            onSaveApiBaseUrl(DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL)
-                                        },
-                                        label = { Text("127.0.0.1:8000 (adb reverse)") },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    )
-                                    AssistChip(
-                                        onClick = {
-                                            editableBaseUrl = DataStoreTokenStorage.EMULATOR_LOOPBACK_URL
-                                            onSaveApiBaseUrl(DataStoreTokenStorage.EMULATOR_LOOPBACK_URL)
-                                        },
-                                        label = { Text("10.0.2.2:8000 (Emulator)") },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    )
-                                }
-
-                                OutlinedTextField(
-                                    value = editableBaseUrl,
-                                    onValueChange = { editableBaseUrl = it },
-                                    label = { Text("API Base URL") },
-                                    placeholder = { Text("http://127.0.0.1:8000/ hoặc http://192.168.x.x:8000/") },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Uri,
-                                        imeAction = ImeAction.Done,
-                                    ),
-                                    keyboardActions = KeyboardActions(
-                                        onDone = {
-                                            focusManager.clearFocus()
-                                            onTestConnection(editableBaseUrl)
-                                        },
-                                    ),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-
-                                if (!uiState.connectionTestNotice.isNullOrBlank()) {
-                                    val isOk = uiState.connectionTestSuccess == true
-                                    Card(
-                                        colors = CardDefaults.cardColors(
-                                            containerColor = if (isOk) {
-                                                MaterialTheme.colorScheme.primaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.errorContainer
-                                            },
-                                        ),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(12.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.Top,
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isOk) {
-                                                    Icons.Outlined.CheckCircleOutline
-                                                } else {
-                                                    Icons.Outlined.ErrorOutline
-                                                },
-                                                contentDescription = null,
-                                                tint = if (isOk) {
-                                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                                } else {
-                                                    MaterialTheme.colorScheme.onErrorContainer
-                                                },
-                                            )
-                                            Text(
-                                                text = uiState.connectionTestNotice,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = if (isOk) {
-                                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                                } else {
-                                                    MaterialTheme.colorScheme.onErrorContainer
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                                ) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            focusManager.clearFocus()
-                                            onTestConnection(editableBaseUrl)
-                                        },
-                                        enabled = !uiState.isTestingConnection,
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    ) {
-                                        if (uiState.isTestingConnection) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                            )
-                                        } else {
-                                            Text("Kiểm tra kết nối")
-                                        }
-                                    }
-                                    OutlinedButton(
-                                        onClick = {
-                                            focusManager.clearFocus()
-                                            onSaveApiBaseUrl(editableBaseUrl)
-                                        },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    ) {
-                                        Text("Lưu địa chỉ API")
-                                    }
-                                }
                             }
+                        }
+                    }
+
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { onTestConnection(editableBaseUrl) },
+                            enabled = !uiState.isTestingConnection,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            if (uiState.isTestingConnection) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Đang kiểm tra...")
+                            } else {
+                                Text("Kiểm tra kết nối")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { onSaveApiBaseUrl(editableBaseUrl) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text("Lưu địa chỉ")
                         }
                     }
                 }

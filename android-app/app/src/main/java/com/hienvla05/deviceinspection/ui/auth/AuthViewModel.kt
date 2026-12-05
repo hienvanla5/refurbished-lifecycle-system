@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 data class AuthUiState(
     val isBootstrapping: Boolean = true,
     val isSubmitting: Boolean = false,
+    val isDebugMode: Boolean = BuildConfig.DEBUG,
     val isPhysicalDevice: Boolean = false,
     val devLanApiUrl: String = "",
     val username: String = "",
@@ -43,6 +44,7 @@ class AuthViewModel(
 
     private val _uiState = MutableStateFlow(
         AuthUiState(
+            isDebugMode = authRepository.isDebugBuild(),
             isPhysicalDevice = authRepository.isPhysicalDevice(),
             devLanApiUrl = authRepository.devLanUrl(),
         ),
@@ -73,13 +75,14 @@ class AuthViewModel(
 
     private fun bootstrapSession() {
         viewModelScope.launch {
-            val savedBaseUrl = authRepository.currentBaseUrl()
-            when (val result = authRepository.restoreAndVerifySession()) {
+            val result = authRepository.restoreAndVerifySession()
+            val resolvedBaseUrl = authRepository.currentBaseUrl()
+            when (result) {
                 is SessionRestoreResult.Authenticated -> {
                     _uiState.update {
                         it.copy(
                             isBootstrapping = false,
-                            apiBaseUrl = savedBaseUrl,
+                            apiBaseUrl = resolvedBaseUrl,
                             authenticatedUser = result.user,
                             isOfflineSession = false,
                             errorMessage = null,
@@ -92,7 +95,7 @@ class AuthViewModel(
                     _uiState.update {
                         it.copy(
                             isBootstrapping = false,
-                            apiBaseUrl = savedBaseUrl,
+                            apiBaseUrl = resolvedBaseUrl,
                             authenticatedUser = result.user,
                             isOfflineSession = true,
                             errorMessage = null,
@@ -104,7 +107,7 @@ class AuthViewModel(
                     _uiState.update {
                         it.copy(
                             isBootstrapping = false,
-                            apiBaseUrl = savedBaseUrl,
+                            apiBaseUrl = resolvedBaseUrl,
                             authenticatedUser = null,
                             errorMessage = result.message,
                             isNetworkError = false,
@@ -115,7 +118,7 @@ class AuthViewModel(
                     _uiState.update {
                         it.copy(
                             isBootstrapping = false,
-                            apiBaseUrl = savedBaseUrl,
+                            apiBaseUrl = resolvedBaseUrl,
                             authenticatedUser = null,
                         )
                     }
@@ -142,7 +145,7 @@ class AuthViewModel(
                     isNetworkError = false,
                     connectionTestSuccess = null,
                     connectionTestNotice = null,
-                    snackbarMessage = "Đã lưu địa chỉ máy chủ: $updated",
+                    snackbarMessage = "Đã lưu địa chỉ máy chủ.",
                 )
             }
         }
@@ -164,7 +167,12 @@ class AuthViewModel(
             val healthResult = authRepository.checkBackendHealth()
             val resolvedUrl = authRepository.currentBaseUrl()
             healthResult.fold(
-                onSuccess = { payload ->
+                onSuccess = {
+                    val notice = if (authRepository.isDebugBuild()) {
+                        "Kết nối máy chủ thành công ($resolvedUrl)."
+                    } else {
+                        "Kết nối máy chủ thành công."
+                    }
                     _uiState.update {
                         it.copy(
                             apiBaseUrl = resolvedUrl,
@@ -172,8 +180,7 @@ class AuthViewModel(
                             isNetworkError = false,
                             errorMessage = null,
                             connectionTestSuccess = true,
-                            connectionTestNotice =
-                                "Kết nối OK tới $resolvedUrl (${payload.environment}, DB: ${payload.database})",
+                            connectionTestNotice = notice,
                         )
                     }
                 },
@@ -184,7 +191,7 @@ class AuthViewModel(
                             isTestingConnection = false,
                             isNetworkError = (exc as? ApiException)?.isNetworkError ?: true,
                             connectionTestSuccess = false,
-                            connectionTestNotice = exc.message ?: "Không kết nối được tới $resolvedUrl",
+                            connectionTestNotice = exc.message ?: "Không thể kết nối tới máy chủ.",
                         )
                     }
                 },
@@ -231,7 +238,7 @@ class AuthViewModel(
                             apiBaseUrl = resolvedUrl,
                             isSubmitting = false,
                             isNetworkError = (exc as? ApiException)?.isNetworkError ?: false,
-                            errorMessage = exc.message ?: "Đăng nhập thất bại.",
+                            errorMessage = exc.message ?: "Đăng nhập không thành công.",
                         )
                     }
                 },
@@ -256,10 +263,13 @@ class AuthViewModel(
     fun refreshHealth() {
         viewModelScope.launch {
             _uiState.update { it.copy(isCheckingHealth = true, healthError = null) }
-            authRepository.checkBackendHealth().fold(
+            val result = authRepository.checkBackendHealth()
+            val resolvedUrl = authRepository.currentBaseUrl()
+            result.fold(
                 onSuccess = { payload ->
                     _uiState.update {
                         it.copy(
+                            apiBaseUrl = resolvedUrl,
                             isCheckingHealth = false,
                             healthStatus = payload,
                             healthError = null,
@@ -270,6 +280,7 @@ class AuthViewModel(
                 onFailure = { exc ->
                     _uiState.update {
                         it.copy(
+                            apiBaseUrl = resolvedUrl,
                             isCheckingHealth = false,
                             healthError = exc.message,
                         )
@@ -293,7 +304,7 @@ class AuthViewModel(
                     isNetworkError = false,
                     connectionTestSuccess = null,
                     connectionTestNotice = null,
-                    snackbarMessage = "Đã đăng xuất khỏi tài khoản Kỹ thuật viên.",
+                    snackbarMessage = "Đã đăng xuất tài khoản.",
                 )
             }
         }

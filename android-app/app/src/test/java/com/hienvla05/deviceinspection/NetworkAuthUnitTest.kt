@@ -181,6 +181,8 @@ class NetworkAuthUnitTest {
         assertTrue(rejectedByServer.isFailure)
         val serverErr = rejectedByServer.exceptionOrNull() as ApiException
         assertEquals(403, serverErr.statusCode)
+        assertTrue(serverErr.message.contains("Kỹ thuật viên"))
+        assertTrue(!serverErr.message.contains("TECHNICIAN"))
         assertNull(tokenStorage.getAccessToken())
 
         // Trường hợp 2: Bảo vệ tầng Client nếu payload trả về ADMIN
@@ -214,6 +216,10 @@ class NetworkAuthUnitTest {
         assertTrue(blockedByClient.isFailure)
         val clientErr = blockedByClient.exceptionOrNull() as ApiException
         assertEquals(403, clientErr.statusCode)
+        assertTrue(clientErr.message.contains("Kỹ thuật viên"))
+        assertTrue(!clientErr.message.contains("TECHNICIAN"))
+        assertTrue(!clientErr.message.contains("Admin"))
+        assertTrue(!clientErr.message.contains("Salesperson"))
         assertNull(tokenStorage.getAccessToken())
     }
 
@@ -283,7 +289,31 @@ class NetworkAuthUnitTest {
             rawErrorBody = "not-json",
         )
         assertEquals(409, parsed.statusCode)
-        assertTrue(parsed.message.contains("Xung đột"))
+        assertTrue(parsed.message.contains("thay đổi trạng thái"))
+        assertTrue(!parsed.message.contains("HTTP"))
+
+        val unknownCode = EnvelopeParser.parseError(
+            gson = RetrofitClientFactory.sharedGson,
+            httpCode = 502,
+            rawErrorBody = "not-json",
+        )
+        assertEquals(502, unknownCode.statusCode)
+        assertTrue(!unknownCode.message.contains("HTTP"))
+    }
+
+    @Test
+    fun test_and_005_humanize_api_message_strips_internal_codes() {
+        val raw = "Thiết bị PENDING_INSPECTION cần TECHNICIAN xử lý BM-02 theo (TR-02) với suggested_part_id (HTTP 409)"
+        val cleaned = EnvelopeParser.humanizeApiMessage(raw)
+        assertTrue(cleaned.contains("Chờ kiểm định"))
+        assertTrue(cleaned.contains("Kỹ thuật viên"))
+        assertTrue(cleaned.contains("linh kiện đề xuất"))
+        assertTrue(!cleaned.contains("PENDING_INSPECTION"))
+        assertTrue(!cleaned.contains("TECHNICIAN"))
+        assertTrue(!cleaned.contains("BM-02"))
+        assertTrue(!cleaned.contains("TR-02"))
+        assertTrue(!cleaned.contains("suggested_part_id"))
+        assertTrue(!cleaned.contains("HTTP 409"))
     }
 
     @Test
@@ -326,6 +356,7 @@ class NetworkAuthUnitTest {
             },
             isPhysicalDeviceProvider = { true },
             devLanUrlProvider = { "" },
+            isDebugBuildProvider = { true },
         )
 
         val result = repo.login("technician", "Tech@123")
@@ -334,6 +365,41 @@ class NetworkAuthUnitTest {
         assertTrue(err.isNetworkError)
         assertTrue(err.message.contains("10.0.2.2"))
         assertTrue(err.message.contains("127.0.0.1:8000"))
+    }
+
+    @Test
+    fun test_and_005_release_build_hides_debug_network_jargon() = runTest {
+        val storage = InMemoryTokenStorage(initialBaseUrl = "http://192.168.1.127:8000/")
+        val releaseRepo = AuthRepository(
+            tokenStorage = storage,
+            apiServiceFactory = {
+                object : InspectionApiService {
+                    override suspend fun login(
+                        request: LoginRequestDto,
+                    ): Response<ApiResponse<LoginTokenPayloadDto>> {
+                        throw ConnectException("Failed to connect to /192.168.1.127:8000")
+                    }
+
+                    override suspend fun getCurrentUser(): Response<ApiResponse<AuthenticatedUserDto>> {
+                        throw UnsupportedOperationException()
+                    }
+
+                    override suspend fun checkHealth(checkDb: Boolean): Response<ApiResponse<HealthPayloadDto>> {
+                        throw UnsupportedOperationException()
+                    }
+                }
+            },
+            isPhysicalDeviceProvider = { true },
+            devLanUrlProvider = { "" },
+            isDebugBuildProvider = { false },
+        )
+
+        val err = releaseRepo.login("technician", "Tech@123").exceptionOrNull() as ApiException
+        assertTrue(err.isNetworkError)
+        assertTrue(!err.message.contains("--host"))
+        assertTrue(!err.message.contains("CLEARTEXT"))
+        assertTrue(!err.message.contains("adb reverse"))
+        assertTrue(!err.message.contains("192.168.1.127"))
     }
 
     @Test
@@ -362,6 +428,7 @@ class NetworkAuthUnitTest {
             },
             isPhysicalDeviceProvider = { true },
             devLanUrlProvider = { "" },
+            isDebugBuildProvider = { true },
         )
 
         val cleartextErr = cleartextRepo.login("technician", "Tech@123").exceptionOrNull() as ApiException
@@ -389,6 +456,7 @@ class NetworkAuthUnitTest {
             },
             isPhysicalDeviceProvider = { true },
             devLanUrlProvider = { "" },
+            isDebugBuildProvider = { true },
         )
 
         val refusedErr = refusedRepo.login("technician", "Tech@123").exceptionOrNull() as ApiException
@@ -456,5 +524,139 @@ class NetworkAuthUnitTest {
         assertTrue(healthResult.isSuccess)
         assertEquals("connected", healthResult.getOrThrow().database)
         assertEquals(lanUrl, failoverStorage.getBaseUrl())
+    }
+
+    @Test
+    fun test_and_005_restore_session_failover_switches_from_127_to_lan_ip() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    {
+                      "success": true,
+                      "code": 200,
+                      "message": "OK",
+                      "data": {
+                        "user_id": "usr-seed-tech-01",
+                        "username": "technician",
+                        "full_name": "Kỹ thuật viên Kiểm định",
+                        "role": "TECHNICIAN",
+                        "is_active": true
+                      }
+                    }
+                    """.trimIndent(),
+                ),
+        )
+
+        val lanUrl = DataStoreTokenStorage.normalizeBaseUrl(server.url("/").toString())
+        val failoverStorage = InMemoryTokenStorage(initialBaseUrl = DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL)
+        failoverStorage.saveSession(
+            token = "valid.tech.token",
+            user = AuthenticatedUserDto(
+                userId = "usr-seed-tech-01",
+                username = "technician",
+                fullName = "Kỹ thuật viên Kiểm định",
+                role = "TECHNICIAN",
+                isActive = true,
+            ),
+        )
+
+        val failoverRepo = AuthRepository(
+            tokenStorage = failoverStorage,
+            apiServiceFactory = { targetUrl ->
+                if (targetUrl == DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL) {
+                    object : InspectionApiService {
+                        override suspend fun login(
+                            request: LoginRequestDto,
+                        ): Response<ApiResponse<LoginTokenPayloadDto>> {
+                            throw ConnectException("Failed to connect to /127.0.0.1:8000")
+                        }
+
+                        override suspend fun getCurrentUser(): Response<ApiResponse<AuthenticatedUserDto>> {
+                            throw ConnectException("Failed to connect to /127.0.0.1:8000")
+                        }
+
+                        override suspend fun checkHealth(checkDb: Boolean): Response<ApiResponse<HealthPayloadDto>> {
+                            throw ConnectException("Failed to connect to /127.0.0.1:8000")
+                        }
+                    }
+                } else {
+                    RetrofitClientFactory.createApiService(
+                        baseUrl = targetUrl,
+                        tokenProvider = { failoverStorage.getAccessToken() },
+                        enableLogging = false,
+                    )
+                }
+            },
+            isPhysicalDeviceProvider = { true },
+            devLanUrlProvider = { lanUrl },
+            isDebugBuildProvider = { true },
+        )
+
+        val restoreResult = failoverRepo.restoreAndVerifySession()
+        assertTrue(restoreResult is SessionRestoreResult.Authenticated)
+        assertEquals(lanUrl, failoverStorage.getBaseUrl())
+    }
+
+    @Test
+    fun test_and_005_debug_emulator_failover_from_10_0_2_2_to_127_0_0_1() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    {
+                      "success": true,
+                      "code": 200,
+                      "message": "OK",
+                      "data": {
+                        "status": "ok",
+                        "app_name": "RefurbCheck",
+                        "environment": "development",
+                        "version": "1.0.0",
+                        "database": "connected"
+                      }
+                    }
+                    """.trimIndent(),
+                ),
+        )
+
+        val storage = InMemoryTokenStorage(initialBaseUrl = DataStoreTokenStorage.EMULATOR_LOOPBACK_URL)
+        val emulatorRepo = AuthRepository(
+            tokenStorage = storage,
+            apiServiceFactory = { targetUrl ->
+                if (targetUrl == DataStoreTokenStorage.EMULATOR_LOOPBACK_URL) {
+                    object : InspectionApiService {
+                        override suspend fun login(
+                            request: LoginRequestDto,
+                        ): Response<ApiResponse<LoginTokenPayloadDto>> {
+                            throw SocketTimeoutException("connect timed out")
+                        }
+
+                        override suspend fun getCurrentUser(): Response<ApiResponse<AuthenticatedUserDto>> {
+                            throw SocketTimeoutException("connect timed out")
+                        }
+
+                        override suspend fun checkHealth(checkDb: Boolean): Response<ApiResponse<HealthPayloadDto>> {
+                            throw SocketTimeoutException("connect timed out")
+                        }
+                    }
+                } else {
+                    RetrofitClientFactory.createApiService(
+                        baseUrl = server.url("/").toString(),
+                        tokenProvider = { storage.getAccessToken() },
+                        enableLogging = false,
+                    )
+                }
+            },
+            isPhysicalDeviceProvider = { false },
+            devLanUrlProvider = { "" },
+            isDebugBuildProvider = { true },
+        )
+
+        val health = emulatorRepo.checkBackendHealth()
+        assertTrue(health.isSuccess)
+        assertEquals(DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL, storage.getBaseUrl())
     }
 }
