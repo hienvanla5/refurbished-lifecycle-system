@@ -48,15 +48,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.hienvla05.deviceinspection.data.remote.dto.DeviceListItemDto
 import com.hienvla05.deviceinspection.ui.auth.AuthUiState
-import kotlinx.coroutines.launch
+import com.hienvla05.deviceinspection.ui.queue.InspectionQueueContent
+import com.hienvla05.deviceinspection.ui.queue.InspectionQueueUiState
+import com.hienvla05.deviceinspection.ui.queue.QueueSegment
 
 private data class TechTab(
     val navLabel: String,
@@ -69,7 +71,7 @@ private val TECH_TABS = listOf(
     TechTab(
         navLabel = "Hàng đợi",
         title = "Hàng đợi kiểm định",
-        description = "Nhận thiết bị đang chờ kiểm tra, quét IMEI bằng camera và chấm 25 hạng mục phần cứng.",
+        description = "Nhận thiết bị đang chờ kiểm tra, quét IMEI bằng máy ảnh và chấm 25 hạng mục phần cứng.",
         emptyHint = "Quét mã IMEI trên máy hoặc chọn thiết bị trong hàng đợi để bắt đầu kiểm định.",
     ),
     TechTab(
@@ -97,12 +99,22 @@ private fun formatRoleLabel(role: String?): String = when (role) {
 @Composable
 fun TechnicianHomeScreen(
     uiState: AuthUiState,
+    queueUiState: InspectionQueueUiState = InspectionQueueUiState(),
     onRefreshHealth: () -> Unit,
     onLogout: () -> Unit,
     onSnackbarShown: () -> Unit,
+    onSelectQueueSegment: (QueueSegment) -> Unit = {},
+    onQueueSearchChange: (String) -> Unit = {},
+    onQueueSubmitSearch: () -> Unit = {},
+    onQueueClearSearch: () -> Unit = {},
+    onQueueRefresh: () -> Unit = {},
+    onQueueLoadMore: () -> Unit = {},
+    onStartInspection: (DeviceListItemDto) -> Unit = {},
+    onOpenInspectingDevice: (DeviceListItemDto) -> Unit = {},
+    onOpenScanner: () -> Unit = {},
+    onQueueSnackbarShown: () -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val user = uiState.authenticatedUser
     val displayName = user?.fullName?.takeIf { it.isNotBlank() }
@@ -119,6 +131,14 @@ fun TechnicianHomeScreen(
         if (!msg.isNullOrBlank()) {
             snackbarHostState.showSnackbar(msg)
             onSnackbarShown()
+        }
+    }
+
+    LaunchedEffect(queueUiState.snackbarMessage) {
+        val msg = queueUiState.snackbarMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            onQueueSnackbarShown()
         }
     }
 
@@ -152,6 +172,20 @@ fun TechnicianHomeScreen(
                         }
                     },
                     actions = {
+                        if (selectedTab == 0) {
+                            IconButton(
+                                onClick = {
+                                    onRefreshHealth()
+                                    onQueueRefresh()
+                                },
+                                modifier = Modifier.size(48.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Refresh,
+                                    contentDescription = "Làm mới hàng đợi",
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = onLogout,
                             modifier = Modifier.size(48.dp),
@@ -187,13 +221,7 @@ fun TechnicianHomeScreen(
             floatingActionButton = {
                 if (selectedTab == 0) {
                     FloatingActionButton(
-                        onClick = {
-                            scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    "Tính năng quét IMEI bằng camera đang được hoàn thiện.",
-                                )
-                            }
-                        },
+                        onClick = onOpenScanner,
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.QrCodeScanner,
@@ -228,105 +256,138 @@ fun TechnicianHomeScreen(
                     }
                 }
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                if (selectedTab == 0) {
+                    InspectionQueueContent(
+                        uiState = queueUiState,
+                        isOfflineSession = uiState.isOfflineSession,
+                        onSegmentSelect = onSelectQueueSegment,
+                        onSearchQueryChange = onQueueSearchChange,
+                        onSubmitSearch = onQueueSubmitSearch,
+                        onClearSearch = onQueueClearSearch,
+                        onRefresh = onQueueRefresh,
+                        onLoadMore = onQueueLoadMore,
+                        onOpenScanner = onOpenScanner,
+                        onStartInspection = onStartInspection,
+                        onOpenInspectingDevice = onOpenInspectingDevice,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                } else {
+                    SecondaryTabWorkspace(
+                        activeTab = TECH_TABS[selectedTab],
+                        uiState = uiState,
+                        onRefreshHealth = onRefreshHealth,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SecondaryTabWorkspace(
+    activeTab: TechTab,
+    uiState: AuthUiState,
+    onRefreshHealth: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.large,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SessionStatusBadge(uiState = uiState)
+
+                Text(
+                    text = activeTab.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = activeTab.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    val activeTab = TECH_TABS[selectedTab]
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = MaterialTheme.shapes.large,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            SessionStatusBadge(uiState = uiState)
+                    Text(
+                        text = activeTab.emptyHint,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                }
+            }
+        }
 
-                            Text(
-                                text = activeTab.title,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = activeTab.description,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = MaterialTheme.shapes.small,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = activeTab.emptyHint,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = MaterialTheme.shapes.large,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Text(
-                                text = "Trạng thái kết nối",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            val statusText = when {
-                                uiState.isCheckingHealth -> "Đang kiểm tra kết nối máy chủ..."
-                                uiState.healthStatus != null ->
-                                    "Kết nối ổn định · Sẵn sàng đồng bộ dữ liệu kiểm định."
-                                uiState.isOfflineSession ->
-                                    "Đang làm việc ngoại tuyến · Dữ liệu sẽ tự đồng bộ khi có mạng."
-                                else -> uiState.healthError ?: "Chưa kiểm tra kết nối máy chủ."
-                            }
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            if (uiState.isDebugMode) {
-                                Text(
-                                    text = "Máy chủ thử nghiệm: ${uiState.apiBaseUrl}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Spacer(modifier = Modifier.size(2.dp))
-                            OutlinedButton(
-                                onClick = onRefreshHealth,
-                                enabled = !uiState.isCheckingHealth,
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Refresh,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Kiểm tra kết nối")
-                            }
-                        }
-                    }
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.large,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Trạng thái kết nối",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                val statusText = when {
+                    uiState.isCheckingHealth -> "Đang kiểm tra kết nối máy chủ..."
+                    uiState.healthStatus != null ->
+                        "Kết nối ổn định · Sẵn sàng đồng bộ dữ liệu kiểm định."
+                    uiState.isOfflineSession ->
+                        "Đang làm việc ngoại tuyến · Dữ liệu sẽ tự đồng bộ khi có mạng."
+                    else -> uiState.healthError ?: "Chưa kiểm tra kết nối máy chủ."
+                }
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (uiState.isDebugMode) {
+                    Text(
+                        text = "Máy chủ thử nghiệm: ${uiState.apiBaseUrl}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(modifier = Modifier.size(2.dp))
+                OutlinedButton(
+                    onClick = onRefreshHealth,
+                    enabled = !uiState.isCheckingHealth,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Kiểm tra kết nối")
                 }
             }
         }

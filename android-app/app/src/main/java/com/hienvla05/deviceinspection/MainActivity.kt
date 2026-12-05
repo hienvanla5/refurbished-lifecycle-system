@@ -22,7 +22,10 @@ class MainActivity : ComponentActivity() {
                 val authViewModel: AuthViewModel = viewModel(
                     factory = AuthViewModel.Factory(appContainer.authRepository),
                 )
-                InspectionNavHost(authViewModel = authViewModel)
+                InspectionNavHost(
+                    authViewModel = authViewModel,
+                    deviceRepository = appContainer.deviceRepository,
+                )
             }
         }
     }

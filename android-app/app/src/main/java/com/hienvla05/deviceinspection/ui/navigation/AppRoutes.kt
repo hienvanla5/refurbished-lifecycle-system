@@ -1,6 +1,18 @@
 package com.hienvla05.deviceinspection.ui.navigation
 
+import android.net.Uri
+
 object AppRoutes {
     const val LOGIN = "auth/login"
     const val TECHNICIAN_HOME = "tech/home"
+    const val IMEI_SCANNER = "tech/scanner"
+    const val INSPECTION_SESSION = "tech/inspection/{deviceId}?lockedNow={lockedNow}"
+
+    const val ARG_DEVICE_ID = "deviceId"
+    const val ARG_LOCKED_NOW = "lockedNow"
+
+    fun inspectionSession(deviceId: String, lockedNow: Boolean = false): String {
+        val encodedId = Uri.encode(deviceId)
+        return "tech/inspection/$encodedId?lockedNow=$lockedNow"
+    }
 }
