@@ -57,6 +57,7 @@ const DEV_BREAKUI_OPTIONS = [
   { label: 'Dữ liệu thật', value: 'live' },
   { label: 'Chờ thỏa thuận giá', value: 'gate2' },
   { label: 'Chờ duyệt xuất kho', value: 'gate3' },
+  { label: 'Đã thay chờ khóa', value: 'refready' },
   { label: 'Loại đầu vào', value: 'rejected' },
   { label: 'Hồ sơ đầy đủ & biên dài', value: 'worst' },
 ];
@@ -141,13 +142,14 @@ export function DeviceDetailPage() {
   const { deviceId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawDataParam = import.meta.env.DEV ? searchParams.get('data') || 'live' : 'live';
-  const devDataMode = ['live', 'gate2', 'gate3', 'rejected', 'worst'].includes(rawDataParam)
+  const devDataMode = ['live', 'gate2', 'gate3', 'refready', 'rejected', 'worst'].includes(rawDataParam)
     ? rawDataParam
     : 'live';
   const showDevSwitcher = import.meta.env.DEV && searchParams.get('dev') === '1';
 
   const [devDecisionOverride, setDevDecisionOverride] = useState(null);
   const [devApproveOverride, setDevApproveOverride] = useState(null);
+  const [devLockOverride, setDevLockOverride] = useState(null);
   const [loadedInspection, setLoadedInspection] = useState(null);
   const [inspectionRefreshNonce, setInspectionRefreshNonce] = useState(0);
   const [detailState, setDetailState] = useState({
@@ -186,6 +188,7 @@ export function DeviceDetailPage() {
     const clearTimer = window.setTimeout(() => {
       setDevDecisionOverride(null);
       setDevApproveOverride(null);
+      setDevLockOverride(null);
       setLoadedInspection(null);
     }, 0);
     if (devDataMode !== 'live') {
@@ -201,6 +204,43 @@ export function DeviceDetailPage() {
   }, [devDataMode, fetchDetail]);
 
   const devFixtureBundle = useMemo(() => {
+    if (devDataMode === 'refready') {
+      const refReadyBase = APPROVALS_DEV_RECORDS_BY_DEVICE_ID['dev-app-ref-ready-06'];
+      if (devLockOverride) {
+        return {
+          device: {
+            ...WORST_CASE_DEVICE_DETAIL,
+            ...refReadyBase.device,
+            status: 'LOCKED',
+            qr_code: devLockOverride.qr_code,
+            latest_inspection: {
+              ...refReadyBase.device.latest_inspection,
+              final_retail_price: devLockOverride.final_retail_price,
+              is_locked: true,
+              locked_at: devLockOverride.locked_at,
+            },
+            timeline: WORST_CASE_DEVICE_DETAIL.timeline.slice(0, 5),
+          },
+          inspection: {
+            ...refReadyBase.inspection,
+            device_status: 'LOCKED',
+            final_retail_price: devLockOverride.final_retail_price,
+            is_locked: true,
+            locked_at: devLockOverride.locked_at,
+            approved_by_name: devLockOverride.approved_by_name,
+            ready_for_lock: false,
+          },
+        };
+      }
+      return {
+        device: {
+          ...WORST_CASE_DEVICE_DETAIL,
+          ...refReadyBase.device,
+          timeline: WORST_CASE_DEVICE_DETAIL.timeline.slice(0, 4),
+        },
+        inspection: refReadyBase.inspection,
+      };
+    }
     if (devDataMode === 'gate3') {
       const gate3Base = APPROVALS_DEV_RECORDS_BY_DEVICE_ID['dev-app-wait-01'];
       if (devApproveOverride) {
@@ -289,7 +329,7 @@ export function DeviceDetailPage() {
       device: detailState.data,
       inspection: null,
     };
-  }, [detailState.data, devApproveOverride, devDataMode, devDecisionOverride, user?.full_name, user?.role]);
+  }, [detailState.data, devApproveOverride, devDataMode, devDecisionOverride, devLockOverride, user?.full_name, user?.role]);
 
   const device = devFixtureBundle.device;
   const mockInspectionDetail = devFixtureBundle.inspection;
@@ -303,7 +343,9 @@ export function DeviceDetailPage() {
     user?.role === 'ADMIN' &&
     Boolean(device?.latest_inspection) &&
     Boolean(activeInspection) &&
-    (device?.status === 'WAITING_APPROVAL' || device?.status === 'REFURBISHING');
+    ['WAITING_APPROVAL', 'REFURBISHING', 'LOCKED', 'READY_FOR_SALE', 'SOLD', 'IN_WARRANTY'].includes(
+      device?.status,
+    );
   const rawTimeline = device?.timeline;
   const rawSpecsJson = device?.specs_json;
 
@@ -558,6 +600,16 @@ export function DeviceDetailPage() {
                 if (devDataMode !== 'live') {
                   if (approvePayload) {
                     setDevApproveOverride(approvePayload);
+                  }
+                  return;
+                }
+                setInspectionRefreshNonce((n) => n + 1);
+                await fetchDetail();
+              }}
+              onLockSuccess={async (lockPayload) => {
+                if (devDataMode !== 'live') {
+                  if (lockPayload) {
+                    setDevLockOverride(lockPayload);
                   }
                   return;
                 }

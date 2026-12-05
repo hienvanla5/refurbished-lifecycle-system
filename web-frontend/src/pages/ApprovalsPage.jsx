@@ -51,7 +51,8 @@ const DEV_BREAKUI_OPTIONS = [
   { label: 'Dữ liệu thật', value: 'live' },
   { label: 'Đủ 25 mục & biên dài', value: 'worst' },
   { label: 'Linh kiện hết hàng', value: 'outofstock' },
-  { label: 'Đang thay linh kiện', value: 'refurbishing' },
+  { label: 'Chờ thợ thay xong', value: 'refurbishing' },
+  { label: 'Đã thay chờ khóa', value: 'refurbishing_ready' },
   { label: 'Không cần thay', value: 'directlock' },
   { label: 'Hàng đợi trống', value: 'empty' },
   { label: 'Một hồ sơ', value: 'one' },
@@ -104,6 +105,7 @@ export function ApprovalsPage() {
     'worst',
     'outofstock',
     'refurbishing',
+    'refurbishing_ready',
     'directlock',
     'empty',
     'one',
@@ -115,7 +117,7 @@ export function ApprovalsPage() {
   const statusParam = searchParams.get('status') || '';
   const activeStatus = QUEUE_STATUS_PILLS.some((p) => p.key === statusParam)
     ? statusParam
-    : devDataMode === 'refurbishing'
+    : devDataMode === 'refurbishing' || devDataMode === 'refurbishing_ready'
       ? 'REFURBISHING'
       : 'WAITING_APPROVAL';
   const urlSearch = searchParams.get('q') || '';
@@ -138,8 +140,9 @@ export function ApprovalsPage() {
     error: null,
   });
 
-  // Trạng thái mô phỏng dev khi thao tác duyệt xuất kho với fixture break-ui
+  // Trạng thái mô phỏng dev khi thao tác duyệt xuất kho / khóa phiếu với fixture break-ui
   const [devApprovedMap, setDevApprovedMap] = useState({});
+  const [devLockedMap, setDevLockedMap] = useState({});
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -151,6 +154,7 @@ export function ApprovalsPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDevApprovedMap({});
+      setDevLockedMap({});
     }, 0);
     return () => window.clearTimeout(timer);
   }, [devDataMode]);
@@ -227,6 +231,9 @@ export function ApprovalsPage() {
       ...APPROVALS_DEV_QUEUE_REFURBISHING,
       ...APPROVALS_DEV_QUEUE_LOCKED,
     ].map((item) => {
+      if (devLockedMap[item.device_id]) {
+        return { ...item, status: 'LOCKED' };
+      }
       if (devApprovedMap[item.device_id]) {
         return { ...item, status: 'REFURBISHING' };
       }
@@ -262,7 +269,7 @@ export function ApprovalsPage() {
     });
 
     return { items: filtered, total: filtered.length };
-  }, [activeStatus, devApprovedMap, devDataMode, queueState.items, queueState.total, urlSearch]);
+  }, [activeStatus, devApprovedMap, devDataMode, devLockedMap, queueState.items, queueState.total, urlSearch]);
 
   const selectedDeviceId = useMemo(() => {
     if (urlDeviceId) {
@@ -273,6 +280,9 @@ export function ApprovalsPage() {
     }
     if (devDataMode === 'directlock' && activeStatus === 'WAITING_APPROVAL') {
       return 'dev-app-direct-03';
+    }
+    if (devDataMode === 'refurbishing_ready' && activeStatus === 'REFURBISHING') {
+      return 'dev-app-ref-ready-06';
     }
     return displayedQueue.items[0]?.device_id || '';
   }, [activeStatus, devDataMode, displayedQueue.items, urlDeviceId]);
@@ -341,22 +351,50 @@ export function ApprovalsPage() {
         return { device: null, inspection: null };
       }
       const approveResult = devApprovedMap[selectedDeviceId];
-      if (!approveResult) {
-        return base;
+      const lockResult = devLockedMap[selectedDeviceId];
+      const deviceAfterApprove = approveResult
+        ? {
+            ...base.device,
+            status: 'REFURBISHING',
+            replacements: approveResult.items || [],
+          }
+        : base.device;
+      const inspAfterApprove = approveResult
+        ? {
+            ...base.inspection,
+            device_status: 'REFURBISHING',
+            total_replacements: approveResult.total_items_issued || 1,
+            completed_replacements: 0,
+            pending_replacements: approveResult.total_items_issued || 1,
+            is_refurbish_completed: false,
+            ready_for_lock: false,
+          }
+        : base.inspection;
+
+      if (!lockResult) {
+        return { device: deviceAfterApprove, inspection: inspAfterApprove };
       }
       return {
         device: {
-          ...base.device,
-          status: 'REFURBISHING',
-          replacements: approveResult.items || [],
+          ...deviceAfterApprove,
+          status: 'LOCKED',
+          qr_code: lockResult.qr_code,
+          latest_inspection: {
+            ...deviceAfterApprove.latest_inspection,
+            final_retail_price: lockResult.final_retail_price,
+            is_locked: true,
+            locked_at: lockResult.locked_at,
+          },
         },
         inspection: {
-          ...base.inspection,
-          device_status: 'REFURBISHING',
-          total_replacements: approveResult.total_items_issued || 1,
-          completed_replacements: 0,
-          pending_replacements: approveResult.total_items_issued || 1,
-          is_refurbish_completed: false,
+          ...inspAfterApprove,
+          device_status: 'LOCKED',
+          final_retail_price: lockResult.final_retail_price,
+          is_locked: true,
+          locked_at: lockResult.locked_at,
+          approved_by: lockResult.approved_by,
+          approved_by_name: lockResult.approved_by_name,
+          ready_for_lock: false,
         },
       };
     }
@@ -368,7 +406,7 @@ export function ApprovalsPage() {
       device: detailState.device,
       inspection: detailState.inspection,
     };
-  }, [detailState.device, detailState.deviceId, detailState.inspection, devApprovedMap, devDataMode, selectedDeviceId]);
+  }, [detailState.device, detailState.deviceId, detailState.inspection, devApprovedMap, devDataMode, devLockedMap, selectedDeviceId]);
 
   const activeDevice = activeDetailBundle.device;
   const activeInspection = activeDetailBundle.inspection;
@@ -414,6 +452,16 @@ export function ApprovalsPage() {
     if (devDataMode !== 'live') {
       if (selectedDeviceId) {
         setDevApprovedMap((prev) => ({ ...prev, [selectedDeviceId]: approvePayload }));
+      }
+      return;
+    }
+    await Promise.all([fetchQueue(), fetchSelectedInspection()]);
+  };
+
+  const handleLockSuccess = async (lockPayload) => {
+    if (devDataMode !== 'live') {
+      if (selectedDeviceId) {
+        setDevLockedMap((prev) => ({ ...prev, [selectedDeviceId]: lockPayload }));
       }
       return;
     }
@@ -873,6 +921,7 @@ export function ApprovalsPage() {
                     devMode={devDataMode}
                     mockCompatibleParts={devCompatibleParts}
                     onApproveSuccess={handleApproveSuccess}
+                    onLockSuccess={handleLockSuccess}
                     onReloadRequest={fetchSelectedInspection}
                   />
 

@@ -71,7 +71,7 @@ export const ADMIN_NAV_ITEMS = [
     iconName: 'ShieldCheck',
     roles: ['ADMIN'],
     phaseStatus: 'Sẵn sàng',
-    description: 'Xem đủ 25 hạng mục kiểm định, ảnh lỗi, tồn kho và duyệt xuất linh kiện.',
+    description: 'Xem đủ 25 hạng mục kiểm định, duyệt xuất linh kiện, chốt giá bán lẻ và khóa hồ sơ.',
   },
   {
     key: '/admin/parts',

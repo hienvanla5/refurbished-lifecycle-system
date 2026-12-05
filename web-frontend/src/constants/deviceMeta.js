@@ -340,6 +340,13 @@ export function humanizeApiMessage(rawMessage) {
     .replace(/\brecord_id\b/g, 'hồ sơ kiểm định')
     .replace(/\breplaced_by\b/g, 'xác nhận kỹ thuật viên')
     .replace(/\breplacement_history\b/g, 'lịch sử thay thế')
+    .replace(/\bfinal_retail_price\b/g, 'giá bán lẻ chốt')
+    .replace(/\bis_locked\b/g, 'trạng thái khóa hồ sơ')
+    .replace(/\btoken QR Passport\b/gi, 'mã truy xuất QR')
+    .replace(/\bQR Passport\b/gi, 'mã truy xuất QR')
+    .replace(/\bqr_code\b/g, 'mã truy xuất QR')
+    .replace(/\binspection_records\b/g, 'hồ sơ kiểm định')
+    .replace(/\binspection_details\b/g, 'chi tiết kiểm định')
     .replace(/\s{2,}/g, ' ')
     .trim();
   return text;
