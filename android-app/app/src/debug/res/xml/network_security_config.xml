@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug build: allow local LAN HTTP servers (e.g. 192.168.x.x) when testing physical devices over Wi-Fi -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

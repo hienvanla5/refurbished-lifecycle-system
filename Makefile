@@ -13,7 +13,7 @@ NPM := npm
 GRADLE := ./android-app/gradlew -p android-app
 endif
 
-.PHONY: help up-db up down logs sync-wbs db-migrate db-seed export-openapi validate-specs validate test-be test-web test-android check
+.PHONY: help up-db up down logs sync-wbs db-migrate db-seed export-openapi validate-specs validate test-be test-web test-android adb-reverse check
 
 help:
 	@echo Targets:
@@ -28,6 +28,7 @@ help:
 	@echo   make test-be         - Run pytest + ruff check on backend
 	@echo   make test-web        - Run eslint + vite build on web-frontend
 	@echo   make test-android    - Run Android unit tests + debug APK build
+	@echo   make adb-reverse     - Forward Android port 8000 (USB / Wireless Debugging) to host Backend
 	@echo   make validate        - Sync WBS, export OpenAPI, and validate specs
 	@echo   make check           - Run validate + test-web + test-be
 
@@ -68,5 +69,8 @@ test-web:
 
 test-android:
 	$(GRADLE) testDebugUnitTest assembleDebug
+
+adb-reverse:
+	adb reverse tcp:8000 tcp:8000 && echo Forwarded Android port 8000 to host 127.0.0.1:8000
 
 check: validate test-web test-be
