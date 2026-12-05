@@ -2008,6 +2008,148 @@
         }
       }
     },
+    "/api/v1/inspections/{record_id}/complete-refurbish": {
+      "post": {
+        "tags": [
+          "Technical Inspection (BM-02)"
+        ],
+        "summary": "Kỹ thuật viên xác nhận hoàn tất thay linh kiện & tính lại điểm/hạng (TR-05)",
+        "description": "Chỉ dành cho `TECHNICIAN`. Khi thiết bị đang ở trạng thái `REFURBISHING`, ghi nhận `replacement_history.replaced_by` và thời điểm hoàn tất thay thế (`replaced_at`), hoàn điểm trừ cho các hạng mục đã thay đạt chuẩn, tính lại `OverallScore`/`OverallGrade` theo `BR-03` (ví dụ `88 -> 96` hoặc `88 -> 92` giữ Hạng `B` khi thay pin; giữ Hạng `C` khi thay mô-đun chức năng chính) và mở điều kiện để Quản trị viên khóa phiếu (`BE-024`).",
+        "operationId": "complete_refurbish_api_v1_inspections__record_id__complete_refurbish_post",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Record Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CompleteRefurbishRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              },
+              "examples": {
+                "complete_all_pending_default": {
+                  "summary": "1. Xác nhận hoàn tất toàn bộ linh kiện đã xuất kho trên phiếu (mặc định)",
+                  "value": {
+                    "note": "Đã thay pin chính hãng mới, kiểm tra sạc ổn định 100%, sẵn sàng khóa phiếu"
+                  }
+                },
+                "complete_selected_replacements": {
+                  "summary": "2. Xác nhận hoàn tất theo danh sách replacement_ids cụ thể",
+                  "value": {
+                    "replacement_ids": [
+                      "rep-11111111-2222-3333-4444-555555555555"
+                    ],
+                    "note": "Hoàn tất thay thế cụm pin CK08 đạt chuẩn"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_CompleteRefurbishPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/parts": {
       "get": {
         "tags": [
@@ -3149,6 +3291,37 @@
         "type": "object",
         "title": "ApiResponse[AuthenticatedUserPayload]"
       },
+      "ApiResponse_CompleteRefurbishPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompleteRefurbishPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[CompleteRefurbishPayload]"
+      },
       "ApiResponse_CriteriaListPayload_": {
         "properties": {
           "success": {
@@ -4025,6 +4198,206 @@
           "file"
         ],
         "title": "Body_upload_device_image_api_v1_devices__device_id__images_post"
+      },
+      "CompleteRefurbishPayload": {
+        "properties": {
+          "record_id": {
+            "type": "string",
+            "title": "Record Id"
+          },
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "receipt_code": {
+            "type": "string",
+            "title": "Receipt Code"
+          },
+          "imei_1": {
+            "type": "string",
+            "title": "Imei 1"
+          },
+          "device_status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "previous_overall_score": {
+            "type": "integer",
+            "title": "Previous Overall Score"
+          },
+          "overall_score": {
+            "type": "integer",
+            "title": "Overall Score"
+          },
+          "restored_points": {
+            "type": "integer",
+            "title": "Restored Points"
+          },
+          "previous_overall_grade": {
+            "$ref": "#/components/schemas/OverallGrade"
+          },
+          "overall_grade": {
+            "$ref": "#/components/schemas/OverallGrade"
+          },
+          "has_major_module_replacement": {
+            "type": "boolean",
+            "title": "Has Major Module Replacement"
+          },
+          "recommended_warranty_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Warranty Months"
+          },
+          "total_replacement_cost": {
+            "type": "string",
+            "title": "Total Replacement Cost"
+          },
+          "suggested_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Price"
+          },
+          "completed_by": {
+            "type": "string",
+            "title": "Completed By"
+          },
+          "completed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed By Name"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Completed At"
+          },
+          "total_replacements": {
+            "type": "integer",
+            "title": "Total Replacements"
+          },
+          "completed_replacements": {
+            "type": "integer",
+            "title": "Completed Replacements"
+          },
+          "pending_replacements": {
+            "type": "integer",
+            "title": "Pending Replacements"
+          },
+          "is_refurbish_completed": {
+            "type": "boolean",
+            "title": "Is Refurbish Completed"
+          },
+          "ready_for_lock": {
+            "type": "boolean",
+            "title": "Ready For Lock"
+          },
+          "restored_criteria_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Restored Criteria Ids"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RefurbishedReplacementItemPayload"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_step_hint": {
+            "type": "string",
+            "title": "Next Step Hint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "record_id",
+          "device_id",
+          "receipt_code",
+          "imei_1",
+          "device_status",
+          "previous_overall_score",
+          "overall_score",
+          "restored_points",
+          "previous_overall_grade",
+          "overall_grade",
+          "has_major_module_replacement",
+          "total_replacement_cost",
+          "completed_by",
+          "completed_at",
+          "total_replacements",
+          "completed_replacements",
+          "pending_replacements",
+          "is_refurbish_completed",
+          "ready_for_lock",
+          "restored_criteria_ids",
+          "items",
+          "next_step_hint"
+        ],
+        "title": "CompleteRefurbishPayload",
+        "description": "Kết quả xác nhận thay thế linh kiện & tính lại điểm/hạng (TR-05, BR-03)."
+      },
+      "CompleteRefurbishRequest": {
+        "properties": {
+          "replacement_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacement Ids",
+            "description": "Danh sách replacement_id cụ thể cần xác nhận hoàn tất thay thế. Bỏ trống hoặc null để xác nhận hoàn tất toàn bộ linh kiện đang chờ của phiếu.",
+            "examples": [
+              [
+                "rep-11111111-2222-3333-4444-555555555555"
+              ]
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Ghi chú nghiệm thu kỹ thuật sau khi thay linh kiện",
+            "examples": [
+              "Đã thay pin mới chính hãng, đo sạc ổn định 100%, thiết bị sẵn sàng khóa phiếu"
+            ]
+          }
+        },
+        "type": "object",
+        "title": "CompleteRefurbishRequest",
+        "description": "Payload Technician xác nhận hoàn tất thay linh kiện (POST /complete-refurbish, TR-05)."
       },
       "CriteriaListPayload": {
         "properties": {
@@ -6247,6 +6620,31 @@
             "type": "boolean",
             "title": "Requires Refurbish"
           },
+          "total_replacements": {
+            "type": "integer",
+            "title": "Total Replacements",
+            "default": 0
+          },
+          "completed_replacements": {
+            "type": "integer",
+            "title": "Completed Replacements",
+            "default": 0
+          },
+          "pending_replacements": {
+            "type": "integer",
+            "title": "Pending Replacements",
+            "default": 0
+          },
+          "is_refurbish_completed": {
+            "type": "boolean",
+            "title": "Is Refurbish Completed",
+            "default": false
+          },
+          "ready_for_lock": {
+            "type": "boolean",
+            "title": "Ready For Lock",
+            "default": false
+          },
           "recommended_warranty_months": {
             "anyOf": [
               {
@@ -6736,6 +7134,115 @@
         ],
         "title": "PaymentMethod",
         "description": "Phương thức thanh toán hóa đơn bán lẻ."
+      },
+      "RefurbishedReplacementItemPayload": {
+        "properties": {
+          "replacement_id": {
+            "type": "string",
+            "title": "Replacement Id"
+          },
+          "criteria_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criteria Id"
+          },
+          "part_id": {
+            "type": "string",
+            "title": "Part Id"
+          },
+          "part_code": {
+            "type": "string",
+            "title": "Part Code"
+          },
+          "part_name": {
+            "type": "string",
+            "title": "Part Name"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "unit_cost_snapshot": {
+            "type": "string",
+            "title": "Unit Cost Snapshot"
+          },
+          "approved_by": {
+            "type": "string",
+            "title": "Approved By"
+          },
+          "approved_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Name"
+          },
+          "replaced_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaced By"
+          },
+          "replaced_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaced By Name"
+          },
+          "replaced_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Replaced At"
+          },
+          "is_completed": {
+            "type": "boolean",
+            "title": "Is Completed"
+          },
+          "completed_in_this_request": {
+            "type": "boolean",
+            "title": "Completed In This Request"
+          }
+        },
+        "type": "object",
+        "required": [
+          "replacement_id",
+          "part_id",
+          "part_code",
+          "part_name",
+          "category",
+          "quantity",
+          "unit_cost_snapshot",
+          "approved_by",
+          "replaced_at",
+          "is_completed",
+          "completed_in_this_request"
+        ],
+        "title": "RefurbishedReplacementItemPayload",
+        "description": "Thông tin một dòng replacement_history sau bước xác nhận hoàn tất thay thế (TR-05)."
       },
       "SellerDecisionPayload": {
         "properties": {

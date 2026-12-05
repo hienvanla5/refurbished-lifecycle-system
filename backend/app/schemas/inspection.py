@@ -161,6 +161,11 @@ class InspectionRecordPayload(BaseModel):
     created_at: datetime
     is_rejected: bool
     requires_refurbish: bool
+    total_replacements: int = 0
+    completed_replacements: int = 0
+    pending_replacements: int = 0
+    is_refurbish_completed: bool = False
+    ready_for_lock: bool = False
     recommended_warranty_months: int | None = None
     rejected_reasons: list[str] = Field(default_factory=list)
     is_idempotent_replay: bool = False
@@ -309,4 +314,89 @@ class ApprovePartsPayload(BaseModel):
     total_units_issued: int
     approved_total_cost: Decimal
     items: list[ApprovedReplacementItemPayload]
+    next_step_hint: str
+
+
+class CompleteRefurbishRequest(BaseModel):
+    """Payload Technician xác nhận hoàn tất thay linh kiện (POST /complete-refurbish, TR-05)."""
+
+    replacement_ids: list[str] | None = Field(
+        default=None,
+        min_length=1,
+        examples=[["rep-11111111-2222-3333-4444-555555555555"]],
+        description=(
+            "Danh sách replacement_id cụ thể cần xác nhận hoàn tất thay thế. "
+            "Bỏ trống hoặc null để xác nhận hoàn tất toàn bộ linh kiện đang chờ của phiếu."
+        ),
+    )
+    note: str | None = Field(
+        default=None,
+        max_length=1000,
+        examples=["Đã thay pin mới chính hãng, đo sạc ổn định 100%, thiết bị sẵn sàng khóa phiếu"],
+        description="Ghi chú nghiệm thu kỹ thuật sau khi thay linh kiện",
+    )
+
+    @field_validator("replacement_ids")
+    @classmethod
+    def validate_replacement_ids(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        cleaned: list[str] = []
+        for item in value:
+            cleaned.append(_strip_required_text(item, label="Mã bản ghi thay thế linh kiện"))
+        return cleaned
+
+    @field_validator("note")
+    @classmethod
+    def strip_note(cls, value: str | None) -> str | None:
+        return _strip_optional_text(value)
+
+
+class RefurbishedReplacementItemPayload(BaseModel):
+    """Thông tin một dòng replacement_history sau bước xác nhận hoàn tất thay thế (TR-05)."""
+
+    replacement_id: str
+    criteria_id: str | None = None
+    part_id: str
+    part_code: str
+    part_name: str
+    category: str
+    quantity: int
+    unit_cost_snapshot: Decimal
+    approved_by: str
+    approved_by_name: str | None = None
+    replaced_by: str | None = None
+    replaced_by_name: str | None = None
+    replaced_at: datetime
+    is_completed: bool
+    completed_in_this_request: bool
+
+
+class CompleteRefurbishPayload(BaseModel):
+    """Kết quả xác nhận thay thế linh kiện & tính lại điểm/hạng (TR-05, BR-03)."""
+
+    record_id: str
+    device_id: str
+    receipt_code: str
+    imei_1: str
+    device_status: DeviceStatus
+    previous_overall_score: int
+    overall_score: int
+    restored_points: int
+    previous_overall_grade: OverallGrade
+    overall_grade: OverallGrade
+    has_major_module_replacement: bool
+    recommended_warranty_months: int | None = None
+    total_replacement_cost: Decimal
+    suggested_price: Decimal | None = None
+    completed_by: str
+    completed_by_name: str | None = None
+    completed_at: datetime
+    total_replacements: int
+    completed_replacements: int
+    pending_replacements: int
+    is_refurbish_completed: bool
+    ready_for_lock: bool
+    restored_criteria_ids: list[str]
+    items: list[RefurbishedReplacementItemPayload]
     next_step_hint: str
