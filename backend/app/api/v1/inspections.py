@@ -15,6 +15,8 @@ from app.schemas import (
     CompleteRefurbishRequest,
     InspectionRecordPayload,
     InspectionSubmitRequest,
+    LockInspectionPayload,
+    LockInspectionRequest,
     SellerDecisionPayload,
     SellerDecisionRequest,
     success_response,
@@ -103,6 +105,24 @@ _COMPLETE_REFURBISH_OPENAPI_EXAMPLES = {
         "value": {
             "replacement_ids": ["rep-11111111-2222-3333-4444-555555555555"],
             "note": "Hoàn tất thay thế cụm pin CK08 đạt chuẩn",
+        },
+    },
+}
+
+
+_LOCK_INSPECTION_OPENAPI_EXAMPLES = {
+    "lock_after_refurbish": {
+        "summary": "1. Khóa phiếu sau khi hoàn tất thay linh kiện (REFURBISHING -> LOCKED)",
+        "value": {
+            "final_retail_price": 15990000.00,
+            "note": "Duyệt giá bán lẻ sau khi hoàn tất thay pin chính hãng, cấp QR Passport",
+        },
+    },
+    "lock_direct_without_replacement": {
+        "summary": "2. Khóa thẳng máy không cần thay linh kiện (WAITING_APPROVAL -> LOCKED)",
+        "value": {
+            "final_retail_price": 18290000.00,
+            "note": "Máy nguyên bản Hạng A đạt 100 điểm, duyệt chốt giá và khóa bất biến",
         },
     },
 }
@@ -336,5 +356,49 @@ def complete_refurbish(
     return success_response(
         data=refurbish_payload,
         message=msg,
+        code=http_status.HTTP_200_OK,
+    )
+
+
+@router.post(
+    "/{record_id}/lock",
+    response_model=ApiResponse[LockInspectionPayload],
+    status_code=http_status.HTTP_200_OK,
+    summary="Admin chốt giá bán lẻ, khóa bất biến phiếu & sinh token QR 64 ký tự (BR-04, BR-06)",
+    description=(
+        "Chỉ dành cho `ADMIN`. Hỗ trợ cả 2 nhánh hợp lệ theo `BR-02`/`TR-05`: "
+        "(1) `WAITING_APPROVAL -> LOCKED` khi phiếu có 0 hạng mục `FAIL_REPLACE`; "
+        "(2) `REFURBISHING -> LOCKED` sau khi Kỹ thuật viên đã hoàn tất `POST /complete-refurbish` "
+        "(toàn bộ `replacement_history.replaced_by IS NOT NULL`). "
+        "Chốt `final_retail_price`, đặt `is_locked = true` kích hoạt bảo vệ bất biến trên cả "
+        "3 bảng (`inspection_records`, `inspection_details`, `replacement_history`), sinh ngay "
+        "token `qr_code` ngẫu nhiên 64 ký tự hex (`secrets.token_hex(32)`) và ghi `audit_logs`."
+    ),
+)
+def lock_inspection(
+    record_id: str,
+    payload: Annotated[
+        LockInspectionRequest,
+        Body(openapi_examples=_LOCK_INSPECTION_OPENAPI_EXAMPLES),
+    ],
+    current_user: Annotated[
+        User,
+        Depends(require_roles(UserRole.ADMIN)),
+    ],
+    db: Annotated[Session, Depends(get_db)],
+) -> ApiResponse[LockInspectionPayload]:
+    """Endpoint chốt giá bán lẻ, khóa bất biến phiếu & cấp QR Passport chỉ dành cho ADMIN."""
+    lock_payload = InspectionService.lock_inspection(
+        db,
+        record_id=record_id,
+        payload=payload,
+        actor=current_user,
+    )
+    return success_response(
+        data=lock_payload,
+        message=(
+            "Đã khóa bất biến phiếu kiểm định và cấp token QR Passport 64 ký tự "
+            "(chuyển LOCKED)"
+        ),
         code=http_status.HTTP_200_OK,
     )

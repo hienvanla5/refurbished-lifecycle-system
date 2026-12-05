@@ -14,6 +14,7 @@ from app.services.inspection_service import InspectionService
 from app.services.lifecycle_timeline_service import LifecycleTimelineService
 from app.services.part_service import PartService
 from app.services.privacy import build_masked_customer, mask_sensitive_tail
+from app.services.qr_passport_service import QRPassportService
 
 __all__ = [
     "AuthService",
@@ -26,6 +27,7 @@ __all__ = [
     "InspectionService",
     "LifecycleTimelineService",
     "PartService",
+    "QRPassportService",
     "ScoringItemInput",
     "build_masked_customer",
     "mask_sensitive_tail",
