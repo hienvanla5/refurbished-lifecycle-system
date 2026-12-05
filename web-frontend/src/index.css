@@ -541,3 +541,36 @@ body {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Gate 3 Approvals & 25-Criteria Breakdown workspace (WEB-012) */
+.approvals-workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 0.85fr) minmax(0, 1.65fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.approvals-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.gate3-part-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+@media (max-width: 1099px) {
+  .approvals-workspace-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .approvals-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

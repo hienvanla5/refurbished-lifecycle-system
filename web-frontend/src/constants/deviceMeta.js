@@ -334,6 +334,12 @@ export function humanizeApiMessage(rawMessage) {
     .replace(/\bunit_price\b/g, 'đơn giá')
     .replace(/\bmodel_id\b/g, 'dòng máy')
     .replace(/\bcompatibility_id\b/g, 'liên kết dòng máy')
+    .replace(/\bpart_id\b/g, 'linh kiện')
+    .replace(/\bsuggested_part_id\b/g, 'linh kiện đề xuất')
+    .replace(/\bcriteria_id\b/g, 'hạng mục kiểm định')
+    .replace(/\brecord_id\b/g, 'hồ sơ kiểm định')
+    .replace(/\breplaced_by\b/g, 'xác nhận kỹ thuật viên')
+    .replace(/\breplacement_history\b/g, 'lịch sử thay thế')
     .replace(/\s{2,}/g, ' ')
     .trim();
   return text;

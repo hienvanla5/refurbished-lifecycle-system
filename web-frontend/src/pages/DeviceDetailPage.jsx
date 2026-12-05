@@ -22,6 +22,11 @@ import { useParams, useSearchParams } from 'react-router-dom';
 
 import { resolveMediaUrl } from '../api/client';
 import { devicesApi } from '../api/devicesApi';
+import { Gate3ApprovePartsPanel } from '../components/approvals/Gate3ApprovePartsPanel';
+import {
+  APPROVALS_DEV_RECORDS_BY_DEVICE_ID,
+  WORST_CASE_COMPATIBLE_PARTS,
+} from '../components/approvals/approvalsDevFixtures';
 import { LinkButton } from '../components/common/LinkButton';
 import { FourAngleImageUploader } from '../components/devices/FourAngleImageUploader';
 import { SellerDecisionPanel } from '../components/devices/SellerDecisionPanel';
@@ -51,6 +56,7 @@ import {
 const DEV_BREAKUI_OPTIONS = [
   { label: 'Dữ liệu thật', value: 'live' },
   { label: 'Chờ thỏa thuận giá', value: 'gate2' },
+  { label: 'Chờ duyệt xuất kho', value: 'gate3' },
   { label: 'Loại đầu vào', value: 'rejected' },
   { label: 'Hồ sơ đầy đủ & biên dài', value: 'worst' },
 ];
@@ -135,12 +141,15 @@ export function DeviceDetailPage() {
   const { deviceId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawDataParam = import.meta.env.DEV ? searchParams.get('data') || 'live' : 'live';
-  const devDataMode = ['live', 'gate2', 'rejected', 'worst'].includes(rawDataParam)
+  const devDataMode = ['live', 'gate2', 'gate3', 'rejected', 'worst'].includes(rawDataParam)
     ? rawDataParam
     : 'live';
   const showDevSwitcher = import.meta.env.DEV && searchParams.get('dev') === '1';
 
   const [devDecisionOverride, setDevDecisionOverride] = useState(null);
+  const [devApproveOverride, setDevApproveOverride] = useState(null);
+  const [loadedInspection, setLoadedInspection] = useState(null);
+  const [inspectionRefreshNonce, setInspectionRefreshNonce] = useState(0);
   const [detailState, setDetailState] = useState({
     loading: true,
     data: null,
@@ -176,6 +185,8 @@ export function DeviceDetailPage() {
   useEffect(() => {
     const clearTimer = window.setTimeout(() => {
       setDevDecisionOverride(null);
+      setDevApproveOverride(null);
+      setLoadedInspection(null);
     }, 0);
     if (devDataMode !== 'live') {
       return () => window.clearTimeout(clearTimer);
@@ -190,6 +201,34 @@ export function DeviceDetailPage() {
   }, [devDataMode, fetchDetail]);
 
   const devFixtureBundle = useMemo(() => {
+    if (devDataMode === 'gate3') {
+      const gate3Base = APPROVALS_DEV_RECORDS_BY_DEVICE_ID['dev-app-wait-01'];
+      if (devApproveOverride) {
+        return {
+          device: {
+            ...gate3Base.device,
+            status: 'REFURBISHING',
+            replacements: devApproveOverride.items || [],
+            timeline: WORST_CASE_DEVICE_DETAIL.timeline.slice(0, 4),
+          },
+          inspection: {
+            ...gate3Base.inspection,
+            device_status: 'REFURBISHING',
+            total_replacements: devApproveOverride.total_items_issued || 1,
+            completed_replacements: 0,
+            pending_replacements: devApproveOverride.total_items_issued || 1,
+          },
+        };
+      }
+      return {
+        device: {
+          ...WORST_CASE_DEVICE_DETAIL,
+          ...gate3Base.device,
+          timeline: WORST_CASE_DEVICE_DETAIL.timeline.slice(0, 4),
+        },
+        inspection: gate3Base.inspection,
+      };
+    }
     if (devDataMode === 'gate2') {
       if (devDecisionOverride) {
         const agreed = devDecisionOverride.seller_agreed;
@@ -250,10 +289,21 @@ export function DeviceDetailPage() {
       device: detailState.data,
       inspection: null,
     };
-  }, [detailState.data, devDataMode, devDecisionOverride, user?.full_name, user?.role]);
+  }, [detailState.data, devApproveOverride, devDataMode, devDecisionOverride, user?.full_name, user?.role]);
 
   const device = devFixtureBundle.device;
   const mockInspectionDetail = devFixtureBundle.inspection;
+  const activeInspection =
+    devDataMode !== 'live'
+      ? mockInspectionDetail
+      : loadedInspection?.record_id === device?.latest_inspection?.record_id
+        ? loadedInspection
+        : null;
+  const showGate3Panel =
+    user?.role === 'ADMIN' &&
+    Boolean(device?.latest_inspection) &&
+    Boolean(activeInspection) &&
+    (device?.status === 'WAITING_APPROVAL' || device?.status === 'REFURBISHING');
   const rawTimeline = device?.timeline;
   const rawSpecsJson = device?.specs_json;
 
@@ -477,6 +527,8 @@ export function DeviceDetailPage() {
               devMode={devDataMode}
               mockInspectionDetail={mockInspectionDetail}
               userRole={user?.role}
+              refreshNonce={inspectionRefreshNonce}
+              onInspectionLoaded={setLoadedInspection}
               onDecisionCompleted={async (decisionPayload) => {
                 if (devDataMode !== 'live') {
                   if (decisionPayload) {
@@ -484,6 +536,36 @@ export function DeviceDetailPage() {
                   }
                   return;
                 }
+                setInspectionRefreshNonce((n) => n + 1);
+                await fetchDetail();
+              }}
+            />
+          ) : null}
+
+          {showGate3Panel ? (
+            <Gate3ApprovePartsPanel
+              device={device}
+              inspection={activeInspection}
+              userRole={user?.role}
+              devMode={devDataMode}
+              mockCompatibleParts={devDataMode !== 'live' ? WORST_CASE_COMPATIBLE_PARTS : []}
+              detailLink={
+                devDataMode === 'live'
+                  ? `/admin/approvals?deviceId=${encodeURIComponent(device.device_id)}`
+                  : `/admin/approvals?dev=1&data=worst`
+              }
+              onApproveSuccess={async (approvePayload) => {
+                if (devDataMode !== 'live') {
+                  if (approvePayload) {
+                    setDevApproveOverride(approvePayload);
+                  }
+                  return;
+                }
+                setInspectionRefreshNonce((n) => n + 1);
+                await fetchDetail();
+              }}
+              onReloadRequest={async () => {
+                setInspectionRefreshNonce((n) => n + 1);
                 await fetchDetail();
               }}
             />
