@@ -7,6 +7,7 @@ object AppRoutes {
     const val TECHNICIAN_HOME = "tech/home"
     const val IMEI_SCANNER = "tech/scanner"
     const val INSPECTION_SESSION = "tech/inspection/{deviceId}?lockedNow={lockedNow}"
+    const val INSPECTION_CHECKLIST = "tech/inspection/{deviceId}/checklist"
 
     const val ARG_DEVICE_ID = "deviceId"
     const val ARG_LOCKED_NOW = "lockedNow"
@@ -14,5 +15,10 @@ object AppRoutes {
     fun inspectionSession(deviceId: String, lockedNow: Boolean = false): String {
         val encodedId = Uri.encode(deviceId)
         return "tech/inspection/$encodedId?lockedNow=$lockedNow"
+    }
+
+    fun inspectionChecklist(deviceId: String): String {
+        val encodedId = Uri.encode(deviceId)
+        return "tech/inspection/$encodedId/checklist"
     }
 }
