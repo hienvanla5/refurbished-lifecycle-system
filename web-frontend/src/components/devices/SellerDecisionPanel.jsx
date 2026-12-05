@@ -1,6 +1,7 @@
-import { Alert, App as AntApp, Button, Input, Skeleton, Tag, Typography } from 'antd';
+import { Alert, App as AntApp, Button, Image, Input, Skeleton, Tag, Typography } from 'antd';
 import {
   AlertTriangle,
+  Camera,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { resolveMediaUrl } from '../../api/client';
 import { inspectionsApi } from '../../api/inspectionsApi';
 import {
   INSPECTION_RESULT_STATUS_META,
@@ -90,6 +92,57 @@ function MetricCell({ label, value, caption, highlighted = false, danger = false
   );
 }
 
+function DefectInlinePreview({ url, criteriaName }) {
+  const [broken, setBroken] = useState(false);
+  const src = resolveMediaUrl(url);
+  if (!src) {
+    return null;
+  }
+  if (broken) {
+    return (
+      <span
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 4,
+          fontSize: 12,
+          color: '#B45309',
+          backgroundColor: '#FFFBEB',
+          border: '1px solid #FDE68A',
+          borderRadius: 6,
+          padding: '4px 8px',
+        }}
+      >
+        <Camera size={13} aria-hidden="true" />
+        Không tải được ảnh lỗi
+      </span>
+    );
+  }
+  return (
+    <div
+      style={{
+        width: 54,
+        height: 54,
+        borderRadius: 8,
+        overflow: 'hidden',
+        border: '1px solid var(--border-hairline)',
+        backgroundColor: '#0F172A',
+        flexShrink: 0,
+      }}
+    >
+      <Image
+        src={src}
+        alt={`Ảnh lỗi kiểm định: ${criteriaName}`}
+        width={54}
+        height={54}
+        style={{ width: 54, height: 54, objectFit: 'cover', display: 'block' }}
+        preview={{ cover: 'Xem' }}
+        onError={() => setBroken(true)}
+      />
+    </div>
+  );
+}
+
 function DefectItemRow({ item }) {
   const resultMeta = INSPECTION_RESULT_STATUS_META[item.result_status] || {
     label: item.result_status,
@@ -151,16 +204,35 @@ function DefectItemRow({ item }) {
         </div>
       </div>
 
-      {item.note ? (
+      {item.note || item.evidence_image_url ? (
         <div
           style={{
-            fontSize: 13,
-            color: 'var(--text-secondary)',
-            lineHeight: 1.45,
-            overflowWrap: 'anywhere',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            gap: 10,
           }}
         >
-          {item.note}
+          {item.note ? (
+            <div
+              style={{
+                fontSize: 13,
+                color: 'var(--text-secondary)',
+                lineHeight: 1.45,
+                overflowWrap: 'anywhere',
+                flex: '1 1 200px',
+              }}
+            >
+              {item.note}
+            </div>
+          ) : (
+            <span />
+          )}
+          <DefectInlinePreview
+            url={item.evidence_image_url}
+            criteriaName={item.criteria_name}
+          />
         </div>
       ) : null}
 
@@ -212,6 +284,8 @@ export function SellerDecisionPanel({
   devMode = 'live',
   mockInspectionDetail = null,
   userRole = '',
+  refreshNonce = 0,
+  onInspectionLoaded,
   onDecisionCompleted,
 }) {
   const { message } = AntApp.useApp();
@@ -251,6 +325,9 @@ export function SellerDecisionPanel({
         data: res.data || null,
         error: null,
       });
+      if (onInspectionLoaded && res.data) {
+        onInspectionLoaded(res.data);
+      }
     } catch (err) {
       setDetailFetch((prev) => ({
         recordId,
@@ -259,7 +336,7 @@ export function SellerDecisionPanel({
         error: humanizeApiMessage(err.message) || 'Chưa tải được chi tiết từng hạng mục kiểm tra.',
       }));
     }
-  }, [devMode, recordId]);
+  }, [devMode, onInspectionLoaded, recordId]);
 
   useEffect(() => {
     if (!recordId || devMode !== 'live') {
@@ -269,7 +346,7 @@ export function SellerDecisionPanel({
       loadInspectionDetail();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [devMode, loadInspectionDetail, recordId]);
+  }, [devMode, loadInspectionDetail, recordId, refreshNonce]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -859,11 +936,13 @@ export function SellerDecisionPanel({
               Tất cả {details.length} tiêu chí kiểm tra đều đạt chuẩn, không phát sinh điểm trừ hay thay linh kiện.
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {nonPassDetails.map((item) => (
-                <DefectItemRow key={item.detail_id || item.criteria_id} item={item} />
-              ))}
-            </div>
+            <Image.PreviewGroup>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {nonPassDetails.map((item) => (
+                  <DefectItemRow key={item.detail_id || item.criteria_id} item={item} />
+                ))}
+              </div>
+            </Image.PreviewGroup>
           )}
 
           {showAllCriteria ? (

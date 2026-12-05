@@ -25,4 +25,25 @@ export const inspectionsApi = {
       },
     );
   },
+
+  /**
+   * Duyệt xuất kho linh kiện nguyên tử tại Cổng 3 (POST /approve-parts).
+   * Tắt global toast mặc định để UI hiển thị lỗi tồn kho 409 hoặc trạng thái tại chỗ.
+   */
+  approveParts(recordId, { items, note } = {}, config = {}) {
+    const payload = {
+      note: note?.trim() ? note.trim() : null,
+    };
+    if (Array.isArray(items) && items.length > 0) {
+      payload.items = items;
+    }
+    return apiClient.post(
+      `/api/v1/inspections/${encodeURIComponent(recordId)}/approve-parts`,
+      payload,
+      {
+        skipGlobalErrorHandler: true,
+        ...config,
+      },
+    );
+  },
 };

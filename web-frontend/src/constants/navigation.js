@@ -70,8 +70,8 @@ export const ADMIN_NAV_ITEMS = [
     label: 'Duyệt kho & Chốt giá',
     iconName: 'ShieldCheck',
     roles: ['ADMIN'],
-    phaseStatus: 'Đang phát triển',
-    description: 'Xem chi tiết kiểm định, duyệt xuất linh kiện và khóa hồ sơ trước khi bán.',
+    phaseStatus: 'Sẵn sàng',
+    description: 'Xem đủ 25 hạng mục kiểm định, ảnh lỗi, tồn kho và duyệt xuất linh kiện.',
   },
   {
     key: '/admin/parts',

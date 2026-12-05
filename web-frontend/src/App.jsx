@@ -23,6 +23,9 @@ const DevicesPage = lazy(() =>
 const DeviceDetailPage = lazy(() =>
   import('./pages/DeviceDetailPage').then((m) => ({ default: m.DeviceDetailPage })),
 );
+const ApprovalsPage = lazy(() =>
+  import('./pages/ApprovalsPage').then((m) => ({ default: m.ApprovalsPage })),
+);
 const PartsInventoryPage = lazy(() =>
   import('./pages/PartsInventoryPage').then((m) => ({ default: m.PartsInventoryPage })),
 );
@@ -93,7 +96,7 @@ function App() {
             path="approvals"
             element={
               <RequireWebRole allowedRoles={['ADMIN']}>
-                <ModuleScaffoldPage />
+                <ApprovalsPage />
               </RequireWebRole>
             }
           />
