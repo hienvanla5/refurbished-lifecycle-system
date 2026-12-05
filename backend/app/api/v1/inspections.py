@@ -11,6 +11,8 @@ from app.schemas import (
     ApiResponse,
     ApprovePartsPayload,
     ApprovePartsRequest,
+    CompleteRefurbishPayload,
+    CompleteRefurbishRequest,
     InspectionRecordPayload,
     InspectionSubmitRequest,
     SellerDecisionPayload,
@@ -84,6 +86,23 @@ _APPROVE_PARTS_OPENAPI_EXAMPLES = {
                 }
             ],
             "note": "Điều chỉnh sang lô Pin chính hãng còn tồn kho",
+        },
+    },
+}
+
+
+_COMPLETE_REFURBISH_OPENAPI_EXAMPLES = {
+    "complete_all_pending_default": {
+        "summary": "1. Xác nhận hoàn tất toàn bộ linh kiện đã xuất kho trên phiếu (mặc định)",
+        "value": {
+            "note": "Đã thay pin chính hãng mới, kiểm tra sạc ổn định 100%, sẵn sàng khóa phiếu",
+        },
+    },
+    "complete_selected_replacements": {
+        "summary": "2. Xác nhận hoàn tất theo danh sách replacement_ids cụ thể",
+        "value": {
+            "replacement_ids": ["rep-11111111-2222-3333-4444-555555555555"],
+            "note": "Hoàn tất thay thế cụm pin CK08 đạt chuẩn",
         },
     },
 }
@@ -267,5 +286,55 @@ def approve_parts(
             f"Đã duyệt xuất kho {approve_payload.total_units_issued} linh kiện "
             "(chuyển REFURBISHING)"
         ),
+        code=http_status.HTTP_200_OK,
+    )
+
+
+@router.post(
+    "/{record_id}/complete-refurbish",
+    response_model=ApiResponse[CompleteRefurbishPayload],
+    status_code=http_status.HTTP_200_OK,
+    summary="Kỹ thuật viên xác nhận hoàn tất thay linh kiện & tính lại điểm/hạng (TR-05)",
+    description=(
+        "Chỉ dành cho `TECHNICIAN`. Khi thiết bị đang ở trạng thái `REFURBISHING`, ghi nhận "
+        "`replacement_history.replaced_by` và thời điểm hoàn tất thay thế (`replaced_at`), hoàn "
+        "điểm trừ cho các hạng mục đã thay đạt chuẩn, tính lại `OverallScore`/`OverallGrade` "
+        "theo `BR-03` (ví dụ `88 -> 96` hoặc `88 -> 92` giữ Hạng `B` khi thay pin; giữ Hạng `C` "
+        "khi thay mô-đun chức năng chính) và mở điều kiện để Quản trị viên khóa phiếu (`BE-024`)."
+    ),
+)
+def complete_refurbish(
+    record_id: str,
+    current_user: Annotated[
+        User,
+        Depends(require_roles(UserRole.TECHNICIAN)),
+    ],
+    db: Annotated[Session, Depends(get_db)],
+    payload: Annotated[
+        CompleteRefurbishRequest | None,
+        Body(openapi_examples=_COMPLETE_REFURBISH_OPENAPI_EXAMPLES),
+    ] = None,
+) -> ApiResponse[CompleteRefurbishPayload]:
+    """Endpoint xác nhận hoàn tất thay linh kiện & tính lại điểm/hạng dành cho TECHNICIAN."""
+    refurbish_payload = InspectionService.complete_refurbish(
+        db,
+        record_id=record_id,
+        payload=payload or CompleteRefurbishRequest(),
+        actor=current_user,
+    )
+    msg = (
+        f"Đã xác nhận hoàn tất thay linh kiện (điểm {refurbish_payload.previous_overall_score}"
+        f" -> {refurbish_payload.overall_score}, Hạng {refurbish_payload.overall_grade.value})"
+        if refurbish_payload.is_refurbish_completed
+        else (
+            f"Đã xác nhận {refurbish_payload.completed_replacements}/"
+            f"{refurbish_payload.total_replacements} linh kiện thay thế "
+            f"(điểm {refurbish_payload.overall_score}, "
+            f"Hạng {refurbish_payload.overall_grade.value})"
+        )
+    )
+    return success_response(
+        data=refurbish_payload,
+        message=msg,
         code=http_status.HTTP_200_OK,
     )

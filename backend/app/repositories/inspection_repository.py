@@ -9,6 +9,7 @@ from app.models import (
     InspectionRecord,
     ReplacementHistory,
     SparePart,
+    User,
 )
 
 
@@ -136,6 +137,47 @@ class InspectionRepository:
             .where(ReplacementHistory.record_id == record_id)
         )
         return int(session.scalar(stmt) or 0)
+
+    @staticmethod
+    def list_replacements_by_record_id(
+        session: Session,
+        record_id: str,
+    ) -> list[ReplacementHistory]:
+        """Lấy toàn bộ bản ghi xuất kho/thay thế của một phiếu kiểm định theo thứ tự ổn định."""
+        stmt = (
+            select(ReplacementHistory)
+            .where(ReplacementHistory.record_id == record_id)
+            .order_by(
+                ReplacementHistory.replaced_at.asc(),
+                ReplacementHistory.replacement_id.asc(),
+            )
+        )
+        return list(session.scalars(stmt).all())
+
+    @staticmethod
+    def lock_replacements_for_update(
+        session: Session,
+        record_id: str,
+    ) -> list[ReplacementHistory]:
+        """Khóa các bản ghi replacement_history bằng SELECT ... FOR UPDATE (replacement_id ASC)."""
+        stmt = (
+            select(ReplacementHistory)
+            .where(ReplacementHistory.record_id == record_id)
+            .order_by(ReplacementHistory.replacement_id.asc())
+            .with_for_update(of=ReplacementHistory)
+            .execution_options(populate_existing=True)
+        )
+        return list(session.scalars(stmt).all())
+
+    @staticmethod
+    def get_users_by_ids(session: Session, user_ids: list[str]) -> dict[str, User]:
+        """Nạp map User theo danh sách user_id phục vụ hiển thị tên người duyệt/thay thế."""
+        unique_ids = list(dict.fromkeys(user_ids))
+        if not unique_ids:
+            return {}
+        stmt = select(User).where(User.user_id.in_(unique_ids))
+        users = session.scalars(stmt).all()
+        return {user.user_id: user for user in users}
 
     @staticmethod
     def lock_spare_parts_for_update(

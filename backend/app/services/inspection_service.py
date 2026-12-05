@@ -27,9 +27,12 @@ from app.schemas.inspection import (
     ApprovePartItemOverride,
     ApprovePartsPayload,
     ApprovePartsRequest,
+    CompleteRefurbishPayload,
+    CompleteRefurbishRequest,
     InspectionDetailItemPayload,
     InspectionRecordPayload,
     InspectionSubmitRequest,
+    RefurbishedReplacementItemPayload,
     SellerDecisionPayload,
     SellerDecisionRequest,
     SuggestedPartSummaryPayload,
@@ -104,10 +107,20 @@ class InspectionService:
         )
         grade = OverallGrade(record.overall_grade)
         is_rejected = grade == OverallGrade.REJECTED
+        replacements = list(record.replacement_histories)
+        total_replacements = len(replacements)
+        completed_replacements = sum(1 for rep in replacements if rep.replaced_by is not None)
+        pending_replacements = total_replacements - completed_replacements
+        is_refurbish_completed = total_replacements > 0 and pending_replacements == 0
+
+        replacements_by_criteria: dict[str, list[ReplacementHistory]] = {}
+        for rep in replacements:
+            if rep.criteria_id is not None:
+                replacements_by_criteria.setdefault(rep.criteria_id, []).append(rep)
         replaced_criteria = {
-            rep.criteria_id
-            for rep in record.replacement_histories
-            if rep.criteria_id is not None and rep.replaced_by is not None
+            cid
+            for cid, rows in replacements_by_criteria.items()
+            if rows and all(row.replaced_by is not None for row in rows)
         }
         pending_fail_replace = {
             det.criteria_id
@@ -139,13 +152,23 @@ class InspectionService:
 
         device = record.device
         assert device is not None
+        device_status = DeviceStatus(device.status)
+        ready_for_lock = (
+            (not record.is_locked)
+            and (not is_rejected)
+            and (record.seller_agreed is True)
+            and (
+                (device_status == DeviceStatus.WAITING_APPROVAL and not requires_refurbish)
+                or (device_status == DeviceStatus.REFURBISHING and is_refurbish_completed)
+            )
+        )
         device_model: DeviceModel = device.device_model
         return InspectionRecordPayload(
             record_id=record.record_id,
             device_id=record.device_id,
             receipt_code=device.receipt_code,
             imei_1=device.imei_1,
-            device_status=DeviceStatus(device.status),
+            device_status=device_status,
             device_model=DeviceModelSummaryPayload.model_validate(device_model),
             technician_id=record.technician_id,
             technician_name=record.technician.full_name if record.technician else None,
@@ -163,6 +186,11 @@ class InspectionService:
             created_at=record.created_at,
             is_rejected=is_rejected,
             requires_refurbish=requires_refurbish,
+            total_replacements=total_replacements,
+            completed_replacements=completed_replacements,
+            pending_replacements=pending_replacements,
+            is_refurbish_completed=is_refurbish_completed,
+            ready_for_lock=ready_for_lock,
             recommended_warranty_months=InspectionPricingService.recommended_warranty_months(grade),
             rejected_reasons=rejected_reasons,
             is_idempotent_replay=is_idempotent_replay,
@@ -1143,4 +1171,468 @@ class InspectionService:
                 "Đã xuất kho linh kiện nguyên tử; thiết bị chuyển sang đang tân trang "
                 "chờ Kỹ thuật viên xác nhận hoàn tất thay thế"
             ),
+        )
+
+    @staticmethod
+    def ensure_refurbish_ready_for_lock(
+        session: Session,
+        *,
+        record: InspectionRecord,
+        device: Device,
+    ) -> None:
+        """Kiểm tra điều kiện TR-05 trước khi Admin khóa phiếu từ trạng thái REFURBISHING."""
+        if device.status != DeviceStatus.REFURBISHING.value:
+            return
+
+        replacements = InspectionRepository.list_replacements_by_record_id(
+            session,
+            record.record_id,
+        )
+        if not replacements:
+            raise ConflictError(
+                "Thiết bị đang ở trạng thái REFURBISHING nhưng chưa có bản ghi xuất kho linh kiện",
+                errors=[
+                    {
+                        "field": "replacement_history",
+                        "message": "Chưa có dữ liệu xuất kho linh kiện hợp lệ cho phiếu kiểm định",
+                        "type": "missing_replacements_for_refurbish",
+                    }
+                ],
+            )
+
+        pending_items = [rep for rep in replacements if rep.replaced_by is None]
+        if pending_items:
+            pending_labels = sorted({rep.criteria_id or rep.part_id for rep in pending_items})
+            raise ConflictError(
+                "Yêu cầu kỹ thuật viên xác nhận hoàn tất thay linh kiện trước khi khóa phiếu "
+                f"(còn {len(pending_items)} linh kiện chưa xác nhận: {', '.join(pending_labels)})",
+                errors=[
+                    {
+                        "field": "replaced_by",
+                        "message": (
+                            "Còn bản ghi replacement_history có replaced_by = NULL "
+                            "(chưa gọi POST /complete-refurbish theo TR-05)"
+                        ),
+                        "type": "refurbish_not_completed",
+                        "pending_replacement_ids": [rep.replacement_id for rep in pending_items],
+                    }
+                ],
+            )
+
+    @staticmethod
+    def _validate_complete_refurbish_record_and_device(
+        session: Session,
+        *,
+        record_id: str,
+    ) -> tuple[InspectionRecord, Device]:
+        """Khóa record + device bằng FOR UPDATE và kiểm tra điều kiện tiên quyết TR-05."""
+        record = InspectionRepository.get_record_for_update(session, record_id)
+        if record is None:
+            session.rollback()
+            raise NotFoundError(
+                f"Không tìm thấy phiếu kiểm định '{record_id}'",
+                errors=[
+                    {
+                        "field": "record_id",
+                        "message": "Phiếu kiểm định không tồn tại",
+                        "type": "inspection_record_not_found",
+                    }
+                ],
+            )
+
+        device = DeviceRepository.get_device_for_update(session, record.device_id)
+        assert device is not None
+
+        if record.is_locked:
+            session.rollback()
+            raise ConflictError(
+                "Phiếu kiểm định đã được khóa bất biến (BR-04), "
+                "không thể xác nhận hoàn tất thay linh kiện",
+                errors=[
+                    {
+                        "field": "is_locked",
+                        "message": "Phiếu kiểm định đã bị khóa bất biến",
+                        "type": "inspection_record_locked",
+                    }
+                ],
+            )
+
+        if (
+            record.overall_grade == OverallGrade.REJECTED.value
+            or device.status == DeviceStatus.RETURNED_TO_SELLER.value
+        ):
+            current_status = device.status
+            session.rollback()
+            raise ConflictError(
+                f"Thiết bị '{device.receipt_code}' đã bị loại hoặc hoàn trả người bán "
+                f"({current_status}), không thể xác nhận hoàn tất thay linh kiện (BR-02, TR-04)",
+                errors=[
+                    {
+                        "field": "status",
+                        "message": (
+                            f"Thiết bị đang ở trạng thái '{current_status}' hoặc hạng REJECTED"
+                        ),
+                        "type": "device_rejected_or_returned",
+                    }
+                ],
+            )
+
+        if device.status != DeviceStatus.REFURBISHING.value:
+            current_status = device.status
+            session.rollback()
+            raise ConflictError(
+                f"Không thể xác nhận hoàn tất thay linh kiện khi thiết bị đang ở trạng thái "
+                f"'{current_status}' (yêu cầu REFURBISHING)",
+                errors=[
+                    {
+                        "field": "status",
+                        "message": (
+                            f"Thao tác complete-refurbish từ trạng thái '{current_status}' "
+                            "vi phạm vòng đời BR-02/TR-05"
+                        ),
+                        "type": "invalid_device_status_for_complete_refurbish",
+                    }
+                ],
+            )
+
+        if record.seller_agreed is not True:
+            session.rollback()
+            raise ConflictError(
+                "Người bán chưa xác nhận đồng ý giá thu mua ở Cổng 2",
+                errors=[
+                    {
+                        "field": "seller_agreed",
+                        "message": "Chỉ được xác nhận thay thế khi người bán đã đồng ý giá",
+                        "type": "seller_decision_required",
+                    }
+                ],
+            )
+
+        latest_record = InspectionRepository.get_latest_record_by_device_id(
+            session,
+            device.device_id,
+        )
+        if latest_record is None or latest_record.record_id != record.record_id:
+            session.rollback()
+            raise ConflictError(
+                "Chỉ được xác nhận hoàn tất thay linh kiện trên phiếu kiểm định mới nhất",
+                errors=[
+                    {
+                        "field": "record_id",
+                        "message": "Phiếu kiểm định không phải bản mới nhất",
+                        "type": "stale_inspection_record",
+                    }
+                ],
+            )
+
+        return record, device
+
+    @staticmethod
+    def _select_target_replacements(
+        session: Session,
+        *,
+        replacements: list[ReplacementHistory],
+        requested_ids: list[str] | None,
+    ) -> list[ReplacementHistory]:
+        """Xác định các bản ghi replacement_history cần đánh dấu replaced_by trong request."""
+        if not replacements:
+            session.rollback()
+            raise ConflictError(
+                "Phiếu kiểm định chưa có linh kiện nào được duyệt xuất kho ở Cổng 3",
+                errors=[
+                    {
+                        "field": "replacement_history",
+                        "message": "Không tìm thấy bản ghi xuất kho linh kiện cho phiếu này",
+                        "type": "no_approved_replacements_found",
+                    }
+                ],
+            )
+
+        if requested_ids is None:
+            pending = [rep for rep in replacements if rep.replaced_by is None]
+            if not pending:
+                session.rollback()
+                raise ConflictError(
+                    "Toàn bộ linh kiện thay thế của phiếu kiểm định này đã được xác nhận "
+                    "hoàn tất trước đó",
+                    errors=[
+                        {
+                            "field": "replacement_history",
+                            "message": "Không còn linh kiện đang chờ xác nhận hoàn tất (TR-05)",
+                            "type": "refurbish_already_completed",
+                        }
+                    ],
+                )
+            return pending
+
+        seen: set[str] = set()
+        for rep_id in requested_ids:
+            if rep_id in seen:
+                session.rollback()
+                raise BadRequestError(
+                    f"Mã bản ghi thay thế '{rep_id}' bị khai báo trùng lặp trong danh sách",
+                    errors=[
+                        {
+                            "field": "replacement_ids",
+                            "message": f"Trùng lặp replacement_id '{rep_id}'",
+                            "type": "duplicate_replacement_id",
+                        }
+                    ],
+                )
+            seen.add(rep_id)
+
+        by_id = {rep.replacement_id: rep for rep in replacements}
+        missing_ids = [rep_id for rep_id in requested_ids if rep_id not in by_id]
+        if missing_ids:
+            session.rollback()
+            raise NotFoundError(
+                f"Không tìm thấy bản ghi xuất kho linh kiện '{missing_ids[0]}' "
+                "thuộc phiếu kiểm định này",
+                errors=[
+                    {
+                        "field": "replacement_ids",
+                        "message": f"replacement_id không hợp lệ: {', '.join(missing_ids)}",
+                        "type": "replacement_not_found",
+                    }
+                ],
+            )
+
+        already_done = [by_id[rep_id] for rep_id in requested_ids if by_id[rep_id].replaced_by]
+        if already_done:
+            done_ids = [rep.replacement_id for rep in already_done]
+            session.rollback()
+            raise ConflictError(
+                f"Bản ghi thay thế '{done_ids[0]}' đã được xác nhận hoàn tất trước đó",
+                errors=[
+                    {
+                        "field": "replacement_ids",
+                        "message": f"Linh kiện đã hoàn tất trước đó: {', '.join(done_ids)}",
+                        "type": "replacement_already_completed",
+                    }
+                ],
+            )
+
+        return [by_id[rep_id] for rep_id in requested_ids]
+
+    @classmethod
+    def complete_refurbish(
+        cls,
+        session: Session,
+        *,
+        record_id: str,
+        payload: CompleteRefurbishRequest,
+        actor: User,
+    ) -> CompleteRefurbishPayload:
+        """TR-05: Technician xác nhận thay xong, ghi replaced_by & tính lại OverallScore/Grade."""
+        record, device = cls._validate_complete_refurbish_record_and_device(
+            session,
+            record_id=record_id,
+        )
+        replacements = InspectionRepository.lock_replacements_for_update(session, record_id)
+        target_replacements = cls._select_target_replacements(
+            session,
+            replacements=replacements,
+            requested_ids=payload.replacement_ids,
+        )
+
+        previous_overall_score = record.overall_score
+        previous_overall_grade = OverallGrade(record.overall_grade)
+
+        completed_now_ids = {rep.replacement_id for rep in target_replacements}
+        for rep in target_replacements:
+            rep.replaced_by = actor.user_id
+            rep.replaced_at = func.current_timestamp()
+
+        replacements_by_criteria: dict[str, list[ReplacementHistory]] = {}
+        for rep in replacements:
+            if rep.criteria_id is not None:
+                replacements_by_criteria.setdefault(rep.criteria_id, []).append(rep)
+        completed_criteria_ids = {
+            cid
+            for cid, rows in replacements_by_criteria.items()
+            if rows and all(row.replaced_by is not None for row in rows)
+        }
+
+        actual_replacement_cost = sum(
+            (rep.unit_cost_snapshot * rep.quantity for rep in replacements),
+            Decimal("0.00"),
+        ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+        details = InspectionRepository.list_details_by_record_id(session, record_id)
+        criteria_rows = InspectionRepository.list_all_criteria(session)
+        criteria_rules = {
+            row.criteria_id: CriterionRuleBound(
+                criteria_id=row.criteria_id,
+                min_deduction=row.min_deduction,
+                max_deduction=row.max_deduction,
+                is_critical=row.is_critical,
+            )
+            for row in criteria_rows
+        }
+        criteria_order = {row.criteria_id: row.display_order for row in criteria_rows}
+
+        scoring_inputs = [
+            ScoringItemInput(
+                criteria_id=det.criteria_id,
+                result_status=InspectionResultStatus(det.result_status),
+                deducted_points=det.deducted_points,
+                is_critical=(
+                    criteria_rules[det.criteria_id].is_critical
+                    if det.criteria_id in criteria_rules
+                    else False
+                ),
+            )
+            for det in details
+        ]
+        device_model = DeviceRepository.get_model_by_id(session, device.model_id)
+        assert device_model is not None
+
+        pricing = InspectionPricingService.evaluate(
+            scoring_inputs,
+            base_market_price=device_model.base_market_price,
+            total_replacement_cost=actual_replacement_cost,
+            replaced_criteria_ids=completed_criteria_ids,
+            criteria_rules=None,
+            require_all_criteria=False,
+        )
+
+        # Cập nhật OverallScore/Grade & chi phí linh kiện thực tế; giữ nguyên suggested_price Cổng 2
+        record.overall_score = pricing.overall_score
+        record.overall_grade = pricing.overall_grade.value
+        record.total_replacement_cost = actual_replacement_cost
+        device.updated_at = func.current_timestamp()
+
+        total_replacements = len(replacements)
+        completed_count = sum(1 for rep in replacements if rep.replaced_by is not None)
+        pending_count = total_replacements - completed_count
+        is_refurbish_completed = total_replacements > 0 and pending_count == 0
+        restored_criteria_sorted = sorted(
+            completed_criteria_ids,
+            key=lambda cid: (criteria_order.get(cid, 999), cid),
+        )
+
+        audit_log = AuditLog(
+            log_id=generate_uuid_str(),
+            actor_id=actor.user_id,
+            action="COMPLETE_REFURBISH",
+            entity_name="inspection_records",
+            entity_id=record.record_id,
+            payload_json={
+                "device_id": device.device_id,
+                "receipt_code": device.receipt_code,
+                "device_status": device.status,
+                "previous_overall_score": previous_overall_score,
+                "overall_score": pricing.overall_score,
+                "previous_overall_grade": previous_overall_grade.value,
+                "overall_grade": pricing.overall_grade.value,
+                "restored_points": pricing.restored_points,
+                "restored_criteria_ids": restored_criteria_sorted,
+                "total_replacement_cost": str(actual_replacement_cost),
+                "completed_now_count": len(target_replacements),
+                "completed_replacements": completed_count,
+                "pending_replacements": pending_count,
+                "is_refurbish_completed": is_refurbish_completed,
+                "ready_for_lock": is_refurbish_completed,
+                "note": payload.note,
+                "items": [
+                    {
+                        "replacement_id": rep.replacement_id,
+                        "criteria_id": rep.criteria_id,
+                        "part_id": rep.part_id,
+                        "quantity": rep.quantity,
+                        "replaced_by": actor.user_id,
+                    }
+                    for rep in target_replacements
+                ],
+            },
+        )
+        InspectionRepository.add_audit_log(session, audit_log)
+        session.commit()
+
+        session.refresh(audit_log)
+        for rep in replacements:
+            session.refresh(rep)
+
+        parts_map = InspectionRepository.get_spare_parts_by_ids(
+            session,
+            [rep.part_id for rep in replacements],
+        )
+        user_ids = [
+            uid
+            for rep in replacements
+            for uid in (rep.approved_by, rep.replaced_by)
+            if uid is not None
+        ]
+        users_map = InspectionRepository.get_users_by_ids(session, user_ids)
+
+        ordered_replacements = sorted(
+            replacements,
+            key=lambda rep: (
+                criteria_order.get(rep.criteria_id or "", 999),
+                rep.criteria_id or "",
+                rep.replacement_id,
+            ),
+        )
+        response_items: list[RefurbishedReplacementItemPayload] = []
+        for rep in ordered_replacements:
+            part = parts_map.get(rep.part_id)
+            approver = users_map.get(rep.approved_by)
+            replacer = users_map.get(rep.replaced_by) if rep.replaced_by else None
+            response_items.append(
+                RefurbishedReplacementItemPayload(
+                    replacement_id=rep.replacement_id,
+                    criteria_id=rep.criteria_id,
+                    part_id=rep.part_id,
+                    part_code=part.part_code if part else rep.part_id,
+                    part_name=part.part_name if part else rep.part_id,
+                    category=part.category if part else "",
+                    quantity=rep.quantity,
+                    unit_cost_snapshot=rep.unit_cost_snapshot,
+                    approved_by=rep.approved_by,
+                    approved_by_name=approver.full_name if approver else None,
+                    replaced_by=rep.replaced_by,
+                    replaced_by_name=replacer.full_name if replacer else None,
+                    replaced_at=rep.replaced_at,
+                    is_completed=rep.replaced_by is not None,
+                    completed_in_this_request=rep.replacement_id in completed_now_ids,
+                )
+            )
+
+        if is_refurbish_completed:
+            next_hint = (
+                "Đã hoàn tất thay thế toàn bộ linh kiện và tính lại điểm/hạng; "
+                "thiết bị sẵn sàng để Quản trị viên chốt giá bán lẻ và khóa phiếu bất biến"
+            )
+        else:
+            next_hint = (
+                f"Đã xác nhận {completed_count}/{total_replacements} linh kiện thay thế; "
+                f"còn {pending_count} linh kiện cần hoàn tất trước khi Quản trị viên khóa phiếu"
+            )
+
+        return CompleteRefurbishPayload(
+            record_id=record.record_id,
+            device_id=device.device_id,
+            receipt_code=device.receipt_code,
+            imei_1=device.imei_1,
+            device_status=DeviceStatus(device.status),
+            previous_overall_score=previous_overall_score,
+            overall_score=pricing.overall_score,
+            restored_points=pricing.restored_points,
+            previous_overall_grade=previous_overall_grade,
+            overall_grade=pricing.overall_grade,
+            has_major_module_replacement=pricing.has_major_module_replacement,
+            recommended_warranty_months=pricing.recommended_warranty_months,
+            total_replacement_cost=actual_replacement_cost,
+            suggested_price=record.suggested_price,
+            completed_by=actor.user_id,
+            completed_by_name=actor.full_name,
+            completed_at=audit_log.created_at,
+            total_replacements=total_replacements,
+            completed_replacements=completed_count,
+            pending_replacements=pending_count,
+            is_refurbish_completed=is_refurbish_completed,
+            ready_for_lock=is_refurbish_completed,
+            restored_criteria_ids=restored_criteria_sorted,
+            items=response_items,
+            next_step_hint=next_hint,
         )
