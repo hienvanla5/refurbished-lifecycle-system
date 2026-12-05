@@ -24,9 +24,17 @@ import com.hienvla05.deviceinspection.data.remote.dto.DeviceImageItemDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceListItemDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceModelSummaryDto
 import com.hienvla05.deviceinspection.data.remote.dto.HealthPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.InspectionCriterionDto
+import com.hienvla05.deviceinspection.data.remote.dto.SparePartItemDto
 import com.hienvla05.deviceinspection.data.repository.AuthRepository
+import com.hienvla05.deviceinspection.domain.scoring.InspectionResultStatus
+import com.hienvla05.deviceinspection.domain.scoring.InspectionScoringEngine
+import com.hienvla05.deviceinspection.domain.scoring.ScoringItemInput
 import com.hienvla05.deviceinspection.ui.auth.AuthUiState
 import com.hienvla05.deviceinspection.ui.auth.LoginScreen
+import com.hienvla05.deviceinspection.ui.checklist.CriterionAssessmentState
+import com.hienvla05.deviceinspection.ui.checklist.InspectionChecklistScreen
+import com.hienvla05.deviceinspection.ui.checklist.InspectionChecklistUiState
 import com.hienvla05.deviceinspection.ui.home.TechnicianHomeScreen
 import com.hienvla05.deviceinspection.ui.queue.InspectionQueueUiState
 import com.hienvla05.deviceinspection.ui.session.InspectionSessionScreen
@@ -36,6 +44,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.math.BigDecimal
 
 @RunWith(AndroidJUnit4::class)
 class AuthAndHomeComposeTest {
@@ -50,15 +59,26 @@ class AuthAndHomeComposeTest {
         "PENDING_INSPECTION",
         "INSPECTING",
         "REFURBISHING",
+        "FAIL_REPLACE",
+        "DEGRADED",
+        "REJECTED",
+        "OUT_OF_STOCK",
+        "LOW_STOCK",
+        "suggested_part_id",
+        "CK01",
+        "CK08",
+        "CK25",
         "FRONT",
         "LEFT_EDGE",
         "RIGHT_EDGE",
         "BM-01",
         "BM-02",
+        "BR-03",
         "AND-007",
         "AND-008",
         "AND-009",
         "AND-010",
+        "AND-011",
         "TR-01",
         "TR-02",
         "TR-05",
@@ -279,6 +299,7 @@ class AuthAndHomeComposeTest {
             ),
         )
 
+        var openedChecklistId: String? = null
         composeRule.setContent {
             DeviceInspectionTheme(darkTheme = false) {
                 InspectionSessionScreen(
@@ -289,6 +310,7 @@ class AuthAndHomeComposeTest {
                         justLockedNow = true,
                     ),
                     onNavigateBack = {},
+                    onOpenChecklist = { openedChecklistId = it },
                     onRetry = {},
                 )
             }
@@ -298,6 +320,133 @@ class AuthAndHomeComposeTest {
         composeRule.onNodeWithText("353912345678901").assertIsDisplayed()
         composeRule.onNodeWithText("Mặt trước").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Cạnh phải").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Bắt đầu chấm 25 hạng mục").performScrollTo().performClick()
+        assertEquals("dev-session-01", openedChecklistId)
+        assertNoInternalCodesVisible()
+    }
+
+    @Test
+    fun inspectionChecklistScreen_breakUi_darkFontScale13_partPickerAndLiveBar_zeroInternalCodes() {
+        val device = DeviceDetailDto(
+            deviceId = "dev-chk-01",
+            receiptCode = "REC-20261205-0888",
+            modelId = "mdl-ip14p",
+            imei1 = "353912345678901",
+            status = "INSPECTING",
+            hasRequiredImages = true,
+            readyForInspectionQueue = false,
+            createdAt = "2026-12-05T08:00:00Z",
+            updatedAt = "2026-12-05T08:05:00Z",
+            deviceModel = DeviceModelSummaryDto(
+                modelId = "mdl-ip14p",
+                deviceType = "SMARTPHONE",
+                brand = "Apple",
+                modelName = "iPhone 14 Pro Max Phiên Bản Doanh Nghiệp Siêu Dài",
+                storageCapacity = "1TB",
+                baseMarketPrice = "15000000.00",
+            ),
+        )
+        val batteryPart = SparePartItemDto(
+            partId = "part-bat-01",
+            partCode = "BAT-IP14P-OEM-HIGHCAP-01",
+            partName = "Pin Cell Dung Lượng Cao Chính Hãng Kèm Cáp BMS Chuẩn Apple 3200mAh",
+            category = "PIN",
+            unitPrice = "650000.00",
+            stockQuantity = 0,
+            minStockThreshold = 5,
+            isLowStock = true,
+            isOutOfStock = true,
+        )
+        val items = listOf(
+            CriterionAssessmentState(
+                criterion = InspectionCriterionDto(
+                    criteriaId = "CK01",
+                    groupName = "Ngoại quan",
+                    criteriaName = "Khung viền & Vỏ máy",
+                    passStandard = "Không cong vênh, không móp sâu ảnh hưởng kết cấu",
+                    minDeduction = 2,
+                    maxDeduction = 8,
+                    isCritical = false,
+                    displayOrder = 1,
+                ),
+                resultStatus = InspectionResultStatus.DEGRADED,
+                deductedPoints = 4,
+            ),
+            CriterionAssessmentState(
+                criterion = InspectionCriterionDto(
+                    criteriaId = "CK08",
+                    groupName = "Pin & Sạc",
+                    criteriaName = "Dung lượng pin tối đa",
+                    passStandard = "Dung lượng thực tế >= 85% so với thiết kế",
+                    minDeduction = 3,
+                    maxDeduction = 8,
+                    isCritical = false,
+                    displayOrder = 8,
+                ),
+                resultStatus = InspectionResultStatus.FAIL_REPLACE,
+                deductedPoints = 8,
+                suggestedPart = batteryPart,
+            ),
+        )
+        val liveScoring = InspectionScoringEngine.evaluate(
+            items = listOf(
+                ScoringItemInput("CK01", InspectionResultStatus.DEGRADED, 4),
+                ScoringItemInput("CK08", InspectionResultStatus.FAIL_REPLACE, 8, partCost = BigDecimal("650000.00")),
+            ),
+            baseMarketPrice = BigDecimal("15000000.00"),
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = 1.3f),
+            ) {
+                DeviceInspectionTheme(darkTheme = true) {
+                    InspectionChecklistScreen(
+                        uiState = InspectionChecklistUiState(
+                            deviceId = device.deviceId,
+                            device = device,
+                            isLoading = false,
+                            items = items,
+                            liveScoring = liveScoring,
+                            compatibleParts = listOf(batteryPart),
+                        ),
+                        onNavigateBack = {},
+                        onFinishToQueue = {},
+                        onRetryLoad = {},
+                        onSelectFilter = {},
+                        onSelectResultStatus = { _, _ -> },
+                        onUpdateDeductedPoints = { _, _ -> },
+                        onUpdateNote = { _, _ -> },
+                        onOpenPartPicker = {},
+                        onDismissPartPicker = {},
+                        onPartSearchChange = {},
+                        onPartCategorySelect = {},
+                        onTogglePartInStockOnly = {},
+                        onSelectSuggestedPart = {},
+                        onClearSuggestedPart = {},
+                        onRetryLoadParts = {},
+                        onAttachDefectPhoto = { _, _ -> },
+                        onRetryPhotoUpload = {},
+                        onRemoveDefectPhoto = {},
+                        onOpenFillRemainingPassDialog = {},
+                        onDismissFillRemainingPassDialog = {},
+                        onConfirmFillRemainingAsPass = {},
+                        onRequestSubmit = {},
+                        onDismissConfirmSubmitDialog = {},
+                        onConfirmSubmit = {},
+                        onScrollHandled = {},
+                        onSnackbarShown = {},
+                        onTransientMessage = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("88/100").assertIsDisplayed()
+        composeRule.onNodeWithText("Hạng B").assertIsDisplayed()
+        composeRule.onNodeWithText("12.550.000 ₫").assertIsDisplayed()
+        composeRule.onNodeWithText("Gửi phiếu kiểm định (2/2)").assertIsDisplayed()
         assertNoInternalCodesVisible()
     }
 }

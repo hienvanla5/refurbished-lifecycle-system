@@ -2,17 +2,26 @@ package com.hienvla05.deviceinspection.data.remote
 
 import com.hienvla05.deviceinspection.data.remote.dto.ApiResponse
 import com.hienvla05.deviceinspection.data.remote.dto.AuthenticatedUserDto
+import com.hienvla05.deviceinspection.data.remote.dto.CriteriaListPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceDetailDto
+import com.hienvla05.deviceinspection.data.remote.dto.DeviceImageUploadPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceListPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.HealthPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.InspectionRecordPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.InspectionSubmitRequestDto
 import com.hienvla05.deviceinspection.data.remote.dto.LoginRequestDto
 import com.hienvla05.deviceinspection.data.remote.dto.LoginTokenPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.SparePartListPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.StartInspectionPayloadDto
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Headers
+import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -51,4 +60,36 @@ interface InspectionApiService {
     suspend fun startInspection(
         @Path("device_id") deviceId: String,
     ): Response<ApiResponse<StartInspectionPayloadDto>>
+
+    @GET("api/v1/criteria")
+    suspend fun listCriteria(): Response<ApiResponse<CriteriaListPayloadDto>>
+
+    @GET("api/v1/parts")
+    suspend fun listParts(
+        @Query("model_id") modelId: String? = null,
+        @Query("category") category: String? = null,
+        @Query("search") search: String? = null,
+        @Query("in_stock_only") inStockOnly: Boolean = false,
+        @Query("page") page: Int = 1,
+        @Query("page_size") pageSize: Int = 100,
+    ): Response<ApiResponse<SparePartListPayloadDto>>
+
+    @Multipart
+    @POST("api/v1/devices/{device_id}/images")
+    suspend fun uploadDeviceImage(
+        @Path("device_id") deviceId: String,
+        @Part("image_type") imageType: RequestBody,
+        @Part file: MultipartBody.Part,
+        @Part("confirm_queue") confirmQueue: RequestBody,
+    ): Response<ApiResponse<DeviceImageUploadPayloadDto>>
+
+    @POST("api/v1/inspections")
+    suspend fun submitInspection(
+        @Body request: InspectionSubmitRequestDto,
+    ): Response<ApiResponse<InspectionRecordPayloadDto>>
+
+    @GET("api/v1/inspections/{record_id}")
+    suspend fun getInspectionDetail(
+        @Path("record_id") recordId: String,
+    ): Response<ApiResponse<InspectionRecordPayloadDto>>
 }

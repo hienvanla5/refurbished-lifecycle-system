@@ -7,6 +7,7 @@ import com.hienvla05.deviceinspection.data.remote.InspectionApiService
 import com.hienvla05.deviceinspection.data.remote.RetrofitClientFactory
 import com.hienvla05.deviceinspection.data.repository.AuthRepository
 import com.hienvla05.deviceinspection.data.repository.DeviceRepository
+import com.hienvla05.deviceinspection.data.repository.InspectionRepository
 import java.util.concurrent.ConcurrentHashMap
 
 class AppContainer(context: Context) {
@@ -19,6 +20,9 @@ class AppContainer(context: Context) {
         private set
 
     lateinit var deviceRepository: DeviceRepository
+        private set
+
+    lateinit var inspectionRepository: InspectionRepository
         private set
 
     init {
@@ -37,6 +41,10 @@ class AppContainer(context: Context) {
             apiServiceFactory = apiServiceFactory,
         )
         deviceRepository = DeviceRepository(
+            tokenStorage = tokenStorage,
+            apiServiceFactory = apiServiceFactory,
+        )
+        inspectionRepository = InspectionRepository(
             tokenStorage = tokenStorage,
             apiServiceFactory = apiServiceFactory,
         )

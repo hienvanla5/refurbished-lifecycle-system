@@ -8,11 +8,16 @@ import com.hienvla05.deviceinspection.data.remote.InspectionApiService
 import com.hienvla05.deviceinspection.data.remote.RetrofitClientFactory
 import com.hienvla05.deviceinspection.data.remote.dto.ApiResponse
 import com.hienvla05.deviceinspection.data.remote.dto.AuthenticatedUserDto
+import com.hienvla05.deviceinspection.data.remote.dto.CriteriaListPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceDetailDto
+import com.hienvla05.deviceinspection.data.remote.dto.DeviceImageUploadPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceListPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.HealthPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.InspectionRecordPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.InspectionSubmitRequestDto
 import com.hienvla05.deviceinspection.data.remote.dto.LoginRequestDto
 import com.hienvla05.deviceinspection.data.remote.dto.LoginTokenPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.SparePartListPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.StartInspectionPayloadDto
 import com.hienvla05.deviceinspection.data.repository.AuthRepository
 import com.hienvla05.deviceinspection.data.repository.SessionRestoreResult
@@ -20,6 +25,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.test.runTest
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -61,6 +68,42 @@ private open class StubInspectionApiService : InspectionApiService {
     }
 
     override suspend fun startInspection(deviceId: String): Response<ApiResponse<StartInspectionPayloadDto>> {
+        throw UnsupportedOperationException()
+    }
+
+    override suspend fun listCriteria(): Response<ApiResponse<CriteriaListPayloadDto>> {
+        throw UnsupportedOperationException()
+    }
+
+    override suspend fun listParts(
+        modelId: String?,
+        category: String?,
+        search: String?,
+        inStockOnly: Boolean,
+        page: Int,
+        pageSize: Int,
+    ): Response<ApiResponse<SparePartListPayloadDto>> {
+        throw UnsupportedOperationException()
+    }
+
+    override suspend fun uploadDeviceImage(
+        deviceId: String,
+        imageType: RequestBody,
+        file: MultipartBody.Part,
+        confirmQueue: RequestBody,
+    ): Response<ApiResponse<DeviceImageUploadPayloadDto>> {
+        throw UnsupportedOperationException()
+    }
+
+    override suspend fun submitInspection(
+        request: InspectionSubmitRequestDto,
+    ): Response<ApiResponse<InspectionRecordPayloadDto>> {
+        throw UnsupportedOperationException()
+    }
+
+    override suspend fun getInspectionDetail(
+        recordId: String,
+    ): Response<ApiResponse<InspectionRecordPayloadDto>> {
         throw UnsupportedOperationException()
     }
 }
