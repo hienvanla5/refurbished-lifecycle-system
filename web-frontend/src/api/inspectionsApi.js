@@ -46,4 +46,22 @@ export const inspectionsApi = {
       },
     );
   },
+
+  /**
+   * Admin chốt giá bán lẻ cuối cùng & khóa bất biến phiếu kiểm định (POST /lock, BR-04, BR-06).
+   * Tắt global toast mặc định để Modal khóa hiển thị lỗi 409/422 tại chỗ và giữ nguyên giá trị nhập.
+   */
+  lockInspection(recordId, { finalRetailPrice, note } = {}, config = {}) {
+    return apiClient.post(
+      `/api/v1/inspections/${encodeURIComponent(recordId)}/lock`,
+      {
+        final_retail_price: Number(finalRetailPrice),
+        note: note?.trim() ? note.trim() : null,
+      },
+      {
+        skipGlobalErrorHandler: true,
+        ...config,
+      },
+    );
+  },
 };

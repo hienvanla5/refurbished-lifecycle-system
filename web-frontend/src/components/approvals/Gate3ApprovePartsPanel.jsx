@@ -15,7 +15,11 @@ import {
   ArrowRight,
   Camera,
   CheckCircle2,
+  Copy,
+  ExternalLink,
+  Lock,
   PackageCheck,
+  QrCode,
   RefreshCw,
   ShieldCheck,
   Wrench,
@@ -27,11 +31,13 @@ import { inspectionsApi } from '../../api/inspectionsApi';
 import { partsApi } from '../../api/partsApi';
 import { LinkButton } from '../common/LinkButton';
 import {
+  OVERALL_GRADE_META,
   formatDateTimeVi,
   formatVnd,
   getPartCategoryMeta,
   humanizeApiMessage,
 } from '../../constants/deviceMeta';
+import { LockInspectionModal } from './LockInspectionModal';
 
 function DefectInlineThumb({ url, criteriaName }) {
   const [broken, setBroken] = useState(false);
@@ -84,22 +90,40 @@ function DefectInlineThumb({ url, criteriaName }) {
   );
 }
 
-function RefurbishingIssuedList({ items = [], completedCount = 0, totalCount = 0 }) {
+function RefurbishingIssuedList({
+  items = [],
+  completedCount = 0,
+  totalCount = 0,
+  isRefurbishCompleted = false,
+  overallScore = null,
+  overallGrade = null,
+  warrantyMonths = null,
+}) {
+  const gradeMeta = overallGrade ? OVERALL_GRADE_META[overallGrade] : null;
+  const readyLabel = isRefurbishCompleted
+    ? 'Đã hoàn tất thay linh kiện — Sẵn sàng chốt giá & khóa hồ sơ'
+    : 'Đang chờ kỹ thuật viên hoàn tất lắp đặt linh kiện';
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <Alert
-        type="info"
+        type={isRefurbishCompleted ? 'success' : 'info'}
         showIcon
-        icon={<Wrench size={17} />}
-        title="Đã xuất kho linh kiện — Đang chờ kỹ thuật viên lắp đặt"
+        icon={isRefurbishCompleted ? <CheckCircle2 size={17} /> : <Wrench size={17} />}
+        title={readyLabel}
         description={
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span>
-              Kho đã trừ tồn linh kiện cho thiết bị này. Khi kỹ thuật viên hoàn tất lắp đặt và xác nhận kiểm tra lại, bạn mới có thể chốt giá và khóa hồ sơ.
+              {isRefurbishCompleted
+                ? 'Kỹ thuật viên đã xác nhận hoàn tất thay thế và hệ thống đã tính lại điểm chất lượng. Bạn có thể chốt giá bán lẻ và khóa cố định hồ sơ ngay.'
+                : 'Kho đã trừ tồn linh kiện cho thiết bị này. Cần đợi kỹ thuật viên xác nhận đã thay xong trên ứng dụng kỹ thuật trước khi khóa hồ sơ.'}
             </span>
             {totalCount > 0 ? (
               <span className="tabular-nums" style={{ fontWeight: 600, color: '#0F172A' }}>
-                Tiến độ lắp đặt linh kiện: {completedCount}/{totalCount} hạng mục đã hoàn tất
+                Tiến độ thay thế: {completedCount}/{totalCount} hạng mục đã hoàn tất
+                {isRefurbishCompleted && gradeMeta && overallScore !== null
+                  ? ` · Điểm cập nhật: ${overallScore}/100 (${gradeMeta.label}${warrantyMonths ? `, BH ${warrantyMonths} tháng` : ''})`
+                  : ''}
               </span>
             ) : null}
           </div>
@@ -109,7 +133,7 @@ function RefurbishingIssuedList({ items = [], completedCount = 0, totalCount = 0
       {items.length > 0 ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {items.map((rep) => {
-            const isDone = Boolean(rep.replaced_by);
+            const isDone = Boolean(rep.replaced_by || rep.is_completed);
             const remaining =
               rep.remaining_stock !== undefined && rep.remaining_stock !== null
                 ? Number(rep.remaining_stock)
@@ -118,10 +142,10 @@ function RefurbishingIssuedList({ items = [], completedCount = 0, totalCount = 0
               <div
                 key={rep.replacement_id || `${rep.criteria_id}-${rep.part_id}`}
                 style={{
-                  border: '1px solid var(--border-hairline)',
+                  border: isDone ? '1px solid #BBF7D0' : '1px solid var(--border-hairline)',
                   borderRadius: 10,
                   padding: '10px 12px',
-                  backgroundColor: '#F8FAFC',
+                  backgroundColor: isDone ? '#F0FDF4' : '#F8FAFC',
                   display: 'flex',
                   flexWrap: 'wrap',
                   alignItems: 'center',
@@ -140,7 +164,7 @@ function RefurbishingIssuedList({ items = [], completedCount = 0, totalCount = 0
                     Số lượng xuất: <strong>{rep.quantity}</strong> · Đơn giá:{' '}
                     <strong>{formatVnd(rep.unit_cost_snapshot)}</strong>
                     {remaining !== null ? ` · Kho còn ${remaining.toLocaleString('vi-VN')}` : ''}
-                    {rep.replaced_at ? ` · Xuất lúc ${formatDateTimeVi(rep.replaced_at)}` : ''}
+                    {rep.replaced_at ? ` · Cập nhật lúc ${formatDateTimeVi(rep.replaced_at)}` : ''}
                   </div>
                 </div>
 
@@ -165,6 +189,193 @@ function RefurbishingIssuedList({ items = [], completedCount = 0, totalCount = 0
   );
 }
 
+function LockedDossierSummary({
+  inspection,
+  qrCode,
+  finalRetailPrice,
+  lockedAt,
+  approvedByName,
+  replacements = [],
+  onCopyQr,
+}) {
+  const gradeMeta = OVERALL_GRADE_META[inspection.overall_grade] || {
+    label: inspection.overall_grade,
+    tagColor: 'default',
+    warrantyMonths: null,
+  };
+  const warrantyMonths =
+    inspection.recommended_warranty_months ?? gradeMeta.warrantyMonths ?? null;
+  const maskedQrPreview =
+    qrCode && qrCode.length > 20
+      ? `${qrCode.slice(0, 12)}...${qrCode.slice(-8)}`
+      : qrCode || '';
+
+  return (
+    <div data-testid="locked-dossier-summary" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <Alert
+        type="success"
+        showIcon
+        icon={<ShieldCheck size={17} />}
+        title="Hồ sơ kiểm định đã được khóa cố định"
+        description={
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span>
+              Mọi điểm chất lượng, hạng mục kiểm tra, linh kiện đã thay và giá bán lẻ đã được niêm phong an toàn, không thể sửa hoặc xóa.
+            </span>
+            <span className="tabular-nums" style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+              Người duyệt: <strong>{approvedByName || 'Quản trị viên'}</strong> · Thời điểm khóa:{' '}
+              <strong>{formatDateTimeVi(lockedAt)}</strong>
+            </span>
+          </div>
+        }
+      />
+
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))',
+          gap: 10,
+        }}
+      >
+        <div
+          style={{
+            border: '1px solid #99F6E4',
+            backgroundColor: '#F0FDFA',
+            borderRadius: 10,
+            padding: '10px 12px',
+          }}
+        >
+          <div style={{ fontSize: 12, color: '#115E59', fontWeight: 500 }}>
+            Giá bán lẻ niêm yết đã chốt
+          </div>
+          <div className="tabular-nums" style={{ fontSize: 17, fontWeight: 700, color: '#0F766E' }}>
+            {formatVnd(finalRetailPrice)}
+          </div>
+        </div>
+
+        <div
+          style={{
+            border: '1px solid var(--border-hairline)',
+            backgroundColor: '#F8FAFC',
+            borderRadius: 10,
+            padding: '10px 12px',
+          }}
+        >
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500 }}>
+            Điểm chất lượng &amp; Bảo hành
+          </div>
+          <div className="tabular-nums" style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+            {inspection.overall_score}/100 · {gradeMeta.label}
+            {warrantyMonths ? ` · ${warrantyMonths} tháng` : ''}
+          </div>
+        </div>
+      </div>
+
+      {qrCode ? (
+        <div
+          style={{
+            border: '1px solid var(--border-hairline)',
+            backgroundColor: '#F8FAFC',
+            borderRadius: 10,
+            padding: '12px 14px',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+            <div
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 8,
+                backgroundColor: '#CCFBF1',
+                display: 'grid',
+                placeItems: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <QrCode size={18} color="#0F766E" aria-hidden="true" />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                Mã truy xuất nguồn gốc QR đã cấp
+              </div>
+              <div className="mono-code" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                {maskedQrPreview}
+              </div>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 8,
+              minWidth: 0,
+              maxWidth: '100%',
+            }}
+          >
+            <Button
+              size="small"
+              icon={<Copy size={13} />}
+              onClick={() => onCopyQr(qrCode)}
+              className="app-touch-target wrap-text-btn"
+            >
+              Sao chép mã
+            </Button>
+            <LinkButton
+              to={`/trace/${encodeURIComponent(qrCode)}`}
+              size="small"
+              icon={<ExternalLink size={13} />}
+              iconPlacement="end"
+              className="app-touch-target wrap-text-btn"
+            >
+              Trang tra cứu công khai
+            </LinkButton>
+          </div>
+        </div>
+      ) : null}
+
+      {replacements.length > 0 ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+            Linh kiện đã hoàn tất thay thế trước khi khóa
+          </div>
+          {replacements.map((rep) => (
+            <div
+              key={rep.replacement_id || `${rep.criteria_id}-${rep.part_id}`}
+              style={{
+                border: '1px solid var(--border-hairline)',
+                borderRadius: 8,
+                padding: '8px 12px',
+                backgroundColor: '#FFFFFF',
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}
+            >
+              <span style={{ fontSize: 13, fontWeight: 600, overflowWrap: 'anywhere' }}>
+                {rep.part_name}{' '}
+                <span className="mono-code" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  ({rep.part_code})
+                </span>
+              </span>
+              <span className="tabular-nums" style={{ fontSize: 12.5, color: '#0F766E', fontWeight: 600 }}>
+                SL {rep.quantity} · {formatVnd(rep.unit_cost_snapshot)}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function Gate3ApprovePartsPanel({
   device,
   inspection,
@@ -173,6 +384,7 @@ export function Gate3ApprovePartsPanel({
   mockCompatibleParts = [],
   detailLink = null,
   onApproveSuccess,
+  onLockSuccess,
   onReloadRequest,
 }) {
   const { message } = AntApp.useApp();
@@ -203,6 +415,8 @@ export function Gate3ApprovePartsPanel({
   const [submitting, setSubmitting] = useState(false);
   const [errorState, setErrorState] = useState(null);
   const [approvedByRecord, setApprovedByRecord] = useState({});
+  const [lockedByRecord, setLockedByRecord] = useState({});
+  const [lockModalRecordId, setLockModalRecordId] = useState(null);
 
   const loadCompatibleParts = useCallback(async () => {
     if (!isAdmin || devMode !== 'live' || !modelId || deviceStatus !== 'WAITING_APPROVAL') {
@@ -308,6 +522,7 @@ export function Gate3ApprovePartsPanel({
   );
   const noteText = (recordId && noteByRecord[recordId]) || '';
   const justApprovedResult = recordId ? approvedByRecord[recordId] || null : null;
+  const justLockedResult = recordId ? lockedByRecord[recordId] || null : null;
   const confirmOpen = Boolean(recordId && confirmRecordId === recordId);
   const submitError =
     recordId && errorState?.recordId === recordId ? errorState.message : null;
@@ -392,7 +607,11 @@ export function Gate3ApprovePartsPanel({
     return null;
   }
 
-  const isLocked = Boolean(inspection.is_locked);
+  const isLocked = Boolean(
+    inspection.is_locked ||
+      justLockedResult ||
+      ['LOCKED', 'READY_FOR_SALE', 'SOLD', 'IN_WARRANTY'].includes(deviceStatus),
+  );
   const isRejected =
     inspection.overall_grade === 'REJECTED' ||
     inspection.is_rejected === true ||
@@ -403,6 +622,70 @@ export function Gate3ApprovePartsPanel({
     inspection.seller_agreed === true &&
     deviceStatus === 'WAITING_APPROVAL' &&
     failReplaceDetails.length > 0;
+
+  const isDirectLockReady =
+    !isLocked &&
+    !isRejected &&
+    inspection.seller_agreed === true &&
+    deviceStatus === 'WAITING_APPROVAL' &&
+    failReplaceDetails.length === 0;
+
+  const refurbishItems =
+    justApprovedResult?.items?.length > 0
+      ? justApprovedResult.items
+      : Array.isArray(device.replacements)
+        ? device.replacements
+        : [];
+  const refurbishTotalCount = Number(
+    inspection.total_replacements || justApprovedResult?.total_items_issued || refurbishItems.length || 0,
+  );
+  const refurbishCompletedCount =
+    inspection.total_replacements > 0
+      ? Number(inspection.completed_replacements ?? 0)
+      : refurbishItems.filter((rep) => Boolean(rep.replaced_by || rep.is_completed)).length;
+  const refurbishPendingCount = Math.max(0, refurbishTotalCount - refurbishCompletedCount);
+  const isRefurbishCompleted =
+    !isLocked &&
+    deviceStatus === 'REFURBISHING' &&
+    Boolean(
+      inspection.is_refurbish_completed ||
+        inspection.ready_for_lock ||
+        (refurbishTotalCount > 0 && refurbishPendingCount === 0),
+    );
+  const isRefurbishingWaiting =
+    !isLocked && (deviceStatus === 'REFURBISHING' || Boolean(justApprovedResult)) && !isRefurbishCompleted;
+
+  const effectiveFinalRetailPrice =
+    justLockedResult?.final_retail_price ??
+    inspection.final_retail_price ??
+    device.latest_inspection?.final_retail_price ??
+    null;
+  const effectiveLockedAt =
+    justLockedResult?.locked_at ?? inspection.locked_at ?? device.latest_inspection?.locked_at ?? null;
+  const effectiveApprovedByName =
+    justLockedResult?.approved_by_name ??
+    inspection.approved_by_name ??
+    null;
+  const effectiveQrCode = justLockedResult?.qr_code ?? device.qr_code ?? null;
+  const gradeMeta = OVERALL_GRADE_META[inspection.overall_grade] || {
+    label: inspection.overall_grade,
+    warrantyMonths: null,
+  };
+  const effectiveWarrantyMonths =
+    inspection.recommended_warranty_months ?? gradeMeta.warrantyMonths ?? null;
+
+  const handleCopyQrCode = async (qrText) => {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(qrText);
+        message.success('Đã sao chép mã truy xuất QR.');
+        return;
+      }
+      message.info('Trình duyệt không hỗ trợ sao chép tự động.');
+    } catch {
+      message.info('Không thể sao chép tự động vào khay nhớ tạm.');
+    }
+  };
 
   const handleSelectPart = (criteriaId, nextPartId) => {
     setErrorState(null);
@@ -575,9 +858,25 @@ export function Gate3ApprovePartsPanel({
     }
   };
 
+  const panelTitle = isLocked
+    ? 'Hồ sơ kiểm định đã khóa cố định'
+    : isDirectLockReady || isRefurbishCompleted || isRefurbishingWaiting
+      ? 'Theo dõi thay thế & Chốt giá khóa hồ sơ'
+      : 'Phê duyệt xuất kho linh kiện';
+
+  const panelSubtitle = isLocked
+    ? 'Toàn bộ kết quả kiểm định, linh kiện thay thế và giá bán lẻ đã được niêm phong an toàn.'
+    : isDirectLockReady
+      ? 'Kiểm tra lại thông tin đánh giá và chốt giá bán lẻ để khóa hồ sơ, cấp mã QR cho thiết bị.'
+      : isRefurbishCompleted
+        ? 'Kỹ thuật viên đã thay xong linh kiện. Hãy chốt giá bán lẻ để niêm phong hồ sơ và cấp mã QR.'
+        : isRefurbishingWaiting
+          ? 'Theo dõi tiến độ lắp đặt linh kiện tại bàn kỹ thuật trước khi mở khóa chốt giá.'
+          : 'Kiểm tra mã linh kiện đề xuất, tồn kho hiện có và xác nhận trừ kho để kỹ thuật viên tiến hành thay thế.';
+
   return (
     <section
-      aria-label="Phê duyệt xuất kho linh kiện thay thế"
+      aria-label={panelTitle}
       data-testid="gate3-approve-parts-panel"
       style={{
         backgroundColor: '#FFFFFF',
@@ -600,13 +899,19 @@ export function Gate3ApprovePartsPanel({
       >
         <div style={{ minWidth: 0, flex: '1 1 240px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <PackageCheck size={18} color="#0F766E" aria-hidden="true" />
+            {isLocked ? (
+              <ShieldCheck size={18} color="#0F766E" aria-hidden="true" />
+            ) : isDirectLockReady || isRefurbishCompleted ? (
+              <Lock size={18} color="#0F766E" aria-hidden="true" />
+            ) : (
+              <PackageCheck size={18} color="#0F766E" aria-hidden="true" />
+            )}
             <Typography.Title level={4} style={{ margin: 0, fontSize: 16.5, lineHeight: 1.35 }}>
-              Phê duyệt xuất kho linh kiện
+              {panelTitle}
             </Typography.Title>
           </div>
           <Typography.Text style={{ fontSize: 13.5, color: 'var(--text-secondary)', display: 'block', marginTop: 4 }}>
-            Kiểm tra mã linh kiện đề xuất, tồn kho hiện có và xác nhận trừ kho để kỹ thuật viên tiến hành thay thế.
+            {panelSubtitle}
           </Typography.Text>
         </div>
 
@@ -626,43 +931,101 @@ export function Gate3ApprovePartsPanel({
       </div>
 
       {isLocked ? (
-        <Alert
-          type="success"
-          showIcon
-          icon={<ShieldCheck size={17} />}
-          title="Hồ sơ kiểm định đã được khóa cố định"
-          description="Dữ liệu kiểm định và xuất kho linh kiện của thiết bị này đã niêm phong hoàn chỉnh, không thể xuất kho bổ sung."
+        <LockedDossierSummary
+          inspection={inspection}
+          qrCode={effectiveQrCode}
+          finalRetailPrice={effectiveFinalRetailPrice}
+          lockedAt={effectiveLockedAt}
+          approvedByName={effectiveApprovedByName}
+          replacements={Array.isArray(device.replacements) ? device.replacements : []}
+          onCopyQr={handleCopyQrCode}
         />
       ) : isRejected ? (
         <Alert
           type="error"
           showIcon
-          title="Thiết bị đã dừng quy trình — Không áp dụng xuất kho"
-          description="Thiết bị không đạt kiểm định đầu vào hoặc người bán từ chối giá thu mua nên không thể duyệt xuất kho linh kiện."
+          title="Thiết bị đã dừng quy trình — Không áp dụng xuất kho hoặc khóa hồ sơ"
+          description="Thiết bị không đạt kiểm định đầu vào hoặc người bán từ chối giá thu mua nên không thể duyệt xuất kho linh kiện hay khóa phiếu."
         />
       ) : deviceStatus === 'REFURBISHING' || justApprovedResult ? (
-        <RefurbishingIssuedList
-          items={
-            justApprovedResult?.items?.length > 0
-              ? justApprovedResult.items
-              : device.replacements || []
-          }
-          completedCount={Number(inspection.completed_replacements ?? 0)}
-          totalCount={Number(
-            inspection.total_replacements ||
-              justApprovedResult?.total_items_issued ||
-              device.replacements?.length ||
-              0,
-          )}
-        />
-      ) : deviceStatus === 'WAITING_APPROVAL' && failReplaceDetails.length === 0 ? (
-        <Alert
-          type="success"
-          showIcon
-          icon={<CheckCircle2 size={17} />}
-          title="Không phát sinh linh kiện cần thay thế"
-          description="Người bán đã đồng ý giá thu mua và không có hạng mục nào phải thay linh kiện. Thiết bị đủ điều kiện chuyển thẳng sang bước chốt giá bán lẻ và khóa hồ sơ."
-        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <RefurbishingIssuedList
+            items={refurbishItems}
+            completedCount={refurbishCompletedCount}
+            totalCount={refurbishTotalCount}
+            isRefurbishCompleted={isRefurbishCompleted}
+            overallScore={inspection.overall_score}
+            overallGrade={inspection.overall_grade}
+            warrantyMonths={effectiveWarrantyMonths}
+          />
+
+          <div
+            style={{
+              border: isRefurbishCompleted ? '1px solid #99F6E4' : '1px solid var(--border-hairline)',
+              backgroundColor: isRefurbishCompleted ? '#F0FDFA' : '#F8FAFC',
+              borderRadius: 10,
+              padding: 14,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div className="decision-actions-row">
+              <Button
+                type="primary"
+                icon={<Lock size={15} />}
+                disabled={!isRefurbishCompleted}
+                onClick={() => setLockModalRecordId(recordId)}
+                data-testid="lock-inspection-btn"
+                className="app-touch-target wrap-text-btn"
+                style={{ fontWeight: 600 }}
+              >
+                Chốt giá &amp; Khóa hồ sơ
+              </Button>
+              {!isRefurbishCompleted ? (
+                <Button
+                  icon={<RefreshCw size={14} />}
+                  onClick={handleRefreshStock}
+                  className="app-touch-target"
+                >
+                  Tải lại tiến độ
+                </Button>
+              ) : null}
+            </div>
+
+            {!isRefurbishCompleted ? (
+              <div
+                data-testid="lock-blocked-reason"
+                style={{ fontSize: 12.5, color: '#9A3412', fontWeight: 500, lineHeight: 1.45 }}
+              >
+                Chưa thể khóa hồ sơ: còn {Math.max(1, refurbishPendingCount)} linh kiện đang chờ kỹ thuật viên xác nhận hoàn tất lắp đặt trên ứng dụng kỹ thuật.
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : isDirectLockReady ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <Alert
+            type="success"
+            showIcon
+            icon={<CheckCircle2 size={17} />}
+            title="Không phát sinh linh kiện cần thay thế"
+            description="Người bán đã đồng ý giá thu mua và toàn bộ tiêu chí kiểm tra không yêu cầu thay linh kiện. Thiết bị đủ điều kiện chốt giá bán lẻ và khóa cố định hồ sơ ngay."
+          />
+
+          <div className="decision-actions-row">
+            <Button
+              type="primary"
+              icon={<Lock size={15} />}
+              onClick={() => setLockModalRecordId(recordId)}
+              data-testid="lock-inspection-btn"
+              className="app-touch-target wrap-text-btn"
+              style={{ fontWeight: 600 }}
+            >
+              Chốt giá &amp; Khóa hồ sơ
+            </Button>
+          </div>
+        </div>
       ) : !canOpenApproveFlow ? (
         <Alert
           type="info"
@@ -1024,6 +1387,26 @@ export function Gate3ApprovePartsPanel({
           )}
         </>
       )}
+
+      <LockInspectionModal
+        open={Boolean(recordId && lockModalRecordId === recordId)}
+        device={device}
+        inspection={inspection}
+        lockBranchLabel={
+          deviceStatus === 'WAITING_APPROVAL'
+            ? 'Khóa hồ sơ trực tiếp (không cần thay linh kiện)'
+            : 'Khóa hồ sơ sau khi kỹ thuật viên hoàn tất thay linh kiện'
+        }
+        devMode={devMode}
+        onClose={() => setLockModalRecordId(null)}
+        onLocked={async (lockPayload) => {
+          setLockedByRecord((prev) => ({ ...prev, [recordId]: lockPayload }));
+          setLockModalRecordId(null);
+          if (onLockSuccess) {
+            await onLockSuccess(lockPayload);
+          }
+        }}
+      />
     </section>
   );
 }
