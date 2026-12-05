@@ -93,6 +93,25 @@ body {
   word-break: break-word;
 }
 
+.mono-nowrap {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.wrap-text-btn.ant-btn {
+  white-space: normal;
+  height: auto;
+  text-align: left;
+  padding-block: 6px;
+  max-width: 100%;
+}
+
+.intake-segmented-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .app-touch-target {
   min-width: 44px;
   min-height: 44px;
@@ -199,5 +218,359 @@ body {
   }
   .interactive-surface:active {
     transform: none;
+  }
+}
+
+/* BM-01 Intake workspace responsive layout & interactive chips */
+.intake-workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.95fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.intake-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 1080px) {
+  .intake-workspace-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .intake-two-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.color-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background-color: #ffffff;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color 150ms var(--ease-out-fast),
+    border-color 150ms var(--ease-out-fast),
+    color 150ms var(--ease-out-fast),
+    transform 120ms var(--ease-out-fast);
+}
+
+.color-chip-btn[aria-pressed='true'] {
+  border-color: var(--accent-primary);
+  background-color: #f0fdfa;
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .color-chip-btn:hover {
+    border-color: var(--accent-primary);
+    background-color: #f8fafc;
+  }
+  .color-chip-btn[aria-pressed='true']:hover {
+    background-color: #ccfbf1;
+  }
+}
+
+.color-chip-btn:active {
+  transform: scale(0.97);
+}
+
+@media (pointer: coarse) {
+  .color-chip-btn {
+    min-height: 44px;
+    padding-inline: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .color-chip-btn {
+    transition: none;
+  }
+  .color-chip-btn:active {
+    transform: none;
+  }
+}
+
+/* Four-angle image upload & device detail grids (WEB-007 & WEB-008) */
+.four-angle-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.angle-slot-card {
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  padding: 12px;
+  background-color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  transition:
+    border-color 160ms var(--ease-out-fast),
+    background-color 160ms var(--ease-out-fast);
+}
+
+.angle-slot-card.is-dragging {
+  border-color: var(--accent-primary);
+  background-color: #f0fdfa;
+}
+
+.angle-preview-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: 220px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px dashed var(--border-strong);
+  background-color: var(--surface-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.angle-preview-frame.has-image {
+  border-style: solid;
+  border-color: var(--border-hairline);
+  background-color: #0f172a;
+}
+
+.device-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.95fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.device-status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.device-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background-color: #ffffff;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition:
+    background-color 150ms var(--ease-out-fast),
+    border-color 150ms var(--ease-out-fast),
+    color 150ms var(--ease-out-fast);
+}
+
+.device-filter-pill[aria-pressed='true'] {
+  border-color: var(--accent-primary);
+  background-color: #f0fdfa;
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .device-filter-pill:hover {
+    border-color: var(--accent-primary);
+    background-color: #f8fafc;
+  }
+}
+
+.device-desktop-table {
+  display: block;
+}
+
+.device-mobile-cards {
+  display: none;
+}
+
+@media (max-width: 1080px) {
+  .device-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 899px) {
+  .device-desktop-table {
+    display: none;
+  }
+  .device-mobile-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .four-angle-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (pointer: coarse) {
+  .device-filter-pill {
+    min-height: 44px;
+    padding-inline: 14px;
+  }
+}
+
+/* Gate 2 Valuation & Seller Decision grid (WEB-010) */
+.valuation-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.decision-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .valuation-metrics-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .decision-actions-row > .ant-btn {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+/* Parts Inventory & IMEI Lookup grids (WEB-011) */
+.parts-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.parts-kpi-tile {
+  text-align: left;
+  border: 1px solid var(--border-hairline);
+  background-color: #ffffff;
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  cursor: pointer;
+  font-family: var(--font-sans);
+}
+
+.parts-kpi-tile[aria-pressed='true'] {
+  border-color: var(--accent-primary);
+  background-color: #f0fdfa;
+}
+
+.parts-kpi-tile.is-warning {
+  border-color: #fed7aa;
+  background-color: #fffbeb;
+}
+
+.parts-kpi-tile.is-warning[aria-pressed='true'] {
+  border-color: #b45309;
+  background-color: #fef3c7;
+}
+
+.parts-kpi-tile.is-danger {
+  border-color: #fecaca;
+  background-color: #fef2f2;
+}
+
+.parts-kpi-tile.is-danger[aria-pressed='true'] {
+  border-color: #dc2626;
+  background-color: #fee2e2;
+}
+
+.parts-three-col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.parts-lookup-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.parts-imei-search-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+@media (max-width: 899px) {
+  .parts-kpi-grid,
+  .parts-lookup-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .parts-three-col,
+  .parts-imei-search-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Gate 3 Approvals & 25-Criteria Breakdown workspace (WEB-012) */
+.approvals-workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 0.85fr) minmax(0, 1.65fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.approvals-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.gate3-part-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+@media (max-width: 1099px) {
+  .approvals-workspace-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .approvals-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

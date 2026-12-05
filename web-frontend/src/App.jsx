@@ -14,6 +14,21 @@ const WorkspaceHomePage = lazy(() =>
 const ModuleScaffoldPage = lazy(() =>
   import('./pages/ModuleScaffoldPage').then((m) => ({ default: m.ModuleScaffoldPage })),
 );
+const IntakePage = lazy(() =>
+  import('./pages/IntakePage').then((m) => ({ default: m.IntakePage })),
+);
+const DevicesPage = lazy(() =>
+  import('./pages/DevicesPage').then((m) => ({ default: m.DevicesPage })),
+);
+const DeviceDetailPage = lazy(() =>
+  import('./pages/DeviceDetailPage').then((m) => ({ default: m.DeviceDetailPage })),
+);
+const ApprovalsPage = lazy(() =>
+  import('./pages/ApprovalsPage').then((m) => ({ default: m.ApprovalsPage })),
+);
+const PartsInventoryPage = lazy(() =>
+  import('./pages/PartsInventoryPage').then((m) => ({ default: m.PartsInventoryPage })),
+);
 const PublicTracePage = lazy(() =>
   import('./pages/PublicTracePage').then((m) => ({ default: m.PublicTracePage })),
 );
@@ -62,8 +77,9 @@ function App() {
           }
         >
           <Route index element={<WorkspaceHomePage />} />
-          <Route path="intake" element={<ModuleScaffoldPage />} />
-          <Route path="devices" element={<ModuleScaffoldPage />} />
+          <Route path="intake" element={<IntakePage />} />
+          <Route path="devices" element={<DevicesPage />} />
+          <Route path="devices/:deviceId" element={<DeviceDetailPage />} />
           <Route path="sales" element={<ModuleScaffoldPage />} />
           <Route path="warranties" element={<ModuleScaffoldPage />} />
 
@@ -80,7 +96,7 @@ function App() {
             path="approvals"
             element={
               <RequireWebRole allowedRoles={['ADMIN']}>
-                <ModuleScaffoldPage />
+                <ApprovalsPage />
               </RequireWebRole>
             }
           />
@@ -88,7 +104,7 @@ function App() {
             path="parts"
             element={
               <RequireWebRole allowedRoles={['ADMIN']}>
-                <ModuleScaffoldPage />
+                <PartsInventoryPage />
               </RequireWebRole>
             }
           />

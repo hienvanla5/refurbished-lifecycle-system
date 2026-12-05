@@ -3,8 +3,31 @@ import axios from 'axios';
 export const TOKEN_STORAGE_KEY = 'rdl_access_token';
 export const USER_STORAGE_KEY = 'rdl_auth_user';
 
+const rawEnvBaseUrl = import.meta.env.VITE_API_BASE_URL;
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL?.trim() || 'http://127.0.0.1:8000';
+  rawEnvBaseUrl === undefined
+    ? 'http://127.0.0.1:8000'
+    : rawEnvBaseUrl.trim() === '/'
+      ? ''
+      : rawEnvBaseUrl.trim().replace(/\/+$/, '');
+
+/**
+ * Chuyển đường dẫn media tương đối (/uploads/...) thành URL hiển thị hợp lệ.
+ */
+export function resolveMediaUrl(url) {
+  if (!url || typeof url !== 'string') {
+    return '';
+  }
+  const trimmed = url.trim();
+  if (!trimmed) {
+    return '';
+  }
+  if (/^(https?:|blob:|data:)/i.test(trimmed)) {
+    return trimmed;
+  }
+  const normalizedPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return API_BASE_URL ? `${API_BASE_URL}${normalizedPath}` : normalizedPath;
+}
 
 /**
  * Lỗi chuẩn hóa từ JSON Envelope 4 trường của Backend ({success, code, message, errors}).
@@ -69,7 +92,7 @@ function normalizeAxiosError(error) {
   if (!error.response) {
     return new ApiError(
       0,
-      'Không thể kết nối tới máy chủ API. Vui lòng kiểm tra Backend hoặc mạng.',
+      'Không kết nối được tới máy chủ. Vui lòng kiểm tra mạng và thử lại.',
       [],
       true,
     );
@@ -104,6 +127,9 @@ apiClient.interceptors.request.use(
       if (token && !config.headers.Authorization) {
         config.headers.Authorization = `Bearer ${token}`;
       }
+    }
+    if (typeof FormData !== 'undefined' && config.data instanceof FormData && config.headers) {
+      delete config.headers['Content-Type'];
     }
     return config;
   },

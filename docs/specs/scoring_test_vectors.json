@@ -1,0 +1,465 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Bộ test vector chuẩn dùng chung giữa Python Backend (InspectionPricingService) và Android Kotlin (Live Score Calculator) theo quy tắc BR-03 & Phụ lục 1 Mục 3.",
+  "rules": {
+    "base_score": 100,
+    "min_score": 0,
+    "priority_order": ["REJECTED", "A", "B", "C"],
+    "rejected_below_score": 60,
+    "critical_criteria_ids": ["CK25"],
+    "grade_a_min_score": 90,
+    "grade_b_min_score": 75,
+    "grade_c_min_score": 60,
+    "major_module_criteria_ids": [
+      "CK04",
+      "CK05",
+      "CK06",
+      "CK07",
+      "CK12",
+      "CK13",
+      "CK19",
+      "CK20",
+      "CK22",
+      "CK23"
+    ],
+    "warranty_months_by_grade": {
+      "A": 12,
+      "B": 6,
+      "C": 3
+    }
+  },
+  "vectors": [
+    {
+      "vector_id": "ac_rdl_05_us_001_tc_01_ip14p_battery_88_b",
+      "ac_ref": "RDL-05-US-001-TC-01",
+      "description": "Ví dụ AC chuẩn: Base 15tr, CK01=-4đ (DEGRADED), CK08=-8đ (FAIL_REPLACE Pin 650k) -> Score=88, Grade=B, Giá=12.550.000",
+      "base_market_price": "15000000.00",
+      "total_replacement_cost": "650000.00",
+      "replaced_criteria_ids": [],
+      "non_pass_items": [
+        {
+          "criteria_id": "CK01",
+          "result_status": "DEGRADED",
+          "deducted_points": 4
+        },
+        {
+          "criteria_id": "CK08",
+          "result_status": "FAIL_REPLACE",
+          "deducted_points": 8
+        }
+      ],
+      "expected": {
+        "overall_score": 88,
+        "overall_grade": "B",
+        "total_replacement_cost": "650000.00",
+        "suggested_price": "12550000.00",
+        "is_rejected": false,
+        "recommended_warranty_months": 6
+      }
+    },
+    {
+      "vector_id": "ac_rdl_05_us_001_tc_02_score_92_battery_replaced_stays_b",
+      "ac_ref": "RDL-05-US-001-TC-02",
+      "description": "Ví dụ đồng bộ 88 -> 92 sau thay Pin CK08 (-4đ được hoàn): Score=92 >= 90 nhưng có thay linh kiện hao mòn nên vẫn Hạng B (không phải A)",
+      "base_market_price": "15000000.00",
+      "total_replacement_cost": "1250000.00",
+      "replaced_criteria_ids": ["CK08"],
+      "non_pass_items": [
+        {
+          "criteria_id": "CK01",
+          "result_status": "DEGRADED",
+          "deducted_points": 8
+        },
+        {
+          "criteria_id": "CK08",
+          "result_status": "FAIL_REPLACE",
+          "deducted_points": 4
+        }
+      ],
+      "expected": {
+        "overall_score": 92,
+        "overall_grade": "B",
+        "total_replacement_cost": "1250000.00",
+        "suggested_price": "12550000.00",
+        "is_rejected": false,
+        "recommended_warranty_months": 6
+      }
+    },
+    {
+      "vector_id": "ac_rdl_06_us_003_tc_01_score_88_to_96_battery_refurbished",
+      "ac_ref": "RDL-06-US-003-TC-01",
+      "description": "Sau complete-refurbish Pin CK08 (-8đ được hoàn, còn CK01=-4đ): Score tăng 88 -> 96 nhưng giữ Hạng B theo luật thay pin",
+      "base_market_price": "17000000.00",
+      "total_replacement_cost": "1250000.00",
+      "replaced_criteria_ids": ["CK08"],
+      "non_pass_items": [
+        {
+          "criteria_id": "CK01",
+          "result_status": "DEGRADED",
+          "deducted_points": 4
+        },
+        {
+          "criteria_id": "CK08",
+          "result_status": "FAIL_REPLACE",
+          "deducted_points": 8
+        }
+      ],
+      "expected": {
+        "overall_score": 96,
+        "overall_grade": "B",
+        "total_replacement_cost": "1250000.00",
+        "suggested_price": "15070000.00",
+        "is_rejected": false,
+        "recommended_warranty_months": 6
+      }
+    },
+    {
+      "vector_id": "ac_rdl_05_us_001_tc_02_score_58_rejected",
+      "ac_ref": "RDL-05-US-001-TC-02",
+      "description": "Biên từ chối Cổng 1: Tổng trừ 42đ -> Score=58 (< 60) -> REJECTED -> RETURNED_TO_SELLER",
+      "base_market_price": "17000000.00",
+      "total_replacement_cost": "0.00",
+      "replaced_criteria_ids": [],
+      "non_pass_items": [
+        {
+          "criteria_id": "CK04",
+          "result_status": "DEGRADED",
+          "deducted_points": 22
+        },
+        {
+          "criteria_id": "CK06",
+          "result_status": "DEGRADED",
+          "deducted_points": 20
+        }
+      ],
+      "expected": {
+        "overall_score": 58,
+        "overall_grade": "REJECTED",
+        "total_replacement_cost": "0.00",
+        "suggested_price": "9860000.00",
+        "is_rejected": true,
+        "recommended_warranty_months": null
+      }
+    },
+    {
+      "vector_id": "ac_rdl_05_us_001_tc_02_ck25_critical_rejected",
+      "ac_ref": "RDL-05-US-001-TC-02",
+      "description": "Luật ưu tiên REJECTED đứng đầu: Score=85 >= 60 nhưng CK25 (Mainboard) FAIL_REPLACE -> REJECTED",
+      "base_market_price": "24500000.00",
+      "total_replacement_cost": "0.00",
+      "replaced_criteria_ids": [],
+      "non_pass_items": [
+        {
+          "criteria_id": "CK25",
+          "result_status": "FAIL_REPLACE",
+          "deducted_points": 15
+        }
+      ],
+      "expected": {
+        "overall_score": 85,
+        "overall_grade": "REJECTED",
+        "total_replacement_cost": "0.00",
+        "suggested_price": "20825000.00",
+        "is_rejected": true,
+        "recommended_warranty_months": null
+      }
+    },
+    {
+      "vector_id": "perfect_100_original_grade_a",
+      "ac_ref": "BR-03",
+      "description": "Máy nguyên bản 25/25 PASS: Score=100, không thay thế -> Hạng A (BH 12 tháng)",
+      "base_market_price": "18500000.00",
+      "total_replacement_cost": "0.00",
+      "replaced_criteria_ids": [],
+      "non_pass_items": [],
+      "expected": {
+        "overall_score": 100,
+        "overall_grade": "A",
+        "total_replacement_cost": "0.00",
+        "suggested_price": "18500000.00",
+        "is_rejected": false,
+        "recommended_warranty_months": 12
+      }
+    },
+    {
+      "vector_id": "boundary_score_90_no_replacement_grade_a",
+      "ac_ref": "BR-03",
+      "description": "Biên dưới Hạng A: Score=90, chỉ trầy nhẹ DEGRADED, 0 FAIL_REPLACE/thay thế -> Hạng A",
+      "base_market_price": "13800000.00",
+      "total_replacement_cost": "0.00",
+      "replaced_criteria_ids": [],
+      "non_pass_items": [
+        {
+          "criteria_id": "CK01",
+          "result_status": "DEGRADED",
+          "deducted_points": 6
+        },
+        {
+          "criteria_id": "CK03",
+          "result_status": "DEGRADED",
+          "deducted_points": 4
+        }
+      ],
+      "expected": {
+        "overall_score": 90,
+        "overall_grade": "A",
+        "total_replacement_cost": "0.00",
+        "suggested_price": "12420000.00",
+        "is_rejected": false,
+        "recommended_warranty_months": 12
+      }
+    },
+    {
+      "vector_id": "boundary_score_89_grade_b",
+      "ac_ref": "BR-03",
+      "description": "Biên trên Hạng B: Score=89, không thay linh kiện -> Hạng B (BH 6 tháng)",
+      "base_market_price": "12200000.00",
+      "total_replacement_cost": "0.00",
+      "replaced_criteria_ids": [],
+      "non_pass_items": [
+        {
+          "criteria_id": "CK04",
+          "result_status": "DEGRADED",
+          "deducted_points": 11
+        }
+      ],
+      "expected": {
+        "overall_score": 89,
+        "overall_grade": "B",
+        "total_replacement_cost": "0.00",
+        "suggested_price": "10858000.00",
+        "is_rejected": false,
+        "recommended_warranty_months": 6
+      }
+    },
+    {
+      "vector_id": "boundary_score_75_grade_b",
+      "ac_ref": "BR-03",
+      "description": "Biên dưới Hạng B: Score=75 -> Hạng B (BH 6 tháng)",
+      "base_market_price": "17000000.00",
+      "total_replacement_cost": "0.00",
+      "replaced_criteria_ids": [],
+      "non_pass_items": [
+        {
+          "criteria_id": "CK04",
+          "result_status": "DEGRADED",
+          "deducted_points": 25
+        }
+      ],
+      "expected": {
+        "overall_score": 75,
+        "overall_grade": "B",
+        "total_replacement_cost": "0.00",
+        "suggested_price": "12750000.00",
+        "is_rejected": false,
+        "recommended_warranty_months": 6
+      }
+    },
+    {
+      "vector_id": "boundary_score_74_grade_c",
+      "ac_ref": "BR-03",
+      "description": "Biên trên Hạng C: Score=74 -> Hạng C (BH 3 tháng)",
+      "base_market_price": "17000000.00",
+      "total_replacement_cost": "0.00",
+      "replaced_criteria_ids": [],
+      "non_pass_items": [
+        {
+          "criteria_id": "CK04",
+          "result_status": "DEGRADED",
+          "deducted_points": 20
+        },
+        {
+          "criteria_id": "CK02",
+          "result_status": "DEGRADED",
+          "deducted_points": 6
+        }
+      ],
+      "expected": {
+        "overall_score": 74,
+        "overall_grade": "C",
+        "total_replacement_cost": "0.00",
+        "suggested_price": "12580000.00",
+        "is_rejected": false,
+        "recommended_warranty_months": 3
+      }
+    },
+    {
+      "vector_id": "boundary_score_60_grade_c",
+      "ac_ref": "BR-03",
+      "description": "Biên dưới Hạng C: Score=60 -> Hạng C (đạt ngưỡng tối thiểu Cổng 1)",
+      "base_market_price": "13800000.00",
+      "total_replacement_cost": "0.00",
+      "replaced_criteria_ids": [],
+      "non_pass_items": [
+        {
+          "criteria_id": "CK04",
+          "result_status": "DEGRADED",
+          "deducted_points": 25
+        },
+        {
+          "criteria_id": "CK06",
+          "result_status": "DEGRADED",
+          "deducted_points": 15
+        }
+      ],
+      "expected": {
+        "overall_score": 60,
+        "overall_grade": "C",
+        "total_replacement_cost": "0.00",
+        "suggested_price": "8280000.00",
+        "is_rejected": false,
+        "recommended_warranty_months": 3
+      }
+    },
+    {
+      "vector_id": "boundary_score_59_rejected",
+      "ac_ref": "BR-03",
+      "description": "Biên ngay dưới ngưỡng 60: Score=59 -> REJECTED",
+      "base_market_price": "13800000.00",
+      "total_replacement_cost": "0.00",
+      "replaced_criteria_ids": [],
+      "non_pass_items": [
+        {
+          "criteria_id": "CK04",
+          "result_status": "DEGRADED",
+          "deducted_points": 25
+        },
+        {
+          "criteria_id": "CK06",
+          "result_status": "DEGRADED",
+          "deducted_points": 16
+        }
+      ],
+      "expected": {
+        "overall_score": 59,
+        "overall_grade": "REJECTED",
+        "total_replacement_cost": "0.00",
+        "suggested_price": "8142000.00",
+        "is_rejected": true,
+        "recommended_warranty_months": null
+      }
+    },
+    {
+      "vector_id": "major_module_screen_replaced_score_95_grade_c",
+      "ac_ref": "BR-03",
+      "description": "Thay mô-đun chức năng chính (Màn hình CK04): dù Score sau hoàn điểm là 95 >= 90 vẫn chỉ xếp Hạng C",
+      "base_market_price": "24500000.00",
+      "total_replacement_cost": "6800000.00",
+      "replaced_criteria_ids": ["CK04"],
+      "non_pass_items": [
+        {
+          "criteria_id": "CK01",
+          "result_status": "DEGRADED",
+          "deducted_points": 5
+        },
+        {
+          "criteria_id": "CK04",
+          "result_status": "FAIL_REPLACE",
+          "deducted_points": 20
+        }
+      ],
+      "expected": {
+        "overall_score": 95,
+        "overall_grade": "C",
+        "total_replacement_cost": "6800000.00",
+        "suggested_price": "16475000.00",
+        "is_rejected": false,
+        "recommended_warranty_months": 3
+      }
+    },
+    {
+      "vector_id": "suggested_price_floor_zero_when_cost_exceeds_value",
+      "ac_ref": "BR-03",
+      "description": "Chặn giá thu mua âm max(0, ...): chi phí màn hình (6.8tr) lớn hơn giá trị còn lại (3.75tr) -> SuggestedPrice=0.00",
+      "base_market_price": "5000000.00",
+      "total_replacement_cost": "6800000.00",
+      "replaced_criteria_ids": [],
+      "non_pass_items": [
+        {
+          "criteria_id": "CK04",
+          "result_status": "FAIL_REPLACE",
+          "deducted_points": 25
+        }
+      ],
+      "expected": {
+        "overall_score": 75,
+        "overall_grade": "C",
+        "total_replacement_cost": "6800000.00",
+        "suggested_price": "0.00",
+        "is_rejected": false,
+        "recommended_warranty_months": 3
+      }
+    },
+    {
+      "vector_id": "overall_score_floor_zero_when_deductions_exceed_100",
+      "ac_ref": "BR-03",
+      "description": "Chặn điểm âm max(0, 100 - sum): tổng trừ 105đ -> Score=0, Grade=REJECTED, Giá=0.00",
+      "base_market_price": "17000000.00",
+      "total_replacement_cost": "0.00",
+      "replaced_criteria_ids": [],
+      "non_pass_items": [
+        {
+          "criteria_id": "CK04",
+          "result_status": "DEGRADED",
+          "deducted_points": 25
+        },
+        {
+          "criteria_id": "CK06",
+          "result_status": "DEGRADED",
+          "deducted_points": 25
+        },
+        {
+          "criteria_id": "CK19",
+          "result_status": "DEGRADED",
+          "deducted_points": 20
+        },
+        {
+          "criteria_id": "CK22",
+          "result_status": "DEGRADED",
+          "deducted_points": 15
+        },
+        {
+          "criteria_id": "CK25",
+          "result_status": "DEGRADED",
+          "deducted_points": 20
+        }
+      ],
+      "expected": {
+        "overall_score": 0,
+        "overall_grade": "REJECTED",
+        "total_replacement_cost": "0.00",
+        "suggested_price": "0.00",
+        "is_rejected": true,
+        "recommended_warranty_months": null
+      }
+    },
+    {
+      "vector_id": "rounding_half_up_2_decimal_places",
+      "ac_ref": "BR-03",
+      "description": "Kiểm tra làm tròn ROUND_HALF_UP 2 chữ số thập phân khớp DECIMAL(12,2) & BigDecimal Kotlin",
+      "base_market_price": "1000.05",
+      "total_replacement_cost": "0.00",
+      "replaced_criteria_ids": [],
+      "non_pass_items": [
+        {
+          "criteria_id": "CK01",
+          "result_status": "DEGRADED",
+          "deducted_points": 2
+        },
+        {
+          "criteria_id": "CK08",
+          "result_status": "DEGRADED",
+          "deducted_points": 8
+        }
+      ],
+      "expected": {
+        "overall_score": 90,
+        "overall_grade": "A",
+        "total_replacement_cost": "0.00",
+        "suggested_price": "900.05",
+        "is_rejected": false,
+        "recommended_warranty_months": 12
+      }
+    }
+  ]
+}
