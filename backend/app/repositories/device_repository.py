@@ -47,6 +47,12 @@ class DeviceRepository:
         return session.scalar(stmt)
 
     @staticmethod
+    def exists_by_qr_code(session: Session, qr_code: str) -> bool:
+        """Kiểm tra token QR 64 ký tự đã tồn tại trên bảng devices hay chưa (BR-06)."""
+        stmt = select(Device.device_id).where(Device.qr_code == qr_code).limit(1)
+        return session.scalar(stmt) is not None
+
+    @staticmethod
     def get_latest_device_audit_log_by_action(
         session: Session,
         *,

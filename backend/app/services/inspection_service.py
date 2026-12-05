@@ -1,4 +1,6 @@
+from collections.abc import Sequence
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal
 
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -32,6 +34,8 @@ from app.schemas.inspection import (
     InspectionDetailItemPayload,
     InspectionRecordPayload,
     InspectionSubmitRequest,
+    LockInspectionPayload,
+    LockInspectionRequest,
     RefurbishedReplacementItemPayload,
     SellerDecisionPayload,
     SellerDecisionRequest,
@@ -43,6 +47,10 @@ from app.services.inspection_pricing_service import (
     CriterionRuleBound,
     InspectionPricingService,
     ScoringItemInput,
+)
+from app.services.qr_passport_service import (
+    MAX_QR_TOKEN_GENERATION_ATTEMPTS,
+    QRPassportService,
 )
 
 
@@ -1179,16 +1187,18 @@ class InspectionService:
         *,
         record: InspectionRecord,
         device: Device,
+        replacements: Sequence[ReplacementHistory] | None = None,
     ) -> None:
         """Kiểm tra điều kiện TR-05 trước khi Admin khóa phiếu từ trạng thái REFURBISHING."""
         if device.status != DeviceStatus.REFURBISHING.value:
             return
 
-        replacements = InspectionRepository.list_replacements_by_record_id(
-            session,
-            record.record_id,
+        resolved_replacements = (
+            list(replacements)
+            if replacements is not None
+            else InspectionRepository.list_replacements_by_record_id(session, record.record_id)
         )
-        if not replacements:
+        if not resolved_replacements:
             raise ConflictError(
                 "Thiết bị đang ở trạng thái REFURBISHING nhưng chưa có bản ghi xuất kho linh kiện",
                 errors=[
@@ -1200,7 +1210,7 @@ class InspectionService:
                 ],
             )
 
-        pending_items = [rep for rep in replacements if rep.replaced_by is None]
+        pending_items = [rep for rep in resolved_replacements if rep.replaced_by is None]
         if pending_items:
             pending_labels = sorted({rep.criteria_id or rep.part_id for rep in pending_items})
             raise ConflictError(
@@ -1635,4 +1645,279 @@ class InspectionService:
             restored_criteria_ids=restored_criteria_sorted,
             items=response_items,
             next_step_hint=next_hint,
+        )
+
+    @classmethod
+    def _validate_lock_record_and_device(
+        cls,
+        session: Session,
+        *,
+        record_id: str,
+    ) -> tuple[
+        InspectionRecord,
+        Device,
+        Literal["DIRECT_WITHOUT_REPLACEMENT", "AFTER_REFURBISH"],
+    ]:
+        """Khóa record + device bằng FOR UPDATE và kiểm tra 2 nhánh khóa hợp lệ BR-02/TR-05."""
+        record = InspectionRepository.get_record_for_update(session, record_id)
+        if record is None:
+            session.rollback()
+            raise NotFoundError(
+                f"Không tìm thấy phiếu kiểm định '{record_id}'",
+                errors=[
+                    {
+                        "field": "record_id",
+                        "message": "Phiếu kiểm định không tồn tại",
+                        "type": "inspection_record_not_found",
+                    }
+                ],
+            )
+
+        device = DeviceRepository.get_device_for_update(session, record.device_id)
+        assert device is not None
+
+        if record.is_locked:
+            session.rollback()
+            raise ConflictError(
+                "Phiếu kiểm định đã được khóa bất biến (BR-04), không thể khóa lại",
+                errors=[
+                    {
+                        "field": "is_locked",
+                        "message": "Phiếu kiểm định đã bị khóa bất biến",
+                        "type": "inspection_record_locked",
+                    }
+                ],
+            )
+
+        if (
+            record.overall_grade == OverallGrade.REJECTED.value
+            or device.status == DeviceStatus.RETURNED_TO_SELLER.value
+        ):
+            current_status = device.status
+            session.rollback()
+            raise ConflictError(
+                f"Thiết bị '{device.receipt_code}' đã bị loại hoặc hoàn trả người bán "
+                f"({current_status}), không thể khóa phiếu kiểm định (BR-02, TR-04)",
+                errors=[
+                    {
+                        "field": "status",
+                        "message": (
+                            f"Thiết bị đang ở trạng thái '{current_status}' hoặc hạng REJECTED"
+                        ),
+                        "type": "device_rejected_or_returned",
+                    }
+                ],
+            )
+
+        if record.seller_agreed is not True:
+            session.rollback()
+            raise ConflictError(
+                "Người bán chưa xác nhận đồng ý giá thu mua ở Cổng 2",
+                errors=[
+                    {
+                        "field": "seller_agreed",
+                        "message": "Chỉ được khóa phiếu sau khi người bán đồng ý giá thu mua",
+                        "type": "seller_decision_required",
+                    }
+                ],
+            )
+
+        latest_record = InspectionRepository.get_latest_record_by_device_id(
+            session,
+            device.device_id,
+        )
+        if latest_record is None or latest_record.record_id != record.record_id:
+            session.rollback()
+            raise ConflictError(
+                "Chỉ được khóa bất biến trên phiếu kiểm định mới nhất của thiết bị",
+                errors=[
+                    {
+                        "field": "record_id",
+                        "message": "Phiếu kiểm định không phải bản mới nhất",
+                        "type": "stale_inspection_record",
+                    }
+                ],
+            )
+
+        if device.status == DeviceStatus.WAITING_APPROVAL.value:
+            fail_replace_count = InspectionRepository.count_fail_replace_details(
+                session,
+                record.record_id,
+            )
+            replacement_count = InspectionRepository.count_replacements_by_record_id(
+                session,
+                record.record_id,
+            )
+            if fail_replace_count > 0 or replacement_count > 0:
+                session.rollback()
+                raise ConflictError(
+                    "Phiếu kiểm định có hạng mục cần thay linh kiện; bắt buộc duyệt xuất kho "
+                    "(Cổng 3) và xác nhận hoàn tất thay thế trước khi khóa phiếu",
+                    errors=[
+                        {
+                            "field": "details",
+                            "message": (
+                                f"Còn {fail_replace_count} hạng mục FAIL_REPLACE chưa đi qua "
+                                "Cổng 3 và complete-refurbish (BR-02, TR-05)"
+                            ),
+                            "type": "refurbish_required_before_lock",
+                        }
+                    ],
+                )
+            return record, device, "DIRECT_WITHOUT_REPLACEMENT"
+
+        if device.status == DeviceStatus.REFURBISHING.value:
+            locked_replacements = InspectionRepository.lock_replacements_for_update(
+                session,
+                record.record_id,
+            )
+            try:
+                cls.ensure_refurbish_ready_for_lock(
+                    session,
+                    record=record,
+                    device=device,
+                    replacements=locked_replacements,
+                )
+            except Exception:
+                session.rollback()
+                raise
+            return record, device, "AFTER_REFURBISH"
+
+        current_status = device.status
+        session.rollback()
+        raise ConflictError(
+            f"Không thể khóa phiếu kiểm định khi thiết bị đang ở trạng thái "
+            f"'{current_status}' (yêu cầu WAITING_APPROVAL không thay linh kiện "
+            "hoặc REFURBISHING đã hoàn tất thay thế)",
+            errors=[
+                {
+                    "field": "status",
+                    "message": (
+                        f"Chuyển trạng thái khóa phiếu từ '{current_status}' vi phạm vòng đời BR-02"
+                    ),
+                    "type": "invalid_device_status_for_lock",
+                }
+            ],
+        )
+
+    @classmethod
+    def lock_inspection(
+        cls,
+        session: Session,
+        *,
+        record_id: str,
+        payload: LockInspectionRequest,
+        actor: User,
+    ) -> LockInspectionPayload:
+        """Admin chốt giá bán lẻ, khóa bất biến phiếu (BR-04) và sinh token QR 64 ký tự (BR-06)."""
+        record, device, lock_branch = cls._validate_lock_record_and_device(
+            session,
+            record_id=record_id,
+        )
+
+        previous_status = DeviceStatus(device.status)
+        final_price = payload.final_retail_price.quantize(
+            Decimal("0.01"),
+            rounding=ROUND_HALF_UP,
+        )
+        grade = OverallGrade(record.overall_grade)
+        warranty_months = InspectionPricingService.recommended_warranty_months(grade)
+
+        # 1. Gán token QR 64 ký tự duy nhất & chuyển LOCKED trước khi bật is_locked=True
+        #    để retry savepoint nếu hiếm gặp xung đột UNIQUE(qr_code) không chạm trigger BR-04
+        had_existing_qr = QRPassportService.is_valid_token_format(device.qr_code)
+        assigned_qr_code: str | None = None
+        for attempt in range(MAX_QR_TOKEN_GENERATION_ATTEMPTS):
+            try:
+                with session.begin_nested():
+                    assigned_qr_code = QRPassportService.assign_unique_token(session, device)
+                    device.status = DeviceStatus.LOCKED.value
+                    device.updated_at = func.current_timestamp()
+                    session.flush()
+                break
+            except IntegrityError as exc:
+                constraint_name = cls._extract_pg_constraint_name(exc).lower()
+                combined = f"{constraint_name} {str(exc.orig or exc).lower()}"
+                if (
+                    not had_existing_qr
+                    and "qr_code" in combined
+                    and attempt + 1 < MAX_QR_TOKEN_GENERATION_ATTEMPTS
+                ):
+                    device.qr_code = None
+                    continue
+                session.rollback()
+                raise
+
+        if assigned_qr_code is None:
+            session.rollback()
+            raise ConflictError(
+                "Không thể cấp mã QR Passport duy nhất cho thiết bị; vui lòng thử lại",
+                errors=[
+                    {
+                        "field": "qr_code",
+                        "message": "Xung đột cấp phát token QR 64 ký tự (BR-06)",
+                        "type": "qr_token_generation_conflict",
+                    }
+                ],
+            )
+
+        # 2. Niêm phong bất biến phiếu kiểm định (BR-04) & ghi AuditLog trong cùng ACID TX
+        record.approved_by = actor.user_id
+        record.final_retail_price = final_price
+        record.is_locked = True
+        record.locked_at = func.current_timestamp()
+
+        audit_log = AuditLog(
+            log_id=generate_uuid_str(),
+            actor_id=actor.user_id,
+            action="INSPECTION_LOCK",
+            entity_name="inspection_records",
+            entity_id=record.record_id,
+            payload_json={
+                "device_id": device.device_id,
+                "receipt_code": device.receipt_code,
+                "previous_status": previous_status.value,
+                "new_status": DeviceStatus.LOCKED.value,
+                "lock_branch": lock_branch,
+                "overall_score": record.overall_score,
+                "overall_grade": record.overall_grade,
+                "total_replacement_cost": str(record.total_replacement_cost),
+                "suggested_price": (
+                    str(record.suggested_price) if record.suggested_price is not None else None
+                ),
+                "final_retail_price": str(final_price),
+                "recommended_warranty_months": warranty_months,
+                "qr_code": assigned_qr_code,
+                "note": payload.note,
+            },
+        )
+        InspectionRepository.add_audit_log(session, audit_log)
+        session.commit()
+        session.refresh(record)
+
+        assert record.locked_at is not None
+        return LockInspectionPayload(
+            record_id=record.record_id,
+            device_id=device.device_id,
+            receipt_code=device.receipt_code,
+            imei_1=device.imei_1,
+            previous_device_status=previous_status,
+            device_status=DeviceStatus.LOCKED,
+            lock_branch=lock_branch,
+            overall_score=record.overall_score,
+            overall_grade=grade,
+            recommended_warranty_months=warranty_months,
+            total_replacement_cost=record.total_replacement_cost,
+            suggested_price=record.suggested_price,
+            final_retail_price=final_price,
+            is_locked=record.is_locked,
+            locked_at=record.locked_at,
+            approved_by=actor.user_id,
+            approved_by_name=actor.full_name,
+            qr_code=assigned_qr_code,
+            public_trace_url=QRPassportService.build_public_trace_url(assigned_qr_code),
+            next_step_hint=(
+                "Đã khóa bất biến phiếu kiểm định và cấp token QR Passport 64 ký tự; "
+                "Nhân viên bán hàng có thể xem/in tem QR và xác nhận dán tem để sẵn sàng bán"
+            ),
         )

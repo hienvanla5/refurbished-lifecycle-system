@@ -1,5 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -399,4 +400,52 @@ class CompleteRefurbishPayload(BaseModel):
     ready_for_lock: bool
     restored_criteria_ids: list[str]
     items: list[RefurbishedReplacementItemPayload]
+    next_step_hint: str
+
+
+class LockInspectionRequest(BaseModel):
+    """Payload chốt giá bán lẻ & khóa bất biến phiếu kiểm định (POST /lock, BR-04, BR-06)."""
+
+    final_retail_price: Decimal = Field(
+        gt=Decimal("0"),
+        max_digits=12,
+        decimal_places=2,
+        examples=[Decimal("15990000.00")],
+        description="Giá bán lẻ cuối cùng (VNĐ, > 0) do Quản trị viên duyệt trước khi niêm phong",
+    )
+    note: str | None = Field(
+        default=None,
+        max_length=1000,
+        examples=["Quản trị viên duyệt giá bán lẻ và khóa bất biến hồ sơ kiểm định"],
+        description="Ghi chú duyệt khóa bất biến lưu vào nhật ký kiểm toán",
+    )
+
+    @field_validator("note")
+    @classmethod
+    def strip_note(cls, value: str | None) -> str | None:
+        return _strip_optional_text(value)
+
+
+class LockInspectionPayload(BaseModel):
+    """Kết quả khóa bất biến phiếu kiểm định & sinh token QR Passport 64 ký tự (BR-04, BR-06)."""
+
+    record_id: str
+    device_id: str
+    receipt_code: str
+    imei_1: str
+    previous_device_status: DeviceStatus
+    device_status: DeviceStatus
+    lock_branch: Literal["DIRECT_WITHOUT_REPLACEMENT", "AFTER_REFURBISH"]
+    overall_score: int
+    overall_grade: OverallGrade
+    recommended_warranty_months: int | None = None
+    total_replacement_cost: Decimal
+    suggested_price: Decimal | None = None
+    final_retail_price: Decimal
+    is_locked: bool
+    locked_at: datetime
+    approved_by: str
+    approved_by_name: str | None = None
+    qr_code: str
+    public_trace_url: str
     next_step_hint: str

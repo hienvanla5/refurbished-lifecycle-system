@@ -2150,6 +2150,140 @@
         }
       }
     },
+    "/api/v1/inspections/{record_id}/lock": {
+      "post": {
+        "tags": [
+          "Technical Inspection (BM-02)"
+        ],
+        "summary": "Admin chốt giá bán lẻ, khóa bất biến phiếu & sinh token QR 64 ký tự (BR-04, BR-06)",
+        "description": "Chỉ dành cho `ADMIN`. Hỗ trợ cả 2 nhánh hợp lệ theo `BR-02`/`TR-05`: (1) `WAITING_APPROVAL -> LOCKED` khi phiếu có 0 hạng mục `FAIL_REPLACE`; (2) `REFURBISHING -> LOCKED` sau khi Kỹ thuật viên đã hoàn tất `POST /complete-refurbish` (toàn bộ `replacement_history.replaced_by IS NOT NULL`). Chốt `final_retail_price`, đặt `is_locked = true` kích hoạt bảo vệ bất biến trên cả 3 bảng (`inspection_records`, `inspection_details`, `replacement_history`), sinh ngay token `qr_code` ngẫu nhiên 64 ký tự hex (`secrets.token_hex(32)`) và ghi `audit_logs`.",
+        "operationId": "lock_inspection_api_v1_inspections__record_id__lock_post",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Record Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LockInspectionRequest"
+              },
+              "examples": {
+                "lock_after_refurbish": {
+                  "summary": "1. Khóa phiếu sau khi hoàn tất thay linh kiện (REFURBISHING -> LOCKED)",
+                  "value": {
+                    "final_retail_price": 15990000.0,
+                    "note": "Duyệt giá bán lẻ sau khi hoàn tất thay pin chính hãng, cấp QR Passport"
+                  }
+                },
+                "lock_direct_without_replacement": {
+                  "summary": "2. Khóa thẳng máy không cần thay linh kiện (WAITING_APPROVAL -> LOCKED)",
+                  "value": {
+                    "final_retail_price": 18290000.0,
+                    "note": "Máy nguyên bản Hạng A đạt 100 điểm, duyệt chốt giá và khóa bất biến"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_LockInspectionPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/parts": {
       "get": {
         "tags": [
@@ -3600,6 +3734,37 @@
         },
         "type": "object",
         "title": "ApiResponse[InspectionRecordPayload]"
+      },
+      "ApiResponse_LockInspectionPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LockInspectionPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[LockInspectionPayload]"
       },
       "ApiResponse_LoginTokenPayload_": {
         "properties": {
@@ -6752,6 +6917,177 @@
         ],
         "title": "InspectionSubmitRequest",
         "description": "Payload nộp phiếu kiểm định kỹ thuật BM-02 (POST /api/v1/inspections)."
+      },
+      "LockInspectionPayload": {
+        "properties": {
+          "record_id": {
+            "type": "string",
+            "title": "Record Id"
+          },
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "receipt_code": {
+            "type": "string",
+            "title": "Receipt Code"
+          },
+          "imei_1": {
+            "type": "string",
+            "title": "Imei 1"
+          },
+          "previous_device_status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "device_status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "lock_branch": {
+            "type": "string",
+            "enum": [
+              "DIRECT_WITHOUT_REPLACEMENT",
+              "AFTER_REFURBISH"
+            ],
+            "title": "Lock Branch"
+          },
+          "overall_score": {
+            "type": "integer",
+            "title": "Overall Score"
+          },
+          "overall_grade": {
+            "$ref": "#/components/schemas/OverallGrade"
+          },
+          "recommended_warranty_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Warranty Months"
+          },
+          "total_replacement_cost": {
+            "type": "string",
+            "title": "Total Replacement Cost"
+          },
+          "suggested_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Price"
+          },
+          "final_retail_price": {
+            "type": "string",
+            "title": "Final Retail Price"
+          },
+          "is_locked": {
+            "type": "boolean",
+            "title": "Is Locked"
+          },
+          "locked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Locked At"
+          },
+          "approved_by": {
+            "type": "string",
+            "title": "Approved By"
+          },
+          "approved_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Name"
+          },
+          "qr_code": {
+            "type": "string",
+            "title": "Qr Code"
+          },
+          "public_trace_url": {
+            "type": "string",
+            "title": "Public Trace Url"
+          },
+          "next_step_hint": {
+            "type": "string",
+            "title": "Next Step Hint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "record_id",
+          "device_id",
+          "receipt_code",
+          "imei_1",
+          "previous_device_status",
+          "device_status",
+          "lock_branch",
+          "overall_score",
+          "overall_grade",
+          "total_replacement_cost",
+          "final_retail_price",
+          "is_locked",
+          "locked_at",
+          "approved_by",
+          "qr_code",
+          "public_trace_url",
+          "next_step_hint"
+        ],
+        "title": "LockInspectionPayload",
+        "description": "Kết quả khóa bất biến phiếu kiểm định & sinh token QR Passport 64 ký tự (BR-04, BR-06)."
+      },
+      "LockInspectionRequest": {
+        "properties": {
+          "final_retail_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Final Retail Price",
+            "description": "Giá bán lẻ cuối cùng (VNĐ, > 0) do Quản trị viên duyệt trước khi niêm phong",
+            "examples": [
+              "15990000.00"
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Ghi chú duyệt khóa bất biến lưu vào nhật ký kiểm toán",
+            "examples": [
+              "Quản trị viên duyệt giá bán lẻ và khóa bất biến hồ sơ kiểm định"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "final_retail_price"
+        ],
+        "title": "LockInspectionRequest",
+        "description": "Payload chốt giá bán lẻ & khóa bất biến phiếu kiểm định (POST /lock, BR-04, BR-06)."
       },
       "LoginRequest": {
         "properties": {
