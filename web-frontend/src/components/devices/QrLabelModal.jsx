@@ -16,7 +16,6 @@ import {
   Printer,
   QrCode,
   RefreshCw,
-  ShieldCheck,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -24,7 +23,6 @@ import { devicesApi } from '../../api/devicesApi';
 import {
   DEVICE_STATUS_META,
   OVERALL_GRADE_META,
-  formatDateTimeVi,
   formatVnd,
   humanizeApiMessage,
 } from '../../constants/deviceMeta';
@@ -111,9 +109,6 @@ function printQrStickerDocument(label) {
   const titleText = `${label.brand} ${label.model_name}`;
   const specLine = [label.storage_capacity, label.color].filter(Boolean).join(' · ');
   const priceText = formatVnd(label.final_retail_price);
-  const warrantyText = label.recommended_warranty_months
-    ? `Bảo hành ${label.recommended_warranty_months} tháng`
-    : 'Đã kiểm định chất lượng';
 
   const html = `<!doctype html>
 <html lang="vi">
@@ -177,7 +172,6 @@ function printQrStickerDocument(label) {
     .model { font-size: 14px; font-weight: 700; line-height: 1.3; margin-bottom: 2px; }
     .spec { font-size: 11px; color: #475569; margin-bottom: 6px; }
     .price { font-size: 16px; font-weight: 800; color: #0F766E; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
-    .score { font-size: 11.5px; font-weight: 600; margin-bottom: 3px; font-variant-numeric: tabular-nums; }
     .imei { font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; color: #475569; }
     .foot {
       margin-top: 8px;
@@ -185,16 +179,14 @@ function printQrStickerDocument(label) {
       border-top: 1px dashed #CBD5E1;
       font-size: 10px;
       color: #475569;
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
+      text-align: center;
     }
   </style>
 </head>
 <body>
   <div class="sticker">
     <div class="sticker-head">
-      <span>CHỨNG NHẬN KIỂM ĐỊNH · ${escapeHtml(label.receipt_code)}</span>
+      <span>${escapeHtml(label.receipt_code)}</span>
       <span class="grade-pill">${escapeHtml(gradeMeta.label)} · ${escapeHtml(label.overall_score)}/100</span>
     </div>
     <div class="sticker-body">
@@ -205,14 +197,10 @@ function printQrStickerDocument(label) {
         <div class="model">${escapeHtml(titleText)}</div>
         <div class="spec">${escapeHtml(specLine)}</div>
         <div class="price">${escapeHtml(priceText)}</div>
-        <div class="score">${escapeHtml(warrantyText)}</div>
         <div class="imei">IMEI: ${escapeHtml(label.masked_imei)}</div>
       </div>
     </div>
-    <div class="foot">
-      <span>Quét mã QR để xem 25 hạng mục kiểm định</span>
-      <span>Ẩn thông tin cá nhân</span>
-    </div>
+    <div class="foot">Quét mã QR để xem hồ sơ kiểm định &amp; bảo hành điện tử</div>
   </div>
 </body>
 </html>`;
@@ -451,12 +439,21 @@ export function QrLabelModal({
       open={open}
       onCancel={markingReady ? undefined : onClose}
       footer={null}
-      width={720}
+      width={710}
       destroyOnHidden={false}
       title={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingRight: 24 }}>
           <QrCode size={18} color="#0F766E" aria-hidden="true" />
-          <span>{label?.is_reprint ? 'Xem & In lại tem QR thiết bị' : 'Xem & In tem QR thiết bị'}</span>
+          <span>Tem QR thiết bị</span>
+          {statusMeta ? (
+            <Tag
+              color={statusMeta.tagColor}
+              data-testid="qr-modal-device-status"
+              style={{ margin: 0, fontWeight: 600 }}
+            >
+              {statusMeta.label}
+            </Tag>
+          ) : null}
         </div>
       }
     >
@@ -465,7 +462,7 @@ export function QrLabelModal({
         style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 6 }}
       >
         {labelState.loading && !label ? (
-          <Skeleton active paragraph={{ rows: 6 }} />
+          <Skeleton active paragraph={{ rows: 5 }} />
         ) : labelState.error ? (
           <Alert
             type="error"
@@ -484,80 +481,14 @@ export function QrLabelModal({
         ) : label ? (
           <>
             <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-              }}
-            >
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-                <span className="mono-nowrap" style={{ fontWeight: 700, color: '#0F766E' }}>
-                  {label.receipt_code}
-                </span>
-                {statusMeta ? (
-                  <Tag
-                    color={statusMeta.tagColor}
-                    data-testid="qr-modal-device-status"
-                    style={{ margin: 0, fontWeight: 600 }}
-                  >
-                    {statusMeta.label}
-                  </Tag>
-                ) : null}
-              </div>
-
-              <span className="tabular-nums" style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                Khóa hồ sơ: {formatDateTimeVi(label.locked_at)}
-              </span>
-            </div>
-
-            <div
               data-testid="qr-label-sticker-preview"
               style={{
                 border: '1.5px solid #0F172A',
                 borderRadius: 12,
                 backgroundColor: '#FFFFFF',
                 padding: 16,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 12,
               }}
             >
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  paddingBottom: 10,
-                  borderBottom: '1px solid var(--border-hairline)',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <ShieldCheck size={16} color="#0F766E" aria-hidden="true" />
-                  <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
-                    Chứng nhận kiểm định thiết bị
-                  </span>
-                </div>
-                {gradeMeta ? (
-                  <Tag
-                    style={{
-                      margin: 0,
-                      fontWeight: 700,
-                      color: gradeMeta.text || '#134E4A',
-                      backgroundColor: gradeMeta.bg || '#CCFBF1',
-                      borderColor: '#99F6E4',
-                    }}
-                  >
-                    <span className="tabular-nums">
-                      {gradeMeta.label} · {label.overall_score}/100 điểm
-                    </span>
-                  </Tag>
-                ) : null}
-              </div>
-
               <div className="qr-label-preview-grid">
                 <div
                   style={{
@@ -597,69 +528,58 @@ export function QrLabelModal({
                     justifyContent: 'center',
                   }}
                 >
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    <span className="mono-nowrap" style={{ fontSize: 13, fontWeight: 700, color: '#0F766E' }}>
+                      {label.receipt_code}
+                    </span>
+                    {gradeMeta ? (
+                      <Tag
+                        style={{
+                          margin: 0,
+                          fontWeight: 700,
+                          color: gradeMeta.text || '#134E4A',
+                          backgroundColor: gradeMeta.bg || '#CCFBF1',
+                          borderColor: '#99F6E4',
+                        }}
+                      >
+                        <span className="tabular-nums">
+                          {gradeMeta.label} · {label.overall_score}/100
+                        </span>
+                      </Tag>
+                    ) : null}
+                  </div>
+
                   <Typography.Title
                     level={4}
-                    style={{ margin: 0, fontSize: 18, lineHeight: 1.3, overflowWrap: 'anywhere' }}
+                    style={{ margin: 0, fontSize: 17.5, lineHeight: 1.3, overflowWrap: 'anywhere' }}
                   >
                     {label.brand} {label.model_name}
                   </Typography.Title>
-                  <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>
+                  <div style={{ fontSize: 13, color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>
                     {label.storage_capacity}
                     {label.color ? ` · ${label.color}` : ''}
                   </div>
                   <div
                     className="tabular-nums"
-                    style={{ fontSize: 22, fontWeight: 700, color: '#0F766E', lineHeight: 1.25 }}
+                    style={{ fontSize: 21, fontWeight: 700, color: '#0F766E', lineHeight: 1.25 }}
                   >
                     {formatVnd(label.final_retail_price)}
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
-                    {label.recommended_warranty_months ? (
-                      <Tag
-                        style={{
-                          margin: 0,
-                          fontWeight: 600,
-                          color: '#134E4A',
-                          backgroundColor: '#CCFBF1',
-                          borderColor: '#5EEAD4',
-                        }}
-                      >
-                        <span className="tabular-nums">
-                          Bảo hành điện tử {label.recommended_warranty_months} tháng
-                        </span>
-                      </Tag>
-                    ) : null}
-                    <Tag color="default" style={{ margin: 0 }}>
-                      <span className="mono-nowrap">IMEI: {label.masked_imei}</span>
-                    </Tag>
-                  </div>
-                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-                    Quét mã QR bằng camera điện thoại để xem chi tiết 25 hạng mục kiểm tra và lịch sử linh kiện.
+                  <div className="mono-nowrap" style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                    IMEI: {label.masked_imei}
                   </div>
                 </div>
               </div>
-
-              <div
-                style={{
-                  borderTop: '1px dashed var(--border-strong)',
-                  paddingTop: 10,
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  fontSize: 12,
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                <span className="mono-code" style={{ fontSize: 11.5 }}>
-                  Mã tra cứu: {label.qr_code.slice(0, 14)}...{label.qr_code.slice(-10)}
-                </span>
-                <span>Giữ nguyên mã QR cố định khi in lại tem</span>
-              </div>
             </div>
 
-            <div className="decision-actions-row">
+            <div className="decision-actions-row" style={{ gap: 8 }}>
               <Button
                 type="default"
                 icon={<Printer size={15} />}
@@ -675,7 +595,7 @@ export function QrLabelModal({
                 onClick={handleDownloadQrPng}
                 className="app-touch-target wrap-text-btn"
               >
-                Tải ảnh QR
+                Tải PNG
               </Button>
               <Button
                 icon={<Copy size={14} />}
@@ -693,7 +613,7 @@ export function QrLabelModal({
                 data-testid="open-public-trace-btn"
                 className="app-touch-target wrap-text-btn"
               >
-                Mở trang công khai
+                Trang công khai
               </Button>
             </div>
 
@@ -720,13 +640,8 @@ export function QrLabelModal({
                   gap: 10,
                 }}
               >
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 14, color: '#115E59' }}>
-                    Bước tiếp theo: Xác nhận đã dán tem QR lên máy
-                  </div>
-                  <div style={{ fontSize: 13, color: '#134E4A', marginTop: 2 }}>
-                    Việc xem hoặc in tem không tự đổi trạng thái máy. Sau khi dán tem xong, hãy bấm xác nhận để đưa thiết bị sang mục Sẵn sàng bán.
-                  </div>
+                <div style={{ fontSize: 13.5, color: '#115E59', fontWeight: 500 }}>
+                  Sau khi dán tem QR lên máy, xác nhận để chuyển sang Sẵn sàng bán.
                 </div>
 
                 {confirmReadyOpen ? (
@@ -755,7 +670,7 @@ export function QrLabelModal({
                         value={markNote}
                         onChange={(e) => setMarkNote(e.target.value)}
                         disabled={markingReady}
-                        placeholder="Ví dụ: Đã dán tem QR mặt lưng, kiểm tra quét thử tốt và đặt lên kệ bán lẻ."
+                        placeholder="Ví dụ: Đã dán tem QR mặt lưng và kiểm tra quét thử."
                       />
                     </div>
                     <div className="decision-actions-row">
@@ -797,16 +712,7 @@ export function QrLabelModal({
                   </div>
                 )}
               </div>
-            ) : (
-              <Alert
-                type="success"
-                showIcon
-                icon={<CheckCircle2 size={16} />}
-                data-testid="qr-already-marked-ready-banner"
-                title={`Thiết bị đã qua bước dán tem (${statusMeta?.label || 'Sẵn sàng bán'})`}
-                description="Nếu tem giấy bị mờ hoặc bong tróc, bạn có thể bấm 'In lại tem QR' bên trên — hệ thống luôn giữ đúng một mã QR cố định duy nhất."
-              />
-            )}
+            ) : null}
           </>
         ) : null}
       </div>

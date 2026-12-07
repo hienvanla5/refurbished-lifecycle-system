@@ -1,10 +1,8 @@
-import { Alert, Button, Tag, Typography } from 'antd';
-import { CheckCircle2, ExternalLink, Printer, QrCode } from 'lucide-react';
+import { Button, Typography } from 'antd';
+import { ExternalLink, Printer, QrCode } from 'lucide-react';
 import { useState } from 'react';
 
 import {
-  DEVICE_STATUS_META,
-  OVERALL_GRADE_META,
   formatDateTimeVi,
   formatVnd,
 } from '../../constants/deviceMeta';
@@ -25,12 +23,6 @@ export function QrLabelActionPanel({
   }
 
   const isLockedAwaitingLabel = device.status === 'LOCKED';
-  const statusMeta = DEVICE_STATUS_META[device.status] || {
-    label: device.status,
-    tagColor: 'default',
-  };
-  const grade = device.latest_inspection?.overall_grade;
-  const gradeMeta = grade ? OVERALL_GRADE_META[grade] : null;
   const retailPrice = device.latest_inspection?.final_retail_price;
   const lockedAt = device.latest_inspection?.locked_at;
   const qrCode = device.qr_code;
@@ -55,7 +47,7 @@ export function QrLabelActionPanel({
           flexWrap: 'wrap',
           alignItems: 'flex-start',
           justifyContent: 'space-between',
-          gap: 10,
+          gap: 12,
         }}
       >
         <div style={{ minWidth: 0, flex: '1 1 240px' }}>
@@ -71,89 +63,31 @@ export function QrLabelActionPanel({
             style={{ fontSize: 13.5, color: 'var(--text-secondary)', display: 'block', marginTop: 4 }}
           >
             {isLockedAwaitingLabel
-              ? 'Xem trước và in tem QR dán lên thiết bị, sau đó bấm xác nhận dán tem để đưa máy lên kệ bán lẻ.'
-              : 'Thiết bị đã có mã QR cố định. Bạn có thể mở lại tem để in bổ sung bất cứ lúc nào.'}
+              ? 'In tem QR dán lên thiết bị, sau đó bấm xác nhận dán tem để đưa máy lên kệ bán lẻ.'
+              : 'Mở tem QR để in bổ sung hoặc kiểm tra trang tra cứu công khai của thiết bị.'}
           </Typography.Text>
         </div>
 
-        <Tag color={statusMeta.tagColor} style={{ margin: 0, fontWeight: 600 }}>
-          {statusMeta.label}
-        </Tag>
-      </div>
-
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-          gap: 10,
-        }}
-      >
         <div
           style={{
-            border: '1px solid #99F6E4',
-            backgroundColor: '#F0FDFA',
-            borderRadius: 10,
-            padding: '10px 12px',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'flex-end',
+            gap: 2,
+            flexShrink: 0,
           }}
         >
-          <div style={{ fontSize: 12, color: '#115E59', fontWeight: 500 }}>
-            Giá bán lẻ niêm yết
-          </div>
-          <div className="tabular-nums" style={{ fontSize: 17, fontWeight: 700, color: '#0F766E' }}>
+          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Giá bán lẻ niêm yết</span>
+          <strong className="tabular-nums" style={{ fontSize: 18, color: '#0F766E', lineHeight: 1.25 }}>
             {formatVnd(retailPrice)}
-          </div>
-        </div>
-
-        <div
-          style={{
-            border: '1px solid var(--border-hairline)',
-            backgroundColor: '#F8FAFC',
-            borderRadius: 10,
-            padding: '10px 12px',
-          }}
-        >
-          <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500 }}>
-            Chất lượng niêm phong
-          </div>
-          <div className="tabular-nums" style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
-            {device.latest_inspection?.overall_score ?? '—'}/100
-            {gradeMeta ? ` · ${gradeMeta.label}` : ''}
-          </div>
-        </div>
-
-        <div
-          style={{
-            border: '1px solid var(--border-hairline)',
-            backgroundColor: '#F8FAFC',
-            borderRadius: 10,
-            padding: '10px 12px',
-          }}
-        >
-          <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500 }}>
-            Thời điểm khóa hồ sơ
-          </div>
-          <div className="tabular-nums" style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>
-            {formatDateTimeVi(lockedAt)}
-          </div>
+          </strong>
+          {lockedAt ? (
+            <span className="tabular-nums" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              Khóa lúc {formatDateTimeVi(lockedAt)}
+            </span>
+          ) : null}
         </div>
       </div>
-
-      {isLockedAwaitingLabel ? (
-        <Alert
-          type="info"
-          showIcon
-          title="Chờ in và dán tem QR trước khi mở bán"
-          description="Mở xem hoặc in tem QR sẽ giữ nguyên trạng thái hiện tại. Chỉ khi bấm 'Xác nhận đã dán tem', máy mới chuyển sang Sẵn sàng bán."
-        />
-      ) : (
-        <Alert
-          type="success"
-          showIcon
-          icon={<CheckCircle2 size={16} />}
-          title="Tem QR cố định đang hoạt động công khai"
-          description="Khách hàng có thể quét tem QR trên thân máy để xem tình trạng pin, linh kiện đã thay và 25 hạng mục kiểm định mà không lộ thông tin cá nhân."
-        />
-      )}
 
       <div className="decision-actions-row">
         <Button

@@ -49,13 +49,6 @@ const DEV_BREAKUI_OPTIONS = [
   { label: 'Một linh kiện', value: 'one' },
 ];
 
-const STOCK_FILTER_PILLS = [
-  { key: '', label: 'Tất cả mức tồn' },
-  { key: 'low', label: 'Sắp hết hàng' },
-  { key: 'out', label: 'Đang hết hàng' },
-  { key: 'in', label: 'Chỉ còn hàng' },
-];
-
 function CompatibilityTagChips({ compatibilities = [], onManage }) {
   if (!Array.isArray(compatibilities) || compatibilities.length === 0) {
     return (
@@ -696,6 +689,20 @@ export function PartsInventoryPage() {
                       Tìm kiếm
                     </Button>
 
+                    <button
+                      type="button"
+                      className="device-filter-pill"
+                      aria-pressed={activeStock === 'in'}
+                      onClick={() =>
+                        updateQueryParams({
+                          stock: activeStock === 'in' ? null : 'in',
+                          page: 1,
+                        })
+                      }
+                    >
+                      Chỉ còn hàng
+                    </button>
+
                     {hasActiveFilters ? (
                       <Button onClick={handleClearFilters} className="app-touch-target">
                         Xóa bộ lọc
@@ -711,32 +718,6 @@ export function PartsInventoryPage() {
                     >
                       Làm mới
                     </Button>
-                  </div>
-
-                  <div
-                    className="device-status-pills"
-                    role="group"
-                    aria-label="Lọc theo mức tồn kho"
-                  >
-                    {STOCK_FILTER_PILLS.map((pill) => {
-                      const pressed = activeStock === pill.key;
-                      return (
-                        <button
-                          key={pill.key || 'all'}
-                          type="button"
-                          className="device-filter-pill"
-                          aria-pressed={pressed}
-                          onClick={() =>
-                            updateQueryParams({
-                              stock: pill.key ? (pressed ? null : pill.key) : null,
-                              page: 1,
-                            })
-                          }
-                        >
-                          {pill.label}
-                        </button>
-                      );
-                    })}
                   </div>
                 </section>
 

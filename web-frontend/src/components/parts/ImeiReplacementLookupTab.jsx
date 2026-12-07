@@ -646,21 +646,7 @@ export function ImeiReplacementLookupTab({
             )}
           </section>
         </div>
-      ) : (
-        <div
-          style={{
-            backgroundColor: '#FFFFFF',
-            border: '1px solid var(--border-hairline)',
-            borderRadius: 12,
-            padding: 28,
-          }}
-        >
-          <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description="Nhập mã IMEI 15 chữ số ở trên để kiểm tra lịch sử linh kiện đã thay thế của thiết bị."
-          />
-        </div>
-      )}
+      ) : null}
     </div>
   );
 }

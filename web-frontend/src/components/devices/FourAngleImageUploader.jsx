@@ -277,13 +277,15 @@ export function FourAngleImageUploader({
         aria-label={`Tiến độ tải ảnh 4 góc: ${uploadedCount} trên 4`}
       />
 
-      <Alert
-        type="info"
-        showIcon
-        icon={<ShieldCheck size={16} />}
-        title="Lưu ý che thông tin cá nhân trước khi chụp"
-        description="Không để lộ giấy tờ tùy thân, số điện thoại khách hàng hoặc mật khẩu màn hình trong khung ảnh."
-      />
+      {isInteractive ? (
+        <Alert
+          type="info"
+          showIcon
+          icon={<ShieldCheck size={16} />}
+          title="Lưu ý che thông tin cá nhân trước khi chụp"
+          description="Không để lộ giấy tờ tùy thân, số điện thoại khách hàng hoặc mật khẩu màn hình trong khung ảnh."
+        />
+      ) : null}
 
       {!canUploadByRole && canUploadStatus ? (
         <Alert
@@ -494,7 +496,7 @@ export function FourAngleImageUploader({
         })}
       </div>
 
-      {isInteractive ? (
+      {isInteractive && !allUploaded ? (
         <div
           style={{
             display: 'flex',
@@ -506,17 +508,15 @@ export function FourAngleImageUploader({
           }}
         >
           <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-            {allUploaded
-              ? 'Cả 4 góc đã được lưu an toàn trên hệ thống.'
-              : `Còn thiếu ${missingAngleKeys.length} ảnh góc bắt buộc trước khi kiểm định.`}
+            Còn thiếu {missingAngleKeys.length} ảnh góc bắt buộc trước khi kiểm định.
           </span>
           <Button
             type="primary"
-            icon={allUploaded ? <CheckCircle2 size={15} /> : <Upload size={15} />}
+            icon={<Upload size={15} />}
             onClick={handleConfirmQueueClick}
             className="app-touch-target"
           >
-            {allUploaded ? 'Đã xác nhận vào hàng đợi' : 'Xác nhận vào hàng đợi kiểm định'}
+            Xác nhận vào hàng đợi kiểm định
           </Button>
         </div>
       ) : null}

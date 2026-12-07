@@ -540,8 +540,6 @@ export function IntakePage() {
           >
             <IntakeScannerFocusBar
               focusedField={focusedField}
-              imei1DigitsCount={imei1DigitsCount}
-              isImei1Valid={isImei1Valid}
               lastScanNotice={lastScanNotice}
               onFocusImei1={focusImei1Input}
             />
@@ -597,7 +595,6 @@ export function IntakePage() {
                       },
                     },
                   ]}
-                  extra="Gồm đúng 15 chữ số. Hỗ trợ quét USB hoặc gõ tay."
                 >
                   <Input
                     ref={imei1InputRef}

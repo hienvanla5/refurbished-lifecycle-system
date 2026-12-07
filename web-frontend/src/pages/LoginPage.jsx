@@ -1,7 +1,7 @@
 import { Alert, Button, Card, Form, Grid, Input, Typography } from 'antd';
-import { ArrowRight, Lock, QrCode, ShieldCheck, User } from 'lucide-react';
+import { Lock, ShieldCheck, User } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../context/authContextStore';
 
@@ -132,26 +132,9 @@ export function LoginPage() {
             <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
               <strong>Kỹ thuật viên:</strong> Đăng nhập trực tiếp trên <strong>ứng dụng Android chuyên dụng</strong> để quét IMEI, kiểm tra máy và sửa chữa.
             </div>
-          </div>
-
-          <div style={{ marginTop: 16 }}>
-            <Link
-              to="/trace/demo-passport-01"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                fontSize: 14,
-                fontWeight: 600,
-                color: '#0F766E',
-                textDecoration: 'none',
-                paddingBlock: 6,
-              }}
-            >
-              <QrCode size={16} aria-hidden="true" />
-              <span>Xem thử trang tra cứu mã QR cho khách hàng</span>
-              <ArrowRight size={15} aria-hidden="true" />
-            </Link>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+              <strong>Khách hàng tra cứu:</strong> Quét trực tiếp mã QR dán trên thân thiết bị bằng camera điện thoại (không cần đăng nhập).
+            </div>
           </div>
         </section>
 
@@ -163,12 +146,9 @@ export function LoginPage() {
             boxShadow: '0 4px 16px -4px rgba(15, 23, 42, 0.06)',
           }}
         >
-          <Typography.Title level={3} style={{ marginTop: 0, marginBottom: 4, fontSize: 20 }}>
+          <Typography.Title level={3} style={{ marginTop: 0, marginBottom: 16, fontSize: 20 }}>
             Đăng nhập tài khoản
           </Typography.Title>
-          <Typography.Paragraph style={{ color: 'var(--text-secondary)', marginBottom: 20 }}>
-            Nhập tên đăng nhập và mật khẩu nội bộ được cấp.
-          </Typography.Paragraph>
 
           {activeAlertMessage && (
             <Alert

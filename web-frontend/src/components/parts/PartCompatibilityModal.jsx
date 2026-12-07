@@ -1,4 +1,4 @@
-import { Alert, App as AntApp, Button, Empty, Input, Modal, Select, Skeleton, Tag } from 'antd';
+import { Alert, App as AntApp, Button, Empty, Input, Modal, Select, Skeleton } from 'antd';
 import { Link2, Plus, Smartphone, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
@@ -207,24 +207,13 @@ export function PartCompatibilityModal({
               backgroundColor: '#F8FAFC',
               borderRadius: 10,
               padding: '10px 14px',
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
+              fontWeight: 600,
+              fontSize: 14,
+              color: 'var(--text-primary)',
+              overflowWrap: 'anywhere',
             }}
           >
-            <div style={{ minWidth: 0, flex: '1 1 220px' }}>
-              <div style={{ fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere' }}>
-                {part.part_name}
-              </div>
-              <div className="mono-code" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                Mã kho: {part.part_code}
-              </div>
-            </div>
-            <Tag color="cyan" style={{ margin: 0, whiteSpace: 'nowrap' }}>
-              <span className="tabular-nums">Đang gán {assignedItems.length} dòng máy</span>
-            </Tag>
+            {part.part_name}
           </div>
 
           {actionError ? <Alert type="error" showIcon title={actionError} /> : null}

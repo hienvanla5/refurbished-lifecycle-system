@@ -20,7 +20,6 @@ import {
   Lock,
   PackageCheck,
   Printer,
-  QrCode,
   RefreshCw,
   ShieldCheck,
   Wrench,
@@ -192,85 +191,44 @@ function RefurbishingIssuedList({
 }
 
 function LockedDossierSummary({
-  inspection,
   deviceStatus,
   qrCode,
   finalRetailPrice,
   lockedAt,
   approvedByName,
   replacements = [],
-  onCopyQr,
+  onCopyTraceUrl,
   onOpenQrLabel,
 }) {
-  const gradeMeta = OVERALL_GRADE_META[inspection.overall_grade] || {
-    label: inspection.overall_grade,
-    tagColor: 'default',
-    warrantyMonths: null,
-  };
-  const warrantyMonths =
-    inspection.recommended_warranty_months ?? gradeMeta.warrantyMonths ?? null;
-  const maskedQrPreview =
-    qrCode && qrCode.length > 20
-      ? `${qrCode.slice(0, 12)}...${qrCode.slice(-8)}`
-      : qrCode || '';
-
   return (
     <div data-testid="locked-dossier-summary" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <Alert
-        type="success"
-        showIcon
-        icon={<ShieldCheck size={17} />}
-        title="Hồ sơ kiểm định đã được khóa cố định"
-        description={
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span>
-              Mọi điểm chất lượng, hạng mục kiểm tra, linh kiện đã thay và giá bán lẻ đã được niêm phong an toàn, không thể sửa hoặc xóa.
-            </span>
-            <span className="tabular-nums" style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              Người duyệt: <strong>{approvedByName || 'Quản trị viên'}</strong> · Thời điểm khóa:{' '}
-              <strong>{formatDateTimeVi(lockedAt)}</strong>
-            </span>
-          </div>
-        }
-      />
-
       <div
         style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))',
+          border: '1px solid #99F6E4',
+          backgroundColor: '#F0FDFA',
+          borderRadius: 10,
+          padding: '12px 14px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
           gap: 10,
         }}
       >
-        <div
-          style={{
-            border: '1px solid #99F6E4',
-            backgroundColor: '#F0FDFA',
-            borderRadius: 10,
-            padding: '10px 12px',
-          }}
-        >
+        <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 12, color: '#115E59', fontWeight: 500 }}>
             Giá bán lẻ niêm yết đã chốt
           </div>
-          <div className="tabular-nums" style={{ fontSize: 17, fontWeight: 700, color: '#0F766E' }}>
+          <div className="tabular-nums" style={{ fontSize: 18, fontWeight: 700, color: '#0F766E' }}>
             {formatVnd(finalRetailPrice)}
           </div>
         </div>
-
-        <div
-          style={{
-            border: '1px solid var(--border-hairline)',
-            backgroundColor: '#F8FAFC',
-            borderRadius: 10,
-            padding: '10px 12px',
-          }}
-        >
-          <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500 }}>
-            Điểm chất lượng &amp; Bảo hành
+        <div className="tabular-nums" style={{ fontSize: 12.5, color: 'var(--text-secondary)', textAlign: 'right' }}>
+          <div>
+            Người duyệt: <strong>{approvedByName || 'Quản trị viên'}</strong>
           </div>
-          <div className="tabular-nums" style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary)' }}>
-            {inspection.overall_score}/100 · {gradeMeta.label}
-            {warrantyMonths ? ` · ${warrantyMonths} tháng` : ''}
+          <div>
+            Khóa lúc: <strong>{formatDateTimeVi(lockedAt)}</strong>
           </div>
         </div>
       </div>
@@ -278,78 +236,41 @@ function LockedDossierSummary({
       {qrCode ? (
         <div
           style={{
-            border: '1px solid var(--border-hairline)',
-            backgroundColor: '#F8FAFC',
-            borderRadius: 10,
-            padding: '12px 14px',
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
+            gap: 8,
+            minWidth: 0,
+            maxWidth: '100%',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <div
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 8,
-                backgroundColor: '#CCFBF1',
-                display: 'grid',
-                placeItems: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <QrCode size={18} color="#0F766E" aria-hidden="true" />
-            </div>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-                Mã truy xuất nguồn gốc QR đã cấp
-              </div>
-              <div className="mono-code" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                {maskedQrPreview}
-              </div>
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: 8,
-              minWidth: 0,
-              maxWidth: '100%',
-            }}
+          <Button
+            size="small"
+            type="primary"
+            icon={<Printer size={13} />}
+            onClick={onOpenQrLabel}
+            data-testid="locked-summary-open-qr-btn"
+            className="app-touch-target wrap-text-btn"
           >
-            <Button
-              size="small"
-              type="primary"
-              icon={<Printer size={13} />}
-              onClick={onOpenQrLabel}
-              data-testid="locked-summary-open-qr-btn"
-              className="app-touch-target wrap-text-btn"
-            >
-              {deviceStatus === 'LOCKED' ? 'Xem / In tem QR' : 'In lại tem QR'}
-            </Button>
-            <Button
-              size="small"
-              icon={<Copy size={13} />}
-              onClick={() => onCopyQr(qrCode)}
-              className="app-touch-target wrap-text-btn"
-            >
-              Sao chép mã
-            </Button>
-            <LinkButton
-              to={`/trace/${encodeURIComponent(qrCode)}`}
-              size="small"
-              icon={<ExternalLink size={13} />}
-              iconPlacement="end"
-              className="app-touch-target wrap-text-btn"
-            >
-              Trang tra cứu công khai
-            </LinkButton>
-          </div>
+            {deviceStatus === 'LOCKED' ? 'Xem / In tem QR' : 'In lại tem QR'}
+          </Button>
+          <Button
+            size="small"
+            icon={<Copy size={13} />}
+            onClick={() => onCopyTraceUrl(qrCode)}
+            className="app-touch-target wrap-text-btn"
+          >
+            Sao chép liên kết
+          </Button>
+          <LinkButton
+            to={`/trace/${encodeURIComponent(qrCode)}`}
+            size="small"
+            icon={<ExternalLink size={13} />}
+            iconPlacement="end"
+            className="app-touch-target wrap-text-btn"
+          >
+            Trang tra cứu công khai
+          </LinkButton>
         </div>
       ) : null}
 
@@ -689,11 +610,12 @@ export function Gate3ApprovePartsPanel({
   const effectiveWarrantyMonths =
     inspection.recommended_warranty_months ?? gradeMeta.warrantyMonths ?? null;
 
-  const handleCopyQrCode = async (qrText) => {
+  const handleCopyTraceUrl = async (qrToken) => {
+    const shareUrl = `${window.location.origin}/trace/${encodeURIComponent(qrToken)}`;
     try {
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(qrText);
-        message.success('Đã sao chép mã truy xuất QR.');
+        await navigator.clipboard.writeText(shareUrl);
+        message.success('Đã sao chép đường dẫn trang tra cứu QR.');
         return;
       }
       message.info('Trình duyệt không hỗ trợ sao chép tự động.');
@@ -947,14 +869,13 @@ export function Gate3ApprovePartsPanel({
 
       {isLocked ? (
         <LockedDossierSummary
-          inspection={inspection}
           deviceStatus={deviceStatus}
           qrCode={effectiveQrCode}
           finalRetailPrice={effectiveFinalRetailPrice}
           lockedAt={effectiveLockedAt}
           approvedByName={effectiveApprovedByName}
           replacements={Array.isArray(device.replacements) ? device.replacements : []}
-          onCopyQr={handleCopyQrCode}
+          onCopyTraceUrl={handleCopyTraceUrl}
           onOpenQrLabel={() => setQrModalDeviceId(device.device_id)}
         />
       ) : isRejected ? (

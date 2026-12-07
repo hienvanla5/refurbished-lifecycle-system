@@ -396,9 +396,7 @@ export function DeviceDetailPage() {
     user?.role === 'ADMIN' &&
     Boolean(device?.latest_inspection) &&
     Boolean(activeInspection) &&
-    ['WAITING_APPROVAL', 'REFURBISHING', 'LOCKED', 'READY_FOR_SALE', 'SOLD', 'IN_WARRANTY'].includes(
-      device?.status,
-    );
+    ['WAITING_APPROVAL', 'REFURBISHING'].includes(device?.status);
   const rawTimeline = device?.timeline;
   const rawSpecsJson = device?.specs_json;
 
@@ -592,7 +590,7 @@ export function DeviceDetailPage() {
             {device.device_model?.storage_capacity})
           </Typography.Title>
           <Typography.Text style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>
-            IMEI 1: <span className="mono-nowrap">{device.imei_1}</span> · Tiếp nhận lúc{' '}
+            Tiếp nhận lúc{' '}
             <span className="tabular-nums">{formatDateTimeVi(device.created_at)}</span>
           </Typography.Text>
         </div>
@@ -727,12 +725,17 @@ export function DeviceDetailPage() {
               <Descriptions.Item label="Màu sắc">
                 <span style={{ overflowWrap: 'anywhere' }}>{device.color || 'Chưa ghi nhận'}</span>
               </Descriptions.Item>
-              <Descriptions.Item label="Giá tham khảo">
-                <strong className="tabular-nums" style={{ color: '#0F766E' }}>
-                  {formatVnd(device.device_model?.base_market_price)}
-                </strong>
-              </Descriptions.Item>
-              <Descriptions.Item label="Nhân viên tiếp nhận">
+              {!device.latest_inspection ? (
+                <Descriptions.Item label="Giá tham khảo">
+                  <strong className="tabular-nums" style={{ color: '#0F766E' }}>
+                    {formatVnd(device.device_model?.base_market_price)}
+                  </strong>
+                </Descriptions.Item>
+              ) : null}
+              <Descriptions.Item
+                label="Nhân viên tiếp nhận"
+                span={device.latest_inspection ? { xs: 1, sm: 2 } : 1}
+              >
                 {device.received_by_name || 'Nhân viên quầy'}
               </Descriptions.Item>
               <Descriptions.Item label="Phụ kiện đi kèm" span={{ xs: 1, sm: 2 }}>

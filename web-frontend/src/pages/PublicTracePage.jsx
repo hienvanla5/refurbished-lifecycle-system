@@ -18,7 +18,6 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
-  Lock,
   RefreshCw,
   SearchX,
   ShieldCheck,
@@ -367,7 +366,7 @@ export function PublicTracePage() {
 
   const publicStatusMeta = passport?.device_status
     ? PUBLIC_STATUS_SHORT_META[passport.device_status] || { label: 'Đã niêm phong', tone: 'teal' }
-    : { label: 'Không tìm thấy', tone: 'neutral' };
+    : null;
 
   const gradeMeta = passport?.inspection_summary?.overall_grade
     ? OVERALL_GRADE_META[passport.inspection_summary.overall_grade] || {
@@ -606,9 +605,9 @@ export function PublicTracePage() {
             </div>
           </div>
 
-          <StatusPill tone={isNotFound ? 'neutral' : publicStatusMeta.tone}>
-            {isNotFound ? 'Không tìm thấy' : publicStatusMeta.label}
-          </StatusPill>
+          {passport && publicStatusMeta ? (
+            <StatusPill tone={publicStatusMeta.tone}>{publicStatusMeta.label}</StatusPill>
+          ) : null}
         </header>
 
         {isLoading ? (
@@ -621,34 +620,24 @@ export function PublicTracePage() {
             className="public-dpp-card"
             data-testid="public-trace-not-found"
             aria-label="Không tìm thấy hồ sơ thiết bị hợp lệ"
-            style={{ textAlign: 'center', alignItems: 'center', padding: '28px 20px' }}
+            style={{ padding: '24px 20px', gap: 12 }}
           >
-            <div
-              style={{
-                width: 56,
-                height: 56,
-                borderRadius: 14,
-                backgroundColor: '#FEF2F2',
-                display: 'grid',
-                placeItems: 'center',
-                color: '#B91C1C',
-              }}
-            >
-              <SearchX size={26} aria-hidden="true" />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <SearchX size={22} color="#B91C1C" style={{ flexShrink: 0 }} aria-hidden="true" />
+              <Typography.Title
+                level={1}
+                style={{ margin: 0, fontSize: 19, lineHeight: 1.35, color: 'var(--text-primary)' }}
+              >
+                Không tìm thấy hồ sơ thiết bị hợp lệ
+              </Typography.Title>
             </div>
-            <Typography.Title
-              level={1}
-              style={{ margin: '4px 0 0', fontSize: 20, lineHeight: 1.35, color: 'var(--text-primary)' }}
-            >
-              Không tìm thấy hồ sơ thiết bị hợp lệ
-            </Typography.Title>
             <Typography.Paragraph
-              style={{ margin: 0, fontSize: 14, color: '#475569', maxWidth: 360 }}
+              style={{ margin: 0, fontSize: 14, color: '#475569', lineHeight: 1.55 }}
             >
-              Mã QR không tồn tại, bị sai ký tự hoặc thiết bị chưa hoàn tất khóa hồ sơ kiểm định. Vui lòng kiểm tra lại tem QR dán trên máy hoặc hỏi nhân viên cửa hàng.
+              Tem QR có thể bị sai ký tự hoặc thiết bị chưa hoàn tất niêm phong. Vui lòng kiểm tra lại tem trên máy hoặc hỏi nhân viên cửa hàng.
             </Typography.Paragraph>
             {trimmedQr && devDataMode === 'live' ? (
-              <div style={{ marginTop: 6 }}>
+              <div style={{ paddingTop: 2 }}>
                 <Button
                   type="primary"
                   icon={<RefreshCw size={15} />}
@@ -682,28 +671,13 @@ export function PublicTracePage() {
           <>
             {/* Định danh thiết bị cô đọng */}
             <section className="public-dpp-card" aria-label="Thông tin thiết bị" data-testid="public-device-hero">
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#0F766E', fontSize: 13, fontWeight: 600 }}>
-                  {passport.device_info.device_type === 'TABLET_SIM' ? (
-                    <Tablet size={15} aria-hidden="true" />
-                  ) : (
-                    <Smartphone size={15} aria-hidden="true" />
-                  )}
-                  <span>{deviceTypeMeta.label}</span>
-                </div>
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: '#14532D',
-                  }}
-                >
-                  <Lock size={13} aria-hidden="true" />
-                  <span>Hồ sơ đã khóa cố định</span>
-                </span>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#0F766E', fontSize: 13, fontWeight: 600 }}>
+                {passport.device_info.device_type === 'TABLET_SIM' ? (
+                  <Tablet size={15} aria-hidden="true" />
+                ) : (
+                  <Smartphone size={15} aria-hidden="true" />
+                )}
+                <span>{deviceTypeMeta.label}</span>
               </div>
 
               <div>

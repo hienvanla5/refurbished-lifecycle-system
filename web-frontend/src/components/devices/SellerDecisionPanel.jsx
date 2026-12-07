@@ -521,29 +521,13 @@ export function SellerDecisionPanel({
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, flexShrink: 0 }}>
-          {isGate1Rejected ? (
-            <Tag color="red" style={{ margin: 0, fontWeight: 600, whiteSpace: 'nowrap' }}>
-              Loại từ đầu vào
-            </Tag>
-          ) : isLocked ? (
-            <Tag color="cyan" style={{ margin: 0, fontWeight: 600, whiteSpace: 'nowrap' }}>
-              Đã khóa hồ sơ
-            </Tag>
-          ) : sellerAgreed === true ? (
-            <Tag color="success" style={{ margin: 0, fontWeight: 600, whiteSpace: 'nowrap' }}>
-              Đã đồng ý thu mua
-            </Tag>
-          ) : sellerAgreed === false ? (
-            <Tag color="default" style={{ margin: 0, fontWeight: 600, whiteSpace: 'nowrap' }}>
-              Đã từ chối bán
-            </Tag>
-          ) : (
+        {canTakeGate2Decision ? (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, flexShrink: 0 }}>
             <Tag color="orange" style={{ margin: 0, fontWeight: 600, whiteSpace: 'nowrap' }}>
               Chờ thỏa thuận giá
             </Tag>
-          )}
-        </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="valuation-metrics-grid">
@@ -573,46 +557,24 @@ export function SellerDecisionPanel({
           label="Chi phí linh kiện dự kiến"
           value={formatVnd(resolvedInspection.total_replacement_cost)}
           caption={
-            requiresRefurbish
-              ? 'Phát sinh linh kiện cần thay thế sau kiểm định'
+            Number(resolvedInspection.total_replacement_cost || 0) > 0 || requiresRefurbish
+              ? isLocked
+                ? 'Tổng chi phí linh kiện đã thay thế'
+                : 'Phát sinh linh kiện cần thay thế sau kiểm định'
               : 'Không phát sinh chi phí thay linh kiện'
           }
         />
 
         <MetricCell
-          label="Điểm số & Hạng dự kiến"
-          value={`${resolvedInspection.overall_score}/100 · ${gradeMeta.label}`}
-          caption={
+          label="Khấu trừ & Bảo hành dự kiến"
+          value={
             warrantyMonths
-              ? `Trừ ${totalDeductedPoints} điểm · Bảo hành dự kiến ${warrantyMonths} tháng`
-              : `Trừ ${totalDeductedPoints} điểm · Không đủ chuẩn bảo hành`
+              ? `-${totalDeductedPoints} điểm · BH ${warrantyMonths} tháng`
+              : `-${totalDeductedPoints} điểm · Không đạt`
           }
+          caption={gradeMeta.description || gradeMeta.label}
         />
       </div>
-
-      {resolvedInspection.final_retail_price !== null &&
-      resolvedInspection.final_retail_price !== undefined ? (
-        <div
-          style={{
-            border: '1px solid #99F6E4',
-            backgroundColor: '#F0FDFA',
-            borderRadius: 10,
-            padding: '10px 14px',
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-          }}
-        >
-          <span style={{ fontSize: 13.5, fontWeight: 500, color: '#115E59' }}>
-            Giá bán lẻ niêm yết đã chốt
-          </span>
-          <strong className="tabular-nums" style={{ fontSize: 16, color: '#0F766E' }}>
-            {formatVnd(resolvedInspection.final_retail_price)}
-          </strong>
-        </div>
-      ) : null}
 
       {isGate1Rejected ? (
         <Alert

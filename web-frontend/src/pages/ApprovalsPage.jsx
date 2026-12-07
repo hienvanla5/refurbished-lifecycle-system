@@ -15,7 +15,6 @@ import {
   PackageSearch,
   RefreshCw,
   Search,
-  ShieldCheck,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -633,10 +632,6 @@ export function ApprovalsPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {displayedQueue.items.map((item) => {
                   const isSelected = item.device_id === selectedDeviceId;
-                  const itemStatusMeta = DEVICE_STATUS_META[item.status] || {
-                    label: item.status,
-                    tagColor: 'default',
-                  };
                   const itemGradeMeta = item.latest_grade
                     ? OVERALL_GRADE_META[item.latest_grade] || {
                         label: item.latest_grade,
@@ -703,21 +698,8 @@ export function ApprovalsPage() {
                         {item.device_model?.storage_capacity})
                       </div>
 
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexWrap: 'wrap',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 6,
-                          fontSize: 12,
-                          color: 'var(--text-secondary)',
-                        }}
-                      >
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                         <span className="mono-nowrap">IMEI: {item.imei_1}</span>
-                        <Tag color={itemStatusMeta.tagColor} style={{ margin: 0 }}>
-                          {itemStatusMeta.label}
-                        </Tag>
                       </div>
                     </button>
                   );
@@ -863,12 +845,12 @@ export function ApprovalsPage() {
                       value={formatVnd(activeInspection.total_replacement_cost)}
                     />
                     <QueueSummaryMetric
-                      label="Điểm & Bảo hành dự kiến"
-                      value={`${activeInspection.overall_score}/100 · ${
+                      label="Bảo hành dự kiến"
+                      value={
                         activeInspection.recommended_warranty_months
-                          ? `BH ${activeInspection.recommended_warranty_months} tháng`
-                          : 'Không đạt'
-                      }`}
+                          ? `${activeInspection.recommended_warranty_months} tháng`
+                          : 'Không áp dụng'
+                      }
                     />
                   </div>
                 ) : (
@@ -881,7 +863,7 @@ export function ApprovalsPage() {
                   />
                 )}
 
-                {activeInspection?.seller_agreed === true ? (
+                {activeInspection?.seller_agreed === true && !activeInspection?.is_locked ? (
                   <div
                     style={{
                       display: 'inline-flex',
@@ -894,20 +876,6 @@ export function ApprovalsPage() {
                   >
                     <CheckCircle2 size={15} aria-hidden="true" />
                     <span>Người bán đã xác nhận đồng ý giá thu mua tại quầy.</span>
-                  </div>
-                ) : activeInspection?.is_locked ? (
-                  <div
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      fontSize: 13,
-                      color: '#0F766E',
-                      fontWeight: 500,
-                    }}
-                  >
-                    <ShieldCheck size={15} aria-hidden="true" />
-                    <span>Hồ sơ kiểm định đã được khóa cố định và niêm phong.</span>
                   </div>
                 ) : null}
               </section>
