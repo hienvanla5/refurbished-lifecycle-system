@@ -59,6 +59,7 @@ private val FOUR_ANGLE_ORDER = listOf("FRONT", "BACK", "LEFT_EDGE", "RIGHT_EDGE"
 fun InspectionSessionScreen(
     uiState: InspectionSessionUiState,
     onNavigateBack: () -> Unit,
+    onOpenChecklist: (String) -> Unit,
     onRetry: () -> Unit,
 ) {
     Scaffold(
@@ -149,6 +150,7 @@ fun InspectionSessionScreen(
                         detail = uiState.detail,
                         apiBaseUrl = uiState.apiBaseUrl,
                         justLockedNow = uiState.justLockedNow,
+                        onOpenChecklist = { onOpenChecklist(uiState.detail.deviceId) },
                         onNavigateBack = onNavigateBack,
                     )
                 }
@@ -162,6 +164,7 @@ private fun SessionDetailBody(
     detail: DeviceDetailDto,
     apiBaseUrl: String,
     justLockedNow: Boolean,
+    onOpenChecklist: () -> Unit,
     onNavigateBack: () -> Unit,
 ) {
     val modelHeadline = DeviceUiFormatters.formatModelHeadline(
@@ -301,27 +304,78 @@ private fun SessionDetailBody(
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = "Bước tiếp theo: Chấm 25 hạng mục phần cứng",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "Thiết bị đã sẵn sàng cho bảng kiểm tra 25 hạng mục chi tiết và đề xuất linh kiện thay thế.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Button(
-                    onClick = onNavigateBack,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Text("Quay lại hàng đợi kiểm định")
+                val submitted = detail.latestInspection
+                if (submitted != null) {
+                    Text(
+                        text = "Kết quả kiểm định đã nộp",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    InfoRow(
+                        label = "Điểm & Phân hạng",
+                        value = "${submitted.overallScore}/100 · ${DeviceUiFormatters.gradeLabel(submitted.overallGrade)}",
+                    )
+                    submitted.suggestedPrice?.let { price ->
+                        InfoRow(
+                            label = "Giá thu mua đề xuất",
+                            value = DeviceUiFormatters.formatVnd(price),
+                        )
+                    }
+                    InfoRow(
+                        label = "Chi phí linh kiện dự kiến",
+                        value = DeviceUiFormatters.formatVnd(submitted.totalReplacementCost),
+                    )
+                    Text(
+                        text = if (submitted.overallGrade.equals("REJECTED", ignoreCase = true)) {
+                            "Thiết bị không đạt chuẩn thu mua và đã chuyển sang trạng thái hoàn trả khách."
+                        } else {
+                            "Phiếu kiểm định đã lưu lên hệ thống, đang chờ nhân viên quầy thỏa thuận giá với khách."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = onNavigateBack,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text("Quay lại hàng đợi kiểm định")
+                    }
+                } else {
+                    Text(
+                        text = "Bước tiếp theo: Chấm 25 hạng mục phần cứng",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Đánh giá chi tiết 25 hạng mục kỹ thuật, chụp ảnh lỗi và chọn linh kiện kho tương thích ngay trên điện thoại.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (detail.status == DeviceRepository.STATUS_INSPECTING) {
+                        Button(
+                            onClick = onOpenChecklist,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text("Bắt đầu chấm 25 hạng mục")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text("Quay lại hàng đợi kiểm định")
+                    }
                 }
             }
         }

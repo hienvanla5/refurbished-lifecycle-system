@@ -18,8 +18,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.hienvla05.deviceinspection.data.repository.DeviceRepository
+import com.hienvla05.deviceinspection.data.repository.InspectionRepository
 import com.hienvla05.deviceinspection.ui.auth.AuthViewModel
 import com.hienvla05.deviceinspection.ui.auth.LoginScreen
+import com.hienvla05.deviceinspection.ui.checklist.InspectionChecklistScreen
+import com.hienvla05.deviceinspection.ui.checklist.InspectionChecklistViewModel
 import com.hienvla05.deviceinspection.ui.home.TechnicianHomeScreen
 import com.hienvla05.deviceinspection.ui.queue.InspectionQueueViewModel
 import com.hienvla05.deviceinspection.ui.scanner.ImeiScannerScreen
@@ -31,6 +34,7 @@ import com.hienvla05.deviceinspection.ui.session.InspectionSessionViewModel
 fun InspectionNavHost(
     authViewModel: AuthViewModel,
     deviceRepository: DeviceRepository,
+    inspectionRepository: InspectionRepository,
 ) {
     val uiState by authViewModel.uiState.collectAsState()
     val navController = rememberNavController()
@@ -64,6 +68,7 @@ fun InspectionNavHost(
             }
         } else {
             queueViewModel.resetForLogout()
+            inspectionRepository.clearCatalogCache()
             if (currentRoute != AppRoutes.LOGIN) {
                 navController.navigate(AppRoutes.LOGIN) {
                     popUpTo(0) { inclusive = true }
@@ -196,7 +201,62 @@ fun InspectionNavHost(
                     queueViewModel.refresh()
                     navController.popBackStack()
                 },
+                onOpenChecklist = { targetDeviceId ->
+                    navController.navigate(AppRoutes.inspectionChecklist(targetDeviceId))
+                },
                 onRetry = sessionViewModel::loadDetail,
+            )
+        }
+
+        composable(
+            route = AppRoutes.INSPECTION_CHECKLIST,
+            arguments = listOf(
+                navArgument(AppRoutes.ARG_DEVICE_ID) { type = NavType.StringType },
+            ),
+        ) { backStackEntry ->
+            val deviceId = backStackEntry.arguments?.getString(AppRoutes.ARG_DEVICE_ID).orEmpty()
+            val checklistViewModel: InspectionChecklistViewModel = viewModel(
+                key = "inspection-checklist-$deviceId",
+                factory = InspectionChecklistViewModel.Factory(
+                    deviceId = deviceId,
+                    deviceRepository = deviceRepository,
+                    inspectionRepository = inspectionRepository,
+                ),
+            )
+            val checklistUiState by checklistViewModel.uiState.collectAsState()
+
+            InspectionChecklistScreen(
+                uiState = checklistUiState,
+                onNavigateBack = { navController.popBackStack() },
+                onFinishToQueue = {
+                    queueViewModel.refresh()
+                    navController.popBackStack(AppRoutes.TECHNICIAN_HOME, inclusive = false)
+                },
+                onRetryLoad = { checklistViewModel.loadInitialData(forceRefresh = true) },
+                onSelectFilter = checklistViewModel::selectFilter,
+                onSelectResultStatus = checklistViewModel::selectResultStatus,
+                onUpdateDeductedPoints = checklistViewModel::updateDeductedPoints,
+                onUpdateNote = checklistViewModel::updateNote,
+                onOpenPartPicker = checklistViewModel::openPartPicker,
+                onDismissPartPicker = checklistViewModel::dismissPartPicker,
+                onPartSearchChange = checklistViewModel::onPartSearchChange,
+                onPartCategorySelect = checklistViewModel::onPartCategorySelect,
+                onTogglePartInStockOnly = checklistViewModel::onTogglePartInStockOnly,
+                onSelectSuggestedPart = checklistViewModel::selectSuggestedPart,
+                onClearSuggestedPart = checklistViewModel::clearSuggestedPart,
+                onRetryLoadParts = { checklistViewModel.loadCompatibleParts(forceRefresh = true) },
+                onAttachDefectPhoto = checklistViewModel::attachAndUploadDefectPhoto,
+                onRetryPhotoUpload = checklistViewModel::retryPhotoUpload,
+                onRemoveDefectPhoto = checklistViewModel::removeDefectPhoto,
+                onOpenFillRemainingPassDialog = checklistViewModel::openFillRemainingPassDialog,
+                onDismissFillRemainingPassDialog = checklistViewModel::dismissFillRemainingPassDialog,
+                onConfirmFillRemainingAsPass = checklistViewModel::confirmFillRemainingAsPass,
+                onRequestSubmit = checklistViewModel::requestSubmitInspection,
+                onDismissConfirmSubmitDialog = checklistViewModel::dismissConfirmSubmitDialog,
+                onConfirmSubmit = checklistViewModel::confirmSubmitInspection,
+                onScrollHandled = checklistViewModel::consumeScrollRequest,
+                onSnackbarShown = checklistViewModel::consumeSnackbar,
+                onTransientMessage = checklistViewModel::showTransientMessage,
             )
         }
     }
