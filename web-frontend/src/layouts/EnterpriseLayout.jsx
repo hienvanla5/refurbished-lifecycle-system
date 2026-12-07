@@ -1,11 +1,29 @@
-import { Avatar, Button, Drawer, Grid, Layout, Menu, Tag, Typography } from 'antd';
-import { LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, ShieldCheck } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Avatar, Breadcrumb, Button, Drawer, Grid, Input, Layout, Menu, Tooltip, message } from 'antd';
+import {
+  LogOut,
+  Menu as MenuIcon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ScanBarcode,
+  Search,
+  ShieldCheck,
+} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
+import { devicesApi } from '../api/devicesApi';
 import { NavIcon } from '../components/common/NavIcon';
-import { ROLE_META, findNavItemByPath, getAccessibleNavItems } from '../constants/navigation';
+import { normalizeScannerValue } from '../constants/deviceMeta';
+import {
+  ROLE_META,
+  findNavItemByPath,
+  getAccessibleNavItems,
+  getBreadcrumbsByPath,
+  getGroupedNavItems,
+} from '../constants/navigation';
 import { useAuth } from '../context/authContextStore';
+import { BreadcrumbProvider } from '../context/BreadcrumbContext';
+import { useBreadcrumbState } from '../context/breadcrumbContextStore';
 
 const { Header, Sider, Content } = Layout;
 
@@ -59,48 +77,163 @@ function BrandMark({ collapsed }) {
   );
 }
 
-export function EnterpriseLayout() {
+function EnterpriseShellInner() {
   const screens = Grid.useBreakpoint();
   const isDesktop = screens.lg !== false;
+  const showQuickSearch = screens.md !== false;
   const [collapsed, setCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [quickQuery, setQuickQuery] = useState('');
+  const [quickSearching, setQuickSearching] = useState(false);
 
+  const quickSearchRef = useRef(null);
+  const [messageApi, contextHolder] = message.useMessage();
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const { dynamicLabel } = useBreadcrumbState();
 
-  const navItems = useMemo(() => getAccessibleNavItems(user?.role), [user?.role]);
+  const groupedNav = useMemo(() => getGroupedNavItems(user?.role), [user?.role]);
+  const flatNav = useMemo(() => getAccessibleNavItems(user?.role), [user?.role]);
   const activeItem = findNavItemByPath(location.pathname);
-  const roleInfo = ROLE_META[user?.role] || { shortLabel: 'Nhân sự', tagColor: 'default' };
+  const roleInfo = ROLE_META[user?.role] || { label: 'Nhân sự nội bộ', shortLabel: 'Nhân sự' };
   const avatarInitial = (user?.full_name || user?.username || '?').trim().charAt(0).toUpperCase();
 
-  const menuItems = useMemo(
+  const groupedMenuItems = useMemo(
     () =>
-      navItems.map((item) => ({
+      groupedNav.map((group) => ({
+        type: 'group',
+        key: `group-${group.key}`,
+        label: group.label,
+        children: group.items.map((item) => ({
+          key: item.key,
+          icon: <NavIcon name={item.iconName} size={16} />,
+          label: item.label,
+        })),
+      })),
+    [groupedNav],
+  );
+
+  const collapsedMenuItems = useMemo(
+    () =>
+      flatNav.map((item) => ({
         key: item.key,
         icon: <NavIcon name={item.iconName} size={16} />,
         label: item.label,
       })),
-    [navItems],
+    [flatNav],
   );
+
+  const breadcrumbItems = useMemo(() => {
+    const trail = getBreadcrumbsByPath(location.pathname, dynamicLabel);
+    return trail.map((crumb, index) => {
+      const isLast = index === trail.length - 1;
+      if (crumb.to && !isLast) {
+        return {
+          title: (
+            <Link
+              to={crumb.to}
+              style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13.5 }}
+            >
+              {crumb.title}
+            </Link>
+          ),
+        };
+      }
+      return {
+        title: (
+          <span
+            className={crumb.isCode ? 'mono-nowrap' : undefined}
+            style={{
+              color: isLast ? 'var(--text-primary)' : 'var(--text-muted)',
+              fontWeight: isLast ? 600 : 500,
+              fontSize: 13.5,
+            }}
+          >
+            {crumb.title}
+          </span>
+        ),
+      };
+    });
+  }, [location.pathname, dynamicLabel]);
+
+  // Phím tắt '/' hoặc Ctrl+K / Cmd+K để nhảy nhanh vào ô quét/tìm IMEI ở Header
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      const target = event.target;
+      const isEditing =
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      const isCommandK = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k';
+      const isSlash = event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !isEditing;
+
+      if (isCommandK || isSlash) {
+        if (quickSearchRef.current) {
+          event.preventDefault();
+          quickSearchRef.current.focus({ cursor: 'all' });
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const handleMenuSelect = ({ key }) => {
     navigate(key);
     setMobileMenuOpen(false);
   };
 
+  const handleQuickSearchSubmit = async () => {
+    const normalized = normalizeScannerValue(quickQuery);
+    if (!normalized || quickSearching) {
+      return;
+    }
+
+    setQuickSearching(true);
+    try {
+      const res = await devicesApi.listDevices({
+        search: normalized,
+        page: 1,
+        pageSize: 5,
+      });
+      const items = Array.isArray(res?.data?.items) ? res.data.items : [];
+      if (items.length === 1) {
+        setQuickQuery('');
+        navigate(`/admin/devices/${items[0].device_id}`);
+      } else if (items.length > 1) {
+        setQuickQuery('');
+        navigate(`/admin/devices?q=${encodeURIComponent(normalized)}`);
+      } else {
+        messageApi.warning(`Không tìm thấy thiết bị khớp "${normalized}".`);
+      }
+    } catch {
+      messageApi.error('Không thể tìm nhanh thiết bị lúc này.');
+    } finally {
+      setQuickSearching(false);
+    }
+  };
+
   return (
     <Layout hasSider={isDesktop} style={{ minHeight: '100dvh', backgroundColor: 'var(--surface-canvas)' }}>
+      {contextHolder}
       {isDesktop && (
         <Sider
           className="enterprise-sider"
-          width={256}
+          width={240}
           collapsedWidth={76}
           collapsed={collapsed}
           trigger={null}
           style={{
             backgroundColor: 'var(--surface-sidebar)',
             borderRight: '1px solid rgba(15, 23, 42, 0.12)',
+            position: 'sticky',
+            top: 0,
+            height: '100dvh',
+            overflowY: 'auto',
           }}
         >
           <BrandMark collapsed={collapsed} />
@@ -108,9 +241,9 @@ export function EnterpriseLayout() {
             theme="dark"
             mode="inline"
             selectedKeys={[activeItem?.key || location.pathname]}
-            items={menuItems}
+            items={collapsed ? collapsedMenuItems : groupedMenuItems}
             onClick={handleMenuSelect}
-            style={{ paddingBlock: 12 }}
+            style={{ paddingBlock: 10 }}
           />
         </Sider>
       )}
@@ -132,9 +265,9 @@ export function EnterpriseLayout() {
             theme="dark"
             mode="inline"
             selectedKeys={[activeItem?.key || location.pathname]}
-            items={menuItems}
+            items={groupedMenuItems}
             onClick={handleMenuSelect}
-            style={{ paddingBlock: 12 }}
+            style={{ paddingBlock: 10 }}
           />
         </div>
       </Drawer>
@@ -142,6 +275,9 @@ export function EnterpriseLayout() {
       <Layout style={{ minWidth: 0, backgroundColor: 'var(--surface-canvas)' }}>
         <Header
           style={{
+            position: 'sticky',
+            top: 0,
+            zIndex: 12,
             height: 60,
             paddingInline: isDesktop ? 24 : 12,
             backgroundColor: '#FFFFFF',
@@ -153,7 +289,7 @@ export function EnterpriseLayout() {
             lineHeight: 'normal',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: '1 1 auto' }}>
             <Button
               type="text"
               className="app-touch-target"
@@ -177,79 +313,103 @@ export function EnterpriseLayout() {
                 flexShrink: 0,
               }}
             />
-            <Typography.Title
-              level={5}
-              style={{ margin: 0, fontSize: 16, fontWeight: 600, color: 'var(--text-primary)' }}
-              className="safe-truncate"
-            >
-              {activeItem?.label || 'Không gian quản trị'}
-            </Typography.Title>
+            <div style={{ minWidth: 0, overflow: 'hidden' }}>
+              <Breadcrumb items={breadcrumbItems} />
+            </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0, minWidth: 0 }}>
+            {showQuickSearch ? (
+              <Input
+                ref={quickSearchRef}
+                className="header-quick-search"
+                size="middle"
+                allowClear
+                value={quickQuery}
+                disabled={quickSearching}
+                placeholder="Quét IMEI, mã phiếu..."
+                aria-label="Tìm nhanh thiết bị theo IMEI hoặc mã phiếu"
+                prefix={<ScanBarcode size={15} color="#64748B" aria-hidden="true" />}
+                suffix={
+                  quickQuery ? null : (
+                    <span className="header-search-kbd" aria-hidden="true">
+                      /
+                    </span>
+                  )
+                }
+                onChange={(e) => setQuickQuery(e.target.value)}
+                onPressEnter={handleQuickSearchSubmit}
+                style={{ width: isDesktop ? 280 : 210, height: 36 }}
+              />
+            ) : (
+              <Tooltip title="Tìm nhanh thiết bị">
+                <Button
+                  type="text"
+                  className="app-touch-target"
+                  aria-label="Chuyển tới tìm kiếm thiết bị"
+                  icon={<Search size={17} />}
+                  onClick={() => navigate('/admin/devices')}
+                />
+              </Tooltip>
+            )}
+
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: 8,
                 minWidth: 0,
-                maxWidth: isDesktop ? 280 : 150,
+                maxWidth: isDesktop ? 230 : 120,
               }}
             >
-              {screens.sm !== false && (
-                <>
-                  <Avatar
-                    size={32}
-                    style={{
-                      backgroundColor: '#0F766E',
-                      color: '#FFFFFF',
-                      fontWeight: 600,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {avatarInitial}
-                  </Avatar>
-                  <div style={{ minWidth: 0, lineHeight: 1.25 }}>
-                    <div
-                      style={{
-                        fontSize: 13,
-                        fontWeight: 600,
-                        color: 'var(--text-primary)',
-                      }}
-                      className="safe-truncate"
-                      title={user?.full_name || user?.username}
-                    >
-                      {user?.full_name || 'Nhân sự'}
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }} className="safe-truncate">
-                      {roleInfo.label || 'Tài khoản nội bộ'}
-                    </div>
-                  </div>
-                </>
-              )}
-              <Tag
-                color={roleInfo.tagColor}
-                style={{ marginInlineEnd: 0, fontWeight: 600, flexShrink: 0 }}
+              <Avatar
+                size={32}
+                style={{
+                  backgroundColor: '#0F766E',
+                  color: '#FFFFFF',
+                  fontWeight: 600,
+                  flexShrink: 0,
+                }}
               >
-                {roleInfo.shortLabel}
-              </Tag>
+                {avatarInitial}
+              </Avatar>
+              {screens.sm !== false && (
+                <div style={{ minWidth: 0, lineHeight: 1.25 }}>
+                  <div
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: 'var(--text-primary)',
+                    }}
+                    className="safe-truncate"
+                    title={user?.full_name || user?.username}
+                  >
+                    {user?.full_name || 'Nhân sự'}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }} className="safe-truncate">
+                    {roleInfo.label || 'Tài khoản nội bộ'}
+                  </div>
+                </div>
+              )}
             </div>
 
-            <Button
-              className="app-touch-target interactive-surface"
-              icon={<LogOut size={15} />}
-              onClick={() => logout(null)}
-              aria-label="Đăng xuất khỏi hệ thống"
-            >
-              {screens.sm !== false ? 'Đăng xuất' : null}
-            </Button>
+            <Tooltip title={screens.sm === false ? 'Đăng xuất' : undefined}>
+              <Button
+                className="app-touch-target interactive-surface"
+                icon={<LogOut size={15} />}
+                onClick={() => logout(null)}
+                aria-label="Đăng xuất khỏi hệ thống"
+              >
+                {screens.sm !== false ? 'Đăng xuất' : null}
+              </Button>
+            </Tooltip>
           </div>
         </Header>
 
         <Content
           style={{
-            padding: isDesktop ? 24 : 16,
-            maxWidth: 1360,
+            padding: isDesktop ? '20px 20px 32px' : 16,
+            maxWidth: 1600,
             width: '100%',
             marginInline: 'auto',
           }}
@@ -258,5 +418,13 @@ export function EnterpriseLayout() {
         </Content>
       </Layout>
     </Layout>
+  );
+}
+
+export function EnterpriseLayout() {
+  return (
+    <BreadcrumbProvider>
+      <EnterpriseShellInner />
+    </BreadcrumbProvider>
   );
 }

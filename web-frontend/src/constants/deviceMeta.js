@@ -20,58 +20,107 @@ export const DEVICE_STATUS_META = {
   PENDING_INSPECTION: {
     label: 'Chờ kiểm định',
     tagColor: 'gold',
-    bg: '#FEF3C7',
+    stage: 'INSPECTION',
+    bg: '#FFFBEB',
+    border: '#FDE68A',
     text: '#92400E',
   },
   INSPECTING: {
     label: 'Đang kiểm định',
     tagColor: 'processing',
-    bg: '#E0F2FE',
-    text: '#075985',
+    stage: 'INSPECTION',
+    bg: '#F0F9FF',
+    border: '#BAE6FD',
+    text: '#0369A1',
   },
   WAITING_APPROVAL: {
     label: 'Chờ duyệt xuất kho',
     tagColor: 'orange',
-    bg: '#FFEDD5',
-    text: '#9A3412',
+    stage: 'PROCESSING',
+    bg: '#FFFBEB',
+    border: '#FDE68A',
+    text: '#92400E',
   },
   REFURBISHING: {
     label: 'Đang thay linh kiện',
-    tagColor: 'warning',
-    bg: '#FEF9C3',
-    text: '#854D0E',
+    tagColor: 'processing',
+    stage: 'PROCESSING',
+    bg: '#F0F9FF',
+    border: '#BAE6FD',
+    text: '#0369A1',
   },
   LOCKED: {
     label: 'Đã khóa phiếu',
     tagColor: 'cyan',
-    bg: '#CCFBF1',
-    text: '#115E59',
+    stage: 'PROCESSING',
+    bg: '#F0FDFA',
+    border: '#99F6E4',
+    text: '#0F766E',
   },
   READY_FOR_SALE: {
     label: 'Sẵn sàng bán',
     tagColor: 'success',
-    bg: '#DCFCE7',
-    text: '#166534',
+    stage: 'SALES',
+    bg: '#ECFDF5',
+    border: '#A7F3D0',
+    text: '#15803D',
   },
   SOLD: {
     label: 'Đã bán lẻ',
     tagColor: 'green',
+    stage: 'SALES',
     bg: '#D1FAE5',
+    border: '#6EE7B7',
     text: '#065F46',
   },
   IN_WARRANTY: {
     label: 'Đang bảo hành',
-    tagColor: 'error',
-    bg: '#FEE2E2',
-    text: '#991B1B',
+    tagColor: 'geekblue',
+    stage: 'AFTER_SALES',
+    bg: '#EEF2FF',
+    border: '#C7D2FE',
+    text: '#3730A3',
   },
   RETURNED_TO_SELLER: {
     label: 'Đã hoàn trả khách',
-    tagColor: 'default',
-    bg: '#F1F5F9',
-    text: '#475569',
+    tagColor: 'error',
+    stage: 'AFTER_SALES',
+    bg: '#FEF2F2',
+    border: '#FECACA',
+    text: '#B91C1C',
   },
 };
+
+/**
+ * 4 nhóm giai đoạn vận hành dùng cho thanh lọc 2 tầng trên Danh sách thiết bị.
+ */
+export const DEVICE_STAGE_GROUPS = [
+  {
+    key: 'ALL',
+    label: 'Tất cả',
+    statuses: [],
+  },
+  {
+    key: 'INSPECTION',
+    label: 'Kiểm định',
+    statuses: ['PENDING_INSPECTION', 'INSPECTING'],
+  },
+  {
+    key: 'PROCESSING',
+    label: 'Xử lý & Kho',
+    statuses: ['WAITING_APPROVAL', 'REFURBISHING', 'LOCKED'],
+  },
+  {
+    key: 'SALES',
+    label: 'Bán hàng',
+    statuses: ['READY_FOR_SALE', 'SOLD'],
+  },
+  {
+    key: 'AFTER_SALES',
+    label: 'Hậu mãi & Trả',
+    statuses: ['IN_WARRANTY', 'RETURNED_TO_SELLER'],
+  },
+];
 
 export const REQUIRED_IMAGE_ANGLE_META = {
   FRONT: 'Mặt trước',
@@ -298,6 +347,64 @@ export const COMMON_DEVICE_COLORS = [
   'Vàng đồng',
   'Xám',
 ];
+
+export const MODEL_BRAND_COLOR_PRESETS = {
+  APPLE_PHONE_PRO: [
+    'Titan tự nhiên',
+    'Titan xanh',
+    'Titan trắng',
+    'Titan đen',
+    'Đen không gian',
+    'Tím đậm',
+    'Vàng đồng',
+    'Bạc',
+  ],
+  APPLE_IPAD: [
+    'Xám không gian',
+    'Ánh sao',
+    'Xanh dương',
+    'Hồng',
+    'Bạc',
+  ],
+  SAMSUNG: [
+    'Đen Phantom',
+    'Kem',
+    'Xanh Botanic',
+    'Xám Titan',
+    'Bạc',
+  ],
+  XIAOMI: [
+    'Đen mờ',
+    'Trắng ngọc',
+    'Xanh ngọc bích',
+    'Xám đá',
+  ],
+  DEFAULT: COMMON_DEVICE_COLORS,
+};
+
+/**
+ * Trả danh sách chip màu phù hợp với hãng / dòng máy vừa chọn ở Form tiếp nhận.
+ */
+export function getColorPresetsForModel(model) {
+  if (!model) {
+    return MODEL_BRAND_COLOR_PRESETS.DEFAULT;
+  }
+  const brand = String(model.brand || '').toLowerCase();
+  const name = String(model.model_name || '').toLowerCase();
+  if (brand.includes('apple')) {
+    if (model.device_type === 'TABLET_SIM' || name.includes('ipad')) {
+      return MODEL_BRAND_COLOR_PRESETS.APPLE_IPAD;
+    }
+    return MODEL_BRAND_COLOR_PRESETS.APPLE_PHONE_PRO;
+  }
+  if (brand.includes('samsung') || name.includes('galaxy')) {
+    return MODEL_BRAND_COLOR_PRESETS.SAMSUNG;
+  }
+  if (brand.includes('xiaomi') || name.includes('redmi') || name.includes('poco')) {
+    return MODEL_BRAND_COLOR_PRESETS.XIAOMI;
+  }
+  return MODEL_BRAND_COLOR_PRESETS.DEFAULT;
+}
 
 const vndFormatter = new Intl.NumberFormat('vi-VN', {
   style: 'currency',

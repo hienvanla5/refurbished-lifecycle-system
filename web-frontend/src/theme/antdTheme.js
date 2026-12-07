@@ -2,12 +2,13 @@ export const antdTheme = {
   token: {
     colorPrimary: '#0F766E',
     colorInfo: '#0284C7',
-    colorSuccess: '#15803D',
-    colorWarning: '#B45309',
+    colorSuccess: '#16A34A',
+    colorWarning: '#D97706',
     colorError: '#DC2626',
     colorTextBase: '#0F172A',
     colorTextSecondary: '#475569',
-    colorBgLayout: '#F8FAFC',
+    colorTextPlaceholder: '#64748B',
+    colorBgLayout: '#F1F5F9',
     colorBgContainer: '#FFFFFF',
     colorBorder: '#E2E8F0',
     colorBorderSecondary: '#E2E8F0',
@@ -20,7 +21,7 @@ export const antdTheme = {
   },
   components: {
     Layout: {
-      bodyBg: '#F8FAFC',
+      bodyBg: '#F1F5F9',
       headerBg: '#FFFFFF',
       siderBg: '#0F172A',
       triggerBg: '#1E293B',
@@ -33,9 +34,18 @@ export const antdTheme = {
       darkItemSelectedBg: '#0F766E',
       darkItemSelectedColor: '#FFFFFF',
       darkSubMenuItemBg: '#0F172A',
+      darkGroupTitleColor: '#94A3B8',
     },
     Card: {
       paddingLG: 20,
+    },
+    Table: {
+      headerBg: '#F8FAFC',
+      headerColor: '#334155',
+      rowHoverBg: '#F8FAFC',
+      rowSelectedBg: '#F0FDFA',
+      rowSelectedHoverBg: '#CCFBF1',
+      borderColor: '#E2E8F0',
     },
     Button: {
       fontWeight: 500,

@@ -18,8 +18,8 @@ export function IntakeScannerFocusBar({
         gap: 12,
         padding: '12px 14px',
         borderRadius: 10,
-        border: isImei1Focused ? '1px solid #0F766E' : '1px solid var(--border-hairline)',
-        backgroundColor: isImei1Focused ? '#F0FDFA' : 'var(--surface-subtle)',
+        border: isImei1Focused ? '1px solid #7DD3FC' : '1px solid var(--border-hairline)',
+        backgroundColor: isImei1Focused ? '#F0F9FF' : 'var(--surface-subtle)',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, minWidth: 0, flex: '1 1 260px' }}>
@@ -28,7 +28,7 @@ export function IntakeScannerFocusBar({
             width: 34,
             height: 34,
             borderRadius: 8,
-            backgroundColor: isImei1Focused ? '#0F766E' : '#E2E8F0',
+            backgroundColor: isImei1Focused ? '#0284C7' : '#E2E8F0',
             color: isImei1Focused ? '#FFFFFF' : '#334155',
             display: 'grid',
             placeItems: 'center',
@@ -41,37 +41,41 @@ export function IntakeScannerFocusBar({
         <div style={{ minWidth: 0, flex: 1 }}>
           <div
             style={{
-              fontSize: 13,
+              fontSize: 13.5,
               fontWeight: 600,
-              color: 'var(--text-primary)',
+              color: isImei1Focused ? '#0C4A6E' : 'var(--text-primary)',
             }}
           >
             {isImei1Focused
               ? 'Đang chờ quét mã vạch USB vào ô IMEI 1'
-              : 'Bấm nút bên cạnh (hoặc phím F2) để quét nhanh IMEI 1'}
+              : 'Nhấn F2 hoặc bấm nút bên cạnh để quét nhanh IMEI 1'}
           </div>
           <div
             style={{
-              fontSize: 12,
-              color: 'var(--text-secondary)',
-              marginTop: 3,
+              fontSize: 12.5,
+              color: isImei1Focused ? '#0369A1' : 'var(--text-secondary)',
+              marginTop: 2,
               lineHeight: 1.45,
               overflowWrap: 'anywhere',
             }}
           >
             {lastScanNotice ||
-              'Bấm cò máy quét trên tem IMEI, hệ thống tự điền số và nhảy sang ô tiếp theo.'}
+              'Quét tem IMEI bằng đầu đọc USB, hệ thống tự điền 15 số và chuyển sang ô tiếp theo.'}
           </div>
         </div>
       </div>
 
       <Button
-        type={isImei1Focused ? 'default' : 'primary'}
+        type="default"
         size="small"
         icon={<Keyboard size={14} />}
         onClick={onFocusImei1}
         className="app-touch-target"
-        style={{ flexShrink: 0 }}
+        style={{
+          flexShrink: 0,
+          borderColor: isImei1Focused ? '#7DD3FC' : undefined,
+          color: isImei1Focused ? '#0369A1' : undefined,
+        }}
       >
         Quét IMEI 1 (F2)
       </Button>

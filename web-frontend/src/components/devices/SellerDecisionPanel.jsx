@@ -496,6 +496,7 @@ export function SellerDecisionPanel({
         backgroundColor: '#FFFFFF',
         border: '1px solid var(--border-hairline)',
         borderRadius: 12,
+        boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
         padding: 20,
         display: 'flex',
         flexDirection: 'column',
@@ -600,28 +601,40 @@ export function SellerDecisionPanel({
           }
         />
       ) : sellerAgreed === true ? (
-        <Alert
-          type="success"
-          showIcon
-          icon={<CheckCircle2 size={18} />}
-          title={committedDecision?.hint || 'Người bán đã đồng ý giá thu mua'}
-          description={
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span>
-                {effectiveDeviceStatus === 'WAITING_APPROVAL'
-                  ? requiresRefurbish
-                    ? 'Hồ sơ đang chờ Quản trị viên duyệt xuất kho linh kiện để sửa chữa.'
-                    : 'Không cần thay linh kiện; hồ sơ đang chờ Quản trị viên chốt giá và khóa phiếu.'
-                  : 'Đã hoàn tất bước thỏa thuận giá thu mua với người bán.'}
-              </span>
-              {recordedSellerNote ? (
-                <span style={{ color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>
-                  Ghi chú tại quầy: {recordedSellerNote}
-                </span>
-              ) : null}
-            </div>
-          }
-        />
+        <div
+          data-testid="seller-agreed-strip"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: '6px 10px',
+            padding: '10px 14px',
+            borderRadius: 10,
+            border: '1px solid #A7F3D0',
+            backgroundColor: '#ECFDF5',
+            color: '#065F46',
+            fontSize: 13.5,
+            lineHeight: 1.45,
+          }}
+        >
+          <CheckCircle2 size={16} color="#16A34A" style={{ flexShrink: 0 }} aria-hidden="true" />
+          <span style={{ fontWeight: 600 }}>
+            {committedDecision?.hint || 'Người bán đã đồng ý giá thu mua'}
+          </span>
+          {effectiveDeviceStatus === 'WAITING_APPROVAL' ? (
+            <span style={{ color: '#047857', fontSize: 13 }}>
+              ·{' '}
+              {requiresRefurbish
+                ? 'Chờ Quản trị viên duyệt xuất kho linh kiện'
+                : 'Không cần thay linh kiện — chờ chốt giá & khóa hồ sơ'}
+            </span>
+          ) : null}
+          {recordedSellerNote ? (
+            <span style={{ color: '#047857', fontSize: 13, overflowWrap: 'anywhere' }}>
+              · Ghi chú: {recordedSellerNote}
+            </span>
+          ) : null}
+        </div>
       ) : sellerAgreed === false ? (
         <Alert
           type="warning"
@@ -964,6 +977,60 @@ export function SellerDecisionPanel({
               })}
             </div>
           ) : null}
+        </div>
+      ) : null}
+
+      {Array.isArray(device.replacements) && device.replacements.length > 0 ? (
+        <div
+          data-testid="integrated-replacements-block"
+          style={{
+            borderTop: '1px solid var(--border-hairline)',
+            paddingTop: 14,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ fontWeight: 600, fontSize: 14, color: 'var(--text-primary)' }}>
+              Linh kiện xuất kho &amp; thay thế ({device.replacements.length})
+            </span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {device.replacements.map((rep) => (
+              <div
+                key={rep.replacement_id}
+                style={{
+                  border: '1px solid var(--border-hairline)',
+                  backgroundColor: '#F8FAFC',
+                  borderRadius: 9,
+                  padding: '9px 12px',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                }}
+              >
+                <div style={{ minWidth: 0, flex: '1 1 220px' }}>
+                  <div style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>
+                    {rep.part_name}{' '}
+                    <span className="mono-nowrap" style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)' }}>
+                      ({rep.part_code})
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                    Duyệt xuất: {rep.approved_by_name || 'Quản trị viên'} · Lắp đặt:{' '}
+                    {rep.replaced_by_name || 'Đang chờ kỹ thuật viên'} ·{' '}
+                    <span className="tabular-nums">{formatDateTimeVi(rep.replaced_at)}</span>
+                  </div>
+                </div>
+                <span className="tabular-nums" style={{ fontWeight: 700, fontSize: 13.5, color: '#0F766E', whiteSpace: 'nowrap' }}>
+                  {formatVnd(rep.unit_cost_snapshot)} × {rep.quantity}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       ) : null}
     </section>

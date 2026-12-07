@@ -264,23 +264,21 @@ class DeviceRepository:
         session: Session,
         *,
         status: DeviceStatus | None = None,
+        statuses: list[DeviceStatus] | None = None,
         search: str | None = None,
         ready_for_inspection_queue: bool = False,
+        sort_by: str = "created_at",
+        sort_dir: str = "desc",
         page: int = 1,
         page_size: int = 20,
-    ) -> tuple[list[Device], int]:
-        """Truy vấn danh sách thiết bị phân trang, lọc 9 trạng thái và tìm IMEI/Serial."""
-        conditions = []
-        if status is not None:
-            conditions.append(Device.status == status.value)
-        if ready_for_inspection_queue:
-            conditions.append(Device.status == DeviceStatus.PENDING_INSPECTION.value)
-            conditions.append(Device.device_id.in_(cls._ready_for_inspection_device_ids_subquery()))
+    ) -> tuple[list[Device], int, int, dict[str, int]]:
+        """Truy vấn danh sách thiết bị phân trang, đếm trạng thái, lọc nhóm & sắp xếp."""
+        search_conditions = []
         if search:
             cleaned = search.strip()
             if cleaned:
                 pattern = f"%{cls._escape_like_keyword(cleaned)}%"
-                conditions.append(
+                search_conditions.append(
                     or_(
                         Device.imei_1.ilike(pattern, escape="\\"),
                         Device.imei_2.ilike(pattern, escape="\\"),
@@ -289,10 +287,95 @@ class DeviceRepository:
                     )
                 )
 
+        # 1 truy vấn GROUP BY status nhẹ trên phạm vi search hiện tại (tận dụng idx_devices_status)
+        status_counts: dict[str, int] = {st.value: 0 for st in DeviceStatus}
+        group_stmt = (
+            select(Device.status, func.count())
+            .where(*search_conditions)
+            .group_by(Device.status)
+        )
+        all_total = 0
+        for status_val, cnt in session.execute(group_stmt).all():
+            count_int = int(cnt or 0)
+            status_counts[str(status_val)] = count_int
+            all_total += count_int
+
+        conditions = list(search_conditions)
+        status_values: list[str] = []
+        if status is not None:
+            status_values.append(status.value)
+        if statuses:
+            for st in statuses:
+                if st.value not in status_values:
+                    status_values.append(st.value)
+        if len(status_values) == 1:
+            conditions.append(Device.status == status_values[0])
+        elif len(status_values) > 1:
+            conditions.append(Device.status.in_(status_values))
+
+        if ready_for_inspection_queue:
+            conditions.append(Device.status == DeviceStatus.PENDING_INSPECTION.value)
+            conditions.append(Device.device_id.in_(cls._ready_for_inspection_device_ids_subquery()))
+
         count_stmt = select(func.count()).select_from(Device).where(*conditions)
         total = int(session.scalar(count_stmt) or 0)
         if total == 0:
-            return [], 0
+            return [], 0, all_total, status_counts
+
+        is_asc = sort_dir == "asc"
+        if sort_by == "latest_score":
+            latest_score_subq = (
+                select(InspectionRecord.overall_score)
+                .where(InspectionRecord.device_id == Device.device_id)
+                .order_by(InspectionRecord.created_at.desc(), InspectionRecord.record_id.desc())
+                .limit(1)
+                .scalar_subquery()
+            )
+            order_clauses = [
+                latest_score_subq.asc().nulls_last()
+                if is_asc
+                else latest_score_subq.desc().nulls_last(),
+                Device.created_at.desc(),
+                Device.device_id.desc(),
+            ]
+        elif sort_by == "price":
+            latest_price_subq = (
+                select(
+                    func.coalesce(
+                        InspectionRecord.final_retail_price,
+                        InspectionRecord.suggested_price,
+                    )
+                )
+                .where(InspectionRecord.device_id == Device.device_id)
+                .order_by(InspectionRecord.created_at.desc(), InspectionRecord.record_id.desc())
+                .limit(1)
+                .scalar_subquery()
+            )
+            base_price_subq = (
+                select(DeviceModel.base_market_price)
+                .where(DeviceModel.model_id == Device.model_id)
+                .limit(1)
+                .scalar_subquery()
+            )
+            effective_price = func.coalesce(latest_price_subq, base_price_subq)
+            order_clauses = [
+                effective_price.asc().nulls_last()
+                if is_asc
+                else effective_price.desc().nulls_last(),
+                Device.created_at.desc(),
+                Device.device_id.desc(),
+            ]
+        elif sort_by == "status":
+            order_clauses = [
+                Device.status.asc() if is_asc else Device.status.desc(),
+                Device.created_at.desc(),
+                Device.device_id.desc(),
+            ]
+        else:
+            order_clauses = [
+                Device.created_at.asc() if is_asc else Device.created_at.desc(),
+                Device.device_id.asc() if is_asc else Device.device_id.desc(),
+            ]
 
         stmt = (
             select(Device)
@@ -301,14 +384,15 @@ class DeviceRepository:
                 joinedload(Device.seller),
                 selectinload(Device.images),
                 selectinload(Device.inspection_records),
+                selectinload(Device.replacement_histories),
             )
             .where(*conditions)
-            .order_by(Device.created_at.desc(), Device.device_id.desc())
+            .order_by(*order_clauses)
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
         devices = list(session.scalars(stmt).unique().all())
-        return devices, total
+        return devices, total, all_total, status_counts
 
     @staticmethod
     def get_device_with_lifecycle(session: Session, device_id: str) -> Device | None:

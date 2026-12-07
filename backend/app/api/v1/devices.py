@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, Depends, File, Form, Path, Query, UploadFile
 from fastapi import status as http_status
@@ -96,6 +96,10 @@ def list_devices(
         DeviceStatus | None,
         Query(description="Lọc theo 1 trong 9 trạng thái vòng đời (BR-02)"),
     ] = None,
+    statuses: Annotated[
+        list[DeviceStatus] | None,
+        Query(description="Lọc theo nhiều trạng thái thuộc 1 nhóm giai đoạn vận hành"),
+    ] = None,
     search: Annotated[
         str | None,
         Query(
@@ -111,6 +115,14 @@ def list_devices(
             )
         ),
     ] = False,
+    sort_by: Annotated[
+        Literal["created_at", "latest_score", "price", "status"],
+        Query(description="Trường sắp xếp danh sách (created_at, latest_score, price, status)"),
+    ] = "created_at",
+    sort_dir: Annotated[
+        Literal["asc", "desc"],
+        Query(description="Chiều sắp xếp (asc hoặc desc)"),
+    ] = "desc",
     page: Annotated[
         int,
         Query(ge=1, description="Số trang cần lấy (bắt đầu từ 1)"),
@@ -125,8 +137,11 @@ def list_devices(
     list_payload = DeviceService.list_devices(
         db,
         status=status,
+        statuses=statuses,
         search=search,
         ready_for_inspection_queue=ready_for_inspection_queue,
+        sort_by=sort_by,
+        sort_dir=sort_dir,
         page=page,
         page_size=page_size,
     )

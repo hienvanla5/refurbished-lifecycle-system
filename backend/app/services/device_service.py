@@ -510,17 +510,23 @@ class DeviceService:
         session: Session,
         *,
         status: DeviceStatus | None = None,
+        statuses: list[DeviceStatus] | None = None,
         search: str | None = None,
         ready_for_inspection_queue: bool = False,
+        sort_by: str = "created_at",
+        sort_dir: str = "desc",
         page: int = 1,
         page_size: int = 20,
     ) -> DeviceListPayload:
-        """Liệt kê danh sách thiết bị phân trang, lọc 9 trạng thái, tìm IMEI/Serial."""
-        devices, total = DeviceRepository.list_devices(
+        """Liệt kê danh sách thiết bị phân trang, đếm 9 trạng thái, lọc nhóm & sắp xếp."""
+        devices, total, all_total, status_counts = DeviceRepository.list_devices(
             session,
             status=status,
+            statuses=statuses,
             search=search,
             ready_for_inspection_queue=ready_for_inspection_queue,
+            sort_by=sort_by,
+            sort_dir=sort_dir,
             page=page,
             page_size=page_size,
         )
@@ -531,6 +537,9 @@ class DeviceService:
                 present_types
             )
             latest_record = cls._pick_latest_inspection(device.inspection_records)
+            replacement_count = sum(
+                int(rep.quantity or 1) for rep in device.replacement_histories
+            )
             items.append(
                 DeviceListItemPayload(
                     device_id=device.device_id,
@@ -557,6 +566,13 @@ class DeviceService:
                     latest_score=(
                         latest_record.overall_score if latest_record is not None else None
                     ),
+                    latest_suggested_price=(
+                        latest_record.suggested_price if latest_record is not None else None
+                    ),
+                    latest_final_retail_price=(
+                        latest_record.final_retail_price if latest_record is not None else None
+                    ),
+                    replacement_count=replacement_count,
                     created_at=device.created_at,
                     updated_at=device.updated_at,
                     device_model=DeviceModelSummaryPayload.model_validate(device.device_model),
@@ -568,6 +584,8 @@ class DeviceService:
         return DeviceListPayload(
             items=items,
             total=total,
+            all_total=all_total,
+            status_counts=status_counts,
             page=page,
             page_size=page_size,
             total_pages=total_pages,
