@@ -97,7 +97,7 @@ export const ADMIN_NAV_ITEMS = [
     label: 'Bán lẻ & Hóa đơn',
     iconName: 'ReceiptText',
     roles: ['SALESPERSON', 'ADMIN'],
-    phaseStatus: 'Đang phát triển',
+    phaseStatus: 'Sẵn sàng',
     description: 'Lập hóa đơn bán lẻ thiết bị đã hoàn tất kiểm định và kích hoạt bảo hành.',
   },
   {
@@ -108,7 +108,7 @@ export const ADMIN_NAV_ITEMS = [
     label: 'Bảo hành điện tử',
     iconName: 'Wrench',
     roles: ['SALESPERSON', 'ADMIN'],
-    phaseStatus: 'Đang phát triển',
+    phaseStatus: 'Sẵn sàng',
     description: 'Tra cứu hạn bảo hành theo IMEI hoặc QR, lập phiếu và theo dõi sửa chữa.',
   },
   {

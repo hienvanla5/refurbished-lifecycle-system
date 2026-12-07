@@ -356,11 +356,36 @@ class LifecycleTimelineService:
         device: Device,
         audit_logs: Sequence[AuditLog],
     ) -> None:
+        ticket_ids = {ticket.ticket_id for ticket in device.warranty_tickets}
+        closed_ticket_ids = {
+            ticket.ticket_id for ticket in device.warranty_tickets if ticket.closed_at is not None
+        }
         for log in audit_logs:
             if (
                 log.action == "DEVICE_RECEIVE"
                 and log.entity_name == "devices"
                 and log.entity_id == device.device_id
+            ):
+                continue
+            if (
+                log.action == "SALE_INVOICE_CREATE"
+                and device.sales_invoice is not None
+                and log.entity_name == "sales_invoices"
+                and log.entity_id == device.sales_invoice.invoice_id
+            ):
+                continue
+            if (
+                log.action == "WARRANTY_TICKET_CREATE"
+                and log.entity_name == "warranty_tickets"
+                and log.entity_id in ticket_ids
+            ):
+                continue
+            if (
+                log.action == "WARRANTY_TICKET_UPDATE"
+                and log.entity_name == "warranty_tickets"
+                and log.entity_id in closed_ticket_ids
+                and isinstance(log.payload_json, dict)
+                and log.payload_json.get("to_status") in ("COMPLETED", "REJECTED")
             ):
                 continue
 
@@ -369,6 +394,16 @@ class LifecycleTimelineService:
                 img_type = payload.get("image_type", "")
                 title = f"Tải ảnh thiết bị ({img_type})"
                 description = f"Lưu ảnh {img_type} vào hệ thống ({payload.get('image_url', '')})"
+            elif log.action == "WARRANTY_TICKET_UPDATE" and payload:
+                ticket_code = payload.get("ticket_code", "")
+                to_status = payload.get("to_status", "")
+                title = f"Cập nhật phiếu bảo hành ({ticket_code} — {to_status})".strip()
+                actor_label = log.actor.full_name if log.actor else log.actor_id
+                note = payload.get("resolution_note")
+                description = (
+                    f"{actor_label} chuyển trạng thái bảo hành sang {to_status}"
+                    + (f": {note}" if note else "")
+                )
             else:
                 title = _AUDIT_ACTION_TITLES.get(
                     log.action, f"Nhật ký thao tác: {log.action}"

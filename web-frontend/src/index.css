@@ -158,6 +158,7 @@ textarea::placeholder,
 
 .intake-segmented-wrap {
   max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
 }
 
@@ -1106,11 +1107,198 @@ textarea::placeholder,
   scroll-margin-top: 124px;
 }
 
+/* Retail Sales (WEB-016) & E-Warranty (WEB-017/018) layouts */
+.sales-workspace-grid,
+.warranty-lookup-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.95fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.sales-summary-rail {
+  min-width: 0;
+}
+
+@media (min-width: 1025px) {
+  .sales-summary-rail {
+    position: sticky;
+    top: 76px;
+  }
+}
+
+.sales-device-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 330px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.sales-device-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-hairline);
+  background-color: #ffffff;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  transition:
+    border-color 150ms var(--ease-out-fast),
+    background-color 150ms var(--ease-out-fast),
+    transform 120ms var(--ease-out-fast);
+}
+
+.sales-device-option.is-selected {
+  border-color: var(--accent-primary);
+  background-color: #f0fdfa;
+}
+
+.sales-device-option:active {
+  transform: scale(0.992);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sales-device-option:hover:not(.is-selected) {
+    border-color: var(--border-strong);
+    background-color: #f8fafc;
+  }
+}
+
+.sales-form-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+.sales-payment-radio-group {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+@media (max-width: 520px) {
+  .sales-device-option {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .sales-payment-radio-group .ant-radio-button-wrapper {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+}
+
+.sales-receipt-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.sales-meta-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+}
+
+.warranty-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline);
+  background-color: #ffffff;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--ease-out-fast),
+    border-color 140ms var(--ease-out-fast),
+    color 140ms var(--ease-out-fast);
+}
+
+.warranty-filter-pill.is-active {
+  background-color: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.warranty-filter-count {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  background-color: rgba(15, 23, 42, 0.07);
+}
+
+.warranty-filter-pill.is-active .warranty-filter-count {
+  background-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .warranty-filter-pill:hover:not(.is-active) {
+    background-color: #f8fafc;
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+}
+
+.warranty-history-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-hairline);
+  background-color: #ffffff;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  transition:
+    border-color 150ms var(--ease-out-fast),
+    background-color 150ms var(--ease-out-fast);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .warranty-history-row:hover {
+    border-color: var(--accent-primary);
+    background-color: #f8fafc;
+  }
+}
+
+@media (max-width: 1024px) {
+  .sales-workspace-grid,
+  .warranty-lookup-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .sales-form-two-col,
+  .sales-receipt-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .recent-receipt-card,
   .recent-receipt-card .recent-receipt-chevron,
   .devices-stage-tab,
-  .detail-section-nav-btn {
+  .detail-section-nav-btn,
+  .sales-device-option,
+  .warranty-filter-pill,
+  .warranty-history-row {
     transition: none;
   }
   .recent-receipt-card:hover .recent-receipt-chevron {
