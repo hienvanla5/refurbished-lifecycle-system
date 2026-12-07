@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
                 InspectionNavHost(
                     authViewModel = authViewModel,
                     deviceRepository = appContainer.deviceRepository,
+                    inspectionRepository = appContainer.inspectionRepository,
                 )
             }
         }

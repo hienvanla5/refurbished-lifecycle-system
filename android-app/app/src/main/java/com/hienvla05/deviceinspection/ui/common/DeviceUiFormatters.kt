@@ -1,5 +1,9 @@
 package com.hienvla05.deviceinspection.ui.common
 
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -9,7 +13,8 @@ import java.util.Locale
 
 object DeviceUiFormatters {
 
-    private val shortDateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm · dd/MM", Locale.forLanguageTag("vi-VN"))
+    private val vietnamLocale = Locale.forLanguageTag("vi-VN")
+    private val shortDateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm · dd/MM", vietnamLocale)
 
     fun statusLabel(status: String?): String = when (status) {
         "PENDING_INSPECTION" -> "Chờ kiểm định"
@@ -22,6 +27,39 @@ object DeviceUiFormatters {
         "IN_WARRANTY" -> "Đang bảo hành"
         "RETURNED_TO_SELLER" -> "Đã hoàn trả khách"
         else -> "Đang xử lý"
+    }
+
+    fun gradeLabel(grade: String?): String = when (grade?.uppercase()) {
+        "A" -> "Hạng A"
+        "B" -> "Hạng B"
+        "C" -> "Hạng C"
+        "REJECTED" -> "Không đạt thu mua"
+        else -> "Chưa phân hạng"
+    }
+
+    fun gradeShortLabel(grade: String?): String = when (grade?.uppercase()) {
+        "A" -> "Hạng A"
+        "B" -> "Hạng B"
+        "C" -> "Hạng C"
+        "REJECTED" -> "Không đạt"
+        else -> "—"
+    }
+
+    fun partCategoryLabel(category: String?): String = when (category?.uppercase()) {
+        "PIN" -> "Pin"
+        "MAN_HINH" -> "Màn hình"
+        "CAMERA" -> "Camera"
+        "IC_BO_MACH" -> "Bo mạch & IC"
+        "CONG_SAC" -> "Cổng sạc"
+        "AM_THANH" -> "Âm thanh"
+        else -> "Linh kiện khác"
+    }
+
+    fun resultStatusLabel(resultStatus: String?): String = when (resultStatus?.uppercase()) {
+        "PASS" -> "Đạt chuẩn"
+        "DEGRADED" -> "Hao mòn"
+        "FAIL_REPLACE" -> "Cần thay"
+        else -> "Chưa chấm"
     }
 
     fun deviceTypeLabel(deviceType: String?): String = when (deviceType) {
@@ -42,6 +80,25 @@ object DeviceUiFormatters {
     fun formatMissingAngles(missingTypes: List<String>): String {
         if (missingTypes.isEmpty()) return ""
         return missingTypes.joinToString(", ") { imageAngleLabel(it) }
+    }
+
+    fun formatVnd(rawAmount: String?): String {
+        val parsed = rawAmount?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            runCatching { BigDecimal(it) }.getOrNull()
+        } ?: return "0 ₫"
+        return formatVnd(parsed)
+    }
+
+    fun formatVnd(amount: BigDecimal): String {
+        val normalized = amount.setScale(2, RoundingMode.HALF_UP)
+        val symbols = DecimalFormatSymbols(vietnamLocale).apply {
+            groupingSeparator = '.'
+            decimalSeparator = ','
+        }
+        val hasFraction = normalized.remainder(BigDecimal.ONE).compareTo(BigDecimal.ZERO) != 0
+        val pattern = if (hasFraction) "#,##0.00" else "#,##0"
+        val formatter = DecimalFormat(pattern, symbols)
+        return "${formatter.format(normalized)} ₫"
     }
 
     fun formatModelHeadline(brand: String, modelName: String, storageCapacity: String): String {

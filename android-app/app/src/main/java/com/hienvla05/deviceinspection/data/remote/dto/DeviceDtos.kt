@@ -80,6 +80,7 @@ data class DeviceDetailDto(
     @SerializedName("updated_at") val updatedAt: String,
     @SerializedName("device_model") val deviceModel: DeviceModelSummaryDto,
     @SerializedName("images") val images: List<DeviceImageItemDto> = emptyList(),
+    @SerializedName("latest_inspection") val latestInspection: DeviceInspectionSummaryDto? = null,
 )
 
 data class StartInspectionPayloadDto(

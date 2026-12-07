@@ -61,3 +61,12 @@ val ErrorDark = Color(0xFFFCA5A5)
 val OnErrorDark = Color(0xFF7F1D1D)
 val ErrorContainerDark = Color(0xFF7F1D1D)
 val OnErrorContainerDark = Color(0xFFFEE2E2)
+
+// Semantic Warning / Degraded / Low-Stock Amber tokens (WCAG AA/AAA Light & Dark)
+val WarningAccentLight = Color(0xFFD97706)
+val WarningContainerLight = Color(0xFFFEF3C7)
+val OnWarningContainerLight = Color(0xFF92400E)
+
+val WarningAccentDark = Color(0xFFFBBF24)
+val WarningContainerDark = Color(0xFF451A03)
+val OnWarningContainerDark = Color(0xFFFDE68A)
