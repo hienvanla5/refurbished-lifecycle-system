@@ -32,5 +32,7 @@ Chạy checklist này trước khi đánh dấu bất kỳ Task ID nào là `DON
 - [ ] **Đồng bộ Hợp đồng & Tài liệu:**
   - Nếu đổi API Backend: đã chạy `make export-openapi && make validate-specs` cập nhật và kiểm tra `docs/specs/openapi.json`.
   - Đã chạy lệnh kiểm chứng thực tế (`make test-be` / `make test-web` / `make test-android`) sau lần sửa cuối và cập nhật `docs/STATE.md`.
-- [ ] **Báo cáo & PR cho Reviewer:**
-  - Viết súc tích bằng các gạch đầu dòng ngắn: **nghiệp vụ giải quyết & ngưỡng/quy tắc đã đặt**, kết quả kiểm thử, và **hướng dẫn tự kiểm tra** (lệnh test + test tay qua Swagger `/docs` hoặc `curl`/`Invoke-RestMethod` với API mới).
+- [ ] **Báo cáo cuối task & PR cho Reviewer:**
+  - Tuân thủ đúng **Khung báo cáo 5 mục** trong Mục 6 của `AGENTS.md` và Bước 6–7 của `.agents/skills/implement-task/SKILL.md`.
+  - Đã tự đọc lại Mục 1 (*Hệ thống làm được gì*): mỗi dòng `<= 25` từ, 1 ý, dùng nhãn tiếng Việt như trên UI, không chứa `SELECT`/`FOR UPDATE`, enum DB, tên vai trò in hoa hay mã `BR-`/`TR-` trong câu.
+  - Hướng dẫn tự kiểm tra API chỉ dùng **Swagger UI** (`http://127.0.0.1:8000/docs`, bắt đầu bằng `POST /api/v1/auth/login` → `Authorize`), mọi endpoint mới đã có ví dụ request điền sẵn trong OpenAPI, đầu vào tự đủ (không viết `"giả sử đã có..."`), không viết script `PowerShell`/`curl`, và các ca đồng thời/idempotent/rollback chỉ dẫn thẳng tên test trong `make test-be`.

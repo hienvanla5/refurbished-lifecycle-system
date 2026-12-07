@@ -40,7 +40,7 @@ Khi nhận một `Task ID` (ví dụ `BE-006`, `WEB-004`, `AND-004`, `AI-003`):
 3. Viết code tuân thủ `<module>/AGENTS.md` và viết test tự động ánh xạ 1-1 tới các mã `TC-xx` của Story theo `.agents/skills/write-ac-tests/SKILL.md`.
 4. Chạy lệnh kiểm chứng thực tế cho phân hệ (`make test-be`, `make test-web`, `make test-android`); chỉ hoàn tất khi test pass 100%.
 5. Nếu Backend API đổi route hoặc schema, chạy `make export-openapi && make validate-specs` để cập nhật và kiểm tra `docs/specs/openapi.json`.
-6. Rà soát `.agents/skills/review-guardrails/SKILL.md`, cập nhật `docs/STATE.md` (trạng thái, kết quả test, quyết định mới), kiểm tra `git status` sạch bí mật, báo cáo theo khung ngắn gọn gồm **gạch đầu dòng nghiệp vụ & các ngưỡng/quy tắc vừa đặt**, kết quả test, kèm **hướng dẫn tự kiểm tra**; khi mở PR viết mô tả súc tích theo `.agents/skills/implement-task/SKILL.md`.
+6. Rà soát `.agents/skills/review-guardrails/SKILL.md`, cập nhật `docs/STATE.md` (trạng thái, kết quả test, quyết định mới), kiểm tra `git status` sạch bí mật, viết báo cáo cuối task theo đúng **Mục 6** bên dưới; khi mở PR viết mô tả theo `.agents/skills/implement-task/SKILL.md`.
 
 ## 5. Lệnh kiểm chứng chuẩn (Verification Commands)
 - Khởi động PostgreSQL: `make up-db`
@@ -51,3 +51,18 @@ Khi nhận một `Task ID` (ví dụ `BE-006`, `WEB-004`, `AND-004`, `AI-003`):
 - Kiểm thử Web Frontend: `make test-web` (`npm --prefix web-frontend run lint` + `build`)
 - Kiểm thử Android App: `make test-android` (`android-app\gradlew.bat -p android-app testDebugUnitTest assembleDebug`)
 - Đồng bộ WBS + OpenAPI + Kiểm tra nhanh: `make validate`
+
+## 6. Cách viết báo cáo cuối task
+Mọi báo cáo kết thúc Task ID bắt buộc tuân thủ đúng 5 mục sau:
+1. **Hệ thống làm được gì (cho người không đọc code):** mỗi chức năng 1 khối tối đa 5 dòng (`Ai làm · Điều kiện · Kết quả · Bị chặn khi · Riêng tư` nếu có), mỗi dòng `<= 25` từ, đúng một ý; dùng nhãn tiếng Việt như trên UI (`"Sẵn sàng bán"`, `"Kỹ thuật viên"`), cấm viết enum DB, vai trò in hoa, `SELECT`/`FOR UPDATE` hay `BR-`/`TR-` trong câu (mã quy tắc chỉ ghi trong ngoặc ở cuối khối nếu cần).
+2. **Chi tiết kỹ thuật (`<= 5` dòng):** nêu ngắn gọn khóa dòng, transaction, migration và rủi ro đã xử lý.
+3. **Thay đổi chính:** gom theo thư mục, không liệt kê từng file nếu thay đổi `> 8` file.
+4. **Kết quả kiểm thử:** mỗi lệnh kiểm chứng một dòng kèm số liệu thực tế.
+5. **Cách tự kiểm tra bằng Swagger UI (`http://127.0.0.1:8000/docs`):**
+   - Bước 1 luôn là: `POST /api/v1/auth/login` → copy `data.access_token` → bấm `Authorize` → dán token.
+   - Mỗi endpoint mới phải có ví dụ request điền sẵn trong OpenAPI để reviewer chỉ bấm `Execute`.
+   - Điều kiện đầu vào phải tự đủ: chỉ rõ lấy ID từ đâu (vd `GET /api/v1/devices?statuses=...`) hoặc script seed in ra ID đúng trạng thái; không viết `"giả sử đã có..."`.
+   - Mỗi bước ghi: endpoint · vai trò đăng nhập · body · kết quả kỳ vọng (mã HTTP + trường chính).
+   - Ca không thể thử tay (đồng thời, idempotent, rollback): ghi *"đã có test `<tên test>` trong `make test-be`"*, cấm viết script `PowerShell`/`curl`.
+   - CLI chỉ dùng cho: `make up-db`, `make test-be`, `make test-web`, `make validate-specs`, và khởi động `uvicorn`.
+- **Tự kiểm tra trước khi gửi:** đọc lại Mục 1 — nếu còn `SELECT`, `FOR UPDATE`, enum/vai trò in hoa, `BR-`/`TR-` trong câu hoặc dòng `> 25` từ thì viết lại.

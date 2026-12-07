@@ -38,15 +38,26 @@ description: >-
 5. **Đồng bộ OpenAPI & Tự soát Guardrails:**
    - Nếu có thay đổi Backend routes hoặc Pydantic schemas, chạy `make export-openapi && make validate-specs` để cập nhật và kiểm tra `docs/specs/openapi.json`.
    - Kiểm tra toàn bộ checklist trong `.agents/skills/review-guardrails/SKILL.md`.
-6. **Cập nhật Bộ nhớ & Báo cáo cho Reviewer:**
+6. **Cập nhật Bộ nhớ & Báo cáo cuối task (Khung 5 mục bắt buộc):**
    - Cập nhật trạng thái `<TASK_ID>`, `Last Completed Tasks`, `Next Recommended Tasks`, và kết quả test vào `docs/STATE.md`.
-   - Báo cáo súc tích bằng các gạch đầu dòng ngắn gọn (không viết thành đoạn văn dài), gồm 4 mục:
-     - **Nghiệp vụ & Ngưỡng/Quy tắc đã đặt:** 2–5 gạch đầu dòng ngắn, dễ hiểu — nêu bài toán thực tế giải quyết được (ai dùng, làm được gì) và các con số/ngưỡng mặc định hoặc quy tắc cốt lõi vừa thiết lập (VD: ngưỡng cảnh báo `<= 5`, `timeout 5s`, thứ tự ưu tiên, quy tắc chặn lỗi...).
-     - **Thay đổi chính:** danh sách file tạo/sửa theo nhóm chức năng.
-     - **Kết quả kiểm thử thực tế:** lệnh đã chạy (`make test-be` / `make test-web` / `make test-android`, `make validate-specs`...) và số lượng pass.
-     - **Hướng dẫn Reviewer tự kiểm tra:** 2–5 bước copy-paste chạy được ngay (`make up-db`, migrate/seed nếu có -> test tự động -> thao tác kiểm tra & kết quả kỳ vọng; riêng task **Backend API mới** phải kèm mẫu đăng nhập JWT và lệnh `curl`/`Invoke-RestMethod` hoặc Swagger `/docs`).
+   - Báo cáo cuối task bắt buộc viết theo đúng **5 mục** (khớp Mục 6 của `AGENTS.md`):
+     1. **Hệ thống làm được gì (cho người không đọc code):**
+        - Mỗi chức năng một khối, tối đa 5 dòng: `Ai làm · Điều kiện · Kết quả · Bị chặn khi · (Riêng tư, nếu có)`.
+        - Mỗi dòng `<= 25` từ, chỉ nêu một ý.
+        - Dùng nhãn tiếng Việt như trên UI (`"Sẵn sàng bán"`, `"Kỹ thuật viên"`, `"Đã bán lẻ"`), tuyệt đối không viết enum DB, tên vai trò in hoa, `SELECT`/`FOR UPDATE` hay mã `BR-`/`TR-` trong câu. Mã `BR`/`TR` nếu cần chỉ ghi trong ngoặc ở cuối khối.
+     2. **Chi tiết kỹ thuật (`<= 5` dòng):** tóm tắt khóa dòng, transaction, migration và rủi ro đã xử lý.
+     3. **Thay đổi chính:** gom theo thư mục; không liệt kê từng file nếu số file thay đổi `> 8`.
+     4. **Kết quả kiểm thử:** mỗi lệnh kiểm chứng một dòng kèm số liệu thực tế (`make test-be`, `make test-web`, `make test-android`, `make validate-specs`, Playwright...).
+     5. **Cách tự kiểm tra bằng Swagger UI (`http://127.0.0.1:8000/docs`):**
+        - **Bước 1 luôn là:** `POST /api/v1/auth/login` → copy `data.access_token` → bấm `Authorize` → dán token.
+        - Mỗi endpoint mới phải có ví dụ request điền sẵn trong OpenAPI (`openapi_examples` / `json_schema_extra`) để reviewer chỉ cần bấm `Execute`.
+        - Điều kiện đầu vào phải tự đủ: nêu rõ lấy ID từ đâu (ví dụ `GET /api/v1/devices?statuses=...`) hoặc chạy script seed in ra ID đúng trạng thái; cấm viết `"giả sử đã có..."`.
+        - Mỗi bước ghi đủ: endpoint · vai trò đăng nhập · body · kết quả kỳ vọng (mã HTTP + trường chính).
+        - Ca không thể thử tay (đồng thời, idempotent, rollback): ghi *"đã có test `<tên test>` trong `make test-be`"*, **tuyệt đối KHÔNG viết script `PowerShell` hay `curl`**.
+        - CLI chỉ được dùng cho: `make up-db`, `make test-be`, `make test-web`, `make validate-specs`, và khởi động `uvicorn` (hoặc dev server cho task Web/Android).
+   - **Tự kiểm tra trước khi gửi:** đọc lại toàn bộ Mục 1 — nếu còn bất kỳ từ `SELECT`, `FOR UPDATE`, enum/vai trò in hoa, `BR-`/`TR-` trong câu, hoặc dòng dài `> 25` từ thì bắt buộc viết lại trước khi gửi.
 7. **Mở Pull Request cho Reviewer (khi commit/push xong hoặc được yêu cầu):**
-   - Tạo PR vào `main` với PR Description súc tích bằng gạch đầu dòng ngắn theo 3 mục:
-     - `## Tóm tắt`: 2–4 gạch đầu dòng (mục tiêu Task ID, nghiệp vụ giải quyết & ngưỡng/quy tắc chính nếu có).
-     - `## Hướng dẫn Reviewer tự kiểm tra`: 2–5 bước chạy test tự động + test tay (`curl`/Swagger `/docs`/Web UI/Android) kèm kết quả mong đợi.
-     - `## Kiểm chứng & Checklist`: 1 dòng kết quả test/lint/build thực tế + checkbox ngắn gọn (không lộ `.env`/secret, đã sync `openapi.json` & `docs/STATE.md`).
+   - Tạo PR vào `main` với PR Description súc tích theo 3 mục khớp khung trên:
+     - `## Tóm tắt`: tóm tắt hệ thống làm được gì bằng tiếng Việt tự nhiên (không lộ enum/tên vai trò in hoa/SQL trong câu mô tả nghiệp vụ).
+     - `## Cách tự kiểm tra`: chạy lệnh kiểm chứng CLI chuẩn + thao tác kiểm tra tay trên Swagger UI (`/docs`, bắt đầu từ `POST /api/v1/auth/login` → `Authorize`, không dùng script `PowerShell`/`curl`) và/hoặc Web UI/Android kèm kết quả mong đợi.
+     - `## Kiểm chứng & Checklist`: mỗi lệnh kiểm thử một dòng kèm số liệu + checkbox ngắn gọn (không lộ `.env`/secret, đã sync `openapi.json` & `docs/STATE.md`).
