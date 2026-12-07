@@ -1,11 +1,9 @@
-import { Alert, Button, Empty, Skeleton, Tag, Typography } from 'antd';
-import { RefreshCw } from 'lucide-react';
+import { Alert, Button, Empty, Skeleton, Tooltip, Typography } from 'antd';
+import { ArrowRight, ChevronRight, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import {
-  DEVICE_STATUS_META,
-  formatDateTimeVi,
-} from '../../constants/deviceMeta';
+import { formatDateTimeVi } from '../../constants/deviceMeta';
+import { StatusBadge } from '../common/StatusBadge';
 
 export function RecentReceiptsPanel({
   items,
@@ -14,6 +12,8 @@ export function RecentReceiptsPanel({
   error,
   onReload,
 }) {
+  const safeTotal = Number(totalCount ?? items.length);
+
   return (
     <section
       aria-label="Phiếu tiếp nhận gần đây"
@@ -21,6 +21,7 @@ export function RecentReceiptsPanel({
         backgroundColor: '#FFFFFF',
         border: '1px solid var(--border-hairline)',
         borderRadius: 12,
+        boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
         padding: 20,
         display: 'flex',
         flexDirection: 'column',
@@ -30,7 +31,6 @@ export function RecentReceiptsPanel({
       <div
         style={{
           display: 'flex',
-          flexWrap: 'wrap',
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 10,
@@ -41,19 +41,22 @@ export function RecentReceiptsPanel({
             Phiếu tiếp nhận gần đây
           </Typography.Title>
           <Typography.Text style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            <span className="tabular-nums">{totalCount ?? items.length}</span> thiết bị đã ghi nhận
+            Bấm vào phiếu để mở hồ sơ chi tiết (<span className="tabular-nums">{safeTotal}</span> thiết bị)
           </Typography.Text>
         </div>
 
-        <Button
-          size="small"
-          icon={<RefreshCw size={14} />}
-          loading={loading}
-          onClick={onReload}
-          className="app-touch-target"
-        >
-          Làm mới
-        </Button>
+        <Tooltip title="Tải lại danh sách mới nhất">
+          <Button
+            type="text"
+            size="small"
+            aria-label="Tải lại danh sách phiếu gần đây"
+            icon={<RefreshCw size={15} />}
+            loading={loading}
+            onClick={onReload}
+            className="app-touch-target"
+            style={{ flexShrink: 0 }}
+          />
+        </Tooltip>
       </div>
 
       {error ? (
@@ -69,7 +72,7 @@ export function RecentReceiptsPanel({
           }
         />
       ) : loading && items.length === 0 ? (
-        <Skeleton active paragraph={{ rows: 4 }} />
+        <Skeleton active paragraph={{ rows: 5 }} />
       ) : items.length === 0 ? (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -78,120 +81,122 @@ export function RecentReceiptsPanel({
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {items.map((device) => {
-            const statusMeta = DEVICE_STATUS_META[device.status] || {
-              label: device.status,
-              tagColor: 'default',
-            };
             const modelTitle = device.device_model
               ? `${device.device_model.brand} ${device.device_model.model_name} (${device.device_model.storage_capacity})`
               : 'Thiết bị';
+            const uploadedAngles = device.uploaded_required_image_types?.length || 0;
 
             return (
-              <div
+              <Link
                 key={device.device_id}
-                style={{
-                  border: '1px solid var(--border-hairline)',
-                  borderRadius: 10,
-                  padding: '10px 12px',
-                  backgroundColor: '#FFFFFF',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 6,
-                  minWidth: 0,
-                }}
+                to={`/admin/devices/${device.device_id}`}
+                className="recent-receipt-card"
               >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    minWidth: 0,
-                  }}
-                >
-                  <Link
-                    to={`/admin/devices/${device.device_id}`}
-                    className="mono-code"
+                <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <div
                     style={{
-                      fontWeight: 600,
-                      fontSize: 13,
-                      color: '#0F766E',
-                      minWidth: 0,
-                      textDecoration: 'none',
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 6,
                     }}
                   >
-                    {device.receipt_code}
-                  </Link>
-                  <Tag
-                    color={statusMeta.tagColor}
-                    style={{ margin: 0, whiteSpace: 'nowrap', flexShrink: 0 }}
+                    <span
+                      style={{
+                        fontSize: 13.5,
+                        fontWeight: 600,
+                        color: 'var(--text-primary)',
+                        lineHeight: 1.35,
+                        overflowWrap: 'anywhere',
+                      }}
+                    >
+                      {modelTitle}
+                    </span>
+                    <StatusBadge status={device.status} size="sm" />
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      gap: '4px 10px',
+                      fontSize: 12,
+                      color: 'var(--text-secondary)',
+                    }}
                   >
-                    {statusMeta.label}
-                  </Tag>
-                </div>
+                    <span className="mono-nowrap" style={{ color: '#0F766E', fontWeight: 600 }}>
+                      {device.receipt_code}
+                    </span>
+                    <span className="mono-nowrap">{device.imei_1}</span>
+                  </div>
 
-                <div
-                  style={{
-                    fontSize: 13.5,
-                    fontWeight: 600,
-                    color: 'var(--text-primary)',
-                    lineHeight: 1.4,
-                    overflowWrap: 'anywhere',
-                  }}
-                >
-                  {modelTitle}
-                </div>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    justifyContent: 'space-between',
-                    gap: 6,
-                    fontSize: 12,
-                    color: 'var(--text-secondary)',
-                    lineHeight: 1.4,
-                  }}
-                >
-                  <span>
-                    IMEI: <span className="mono-nowrap">{device.imei_1}</span>
-                  </span>
-                  <span className="tabular-nums">{formatDateTimeVi(device.created_at)}</span>
-                </div>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 6,
-                    fontSize: 12,
-                  }}
-                >
-                  <span style={{ color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>
-                    {device.seller?.full_name
-                      ? `Khách bán: ${device.seller.full_name}${
-                          device.seller.masked_phone_number
-                            ? ` (${device.seller.masked_phone_number})`
-                            : ''
-                        }`
-                      : 'Khách bán: Chưa rõ thông tin'}
-                  </span>
-                  <Tag
-                    color={device.has_required_images ? 'success' : 'orange'}
-                    style={{ margin: 0, whiteSpace: 'nowrap', flexShrink: 0 }}
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 6,
+                      fontSize: 12,
+                      color: 'var(--text-muted)',
+                    }}
                   >
-                    {device.has_required_images
-                      ? 'Đủ 4 ảnh'
-                      : `Ảnh ${device.uploaded_required_image_types?.length || 0}/4`}
-                  </Tag>
+                    <span style={{ overflowWrap: 'anywhere' }}>
+                      {device.seller?.full_name || 'Khách bán'} ·{' '}
+                      <span className="tabular-nums">{formatDateTimeVi(device.created_at)}</span>
+                    </span>
+                    {!device.has_required_images ? (
+                      <StatusBadge
+                        variant="waiting"
+                        size="sm"
+                        dot={false}
+                        label={`Thiếu ảnh (${uploadedAngles}/4)`}
+                      />
+                    ) : null}
+                  </div>
                 </div>
-              </div>
+
+                <ChevronRight
+                  size={16}
+                  className="recent-receipt-chevron"
+                  aria-hidden="true"
+                />
+              </Link>
             );
           })}
         </div>
       )}
+
+      {safeTotal > 0 ? (
+        <div
+          style={{
+            borderTop: '1px solid var(--border-hairline)',
+            paddingTop: 12,
+            display: 'flex',
+            justifyContent: 'center',
+          }}
+        >
+          <Link
+            to="/admin/devices"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 13.5,
+              fontWeight: 600,
+              color: '#0F766E',
+              textDecoration: 'none',
+            }}
+          >
+            <span>
+              Xem tất cả <span className="tabular-nums">{safeTotal}</span> phiếu
+            </span>
+            <ArrowRight size={15} aria-hidden="true" />
+          </Link>
+        </div>
+      ) : null}
     </section>
   );
 }

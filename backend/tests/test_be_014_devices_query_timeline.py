@@ -561,3 +561,221 @@ def test_devices_get_endpoints_error_and_auth_guards(
     assert err_body["success"] is False
     assert err_body["code"] == 404
     assert err_body["errors"][0]["type"] == "device_not_found"
+
+
+def test_list_devices_status_counts_multi_status_sort_and_pricing_fields(
+    devices_query_context: tuple[TestClient, sessionmaker[Session]],
+) -> None:
+    """Kiểm chứng status_counts, all_total, lọc statuses nhiều trạng thái, sort & pricing."""
+    client, session_factory = devices_query_context
+    admin_headers = _login_headers(client, "admin", "Admin@123")
+    t0 = datetime(2026, 12, 2, 9, 0, 0)
+
+    with session_factory() as session:
+        sales_user = session.scalar(select(User).where(User.username == "salesperson"))
+        tech_user = session.scalar(select(User).where(User.username == "technician"))
+        admin_user = session.scalar(select(User).where(User.username == "admin"))
+        assert sales_user is not None and tech_user is not None and admin_user is not None
+
+        seller = Customer(
+            customer_id=generate_uuid_str(),
+            full_name="Trần Quốc Bảo",
+            phone_number="0911223344",
+            cccd_number="001098765432",
+            customer_type=CustomerType.SELLER.value,
+        )
+        session.add(seller)
+        session.flush()
+
+        part = SparePart(
+            part_id=generate_uuid_str(),
+            part_code="BAT-TEST-SORT",
+            part_name="Pin thử nghiệm sắp xếp",
+            category="PIN",
+            unit_price=Decimal("1250000.00"),
+            stock_quantity=10,
+            min_stock_threshold=2,
+        )
+        session.add(part)
+        session.flush()
+
+        # Thiết bị 1: LOCKED, điểm 96, Hạng B (đã thay 1 pin), giá niêm yết 18.500.000
+        d1 = Device(
+            device_id=generate_uuid_str(),
+            receipt_code="REC-20261202-0001",
+            model_id="mdl-apple-ip14pro-256",
+            seller_id=seller.customer_id,
+            received_by=sales_user.user_id,
+            imei_1="359900000000001",
+            status=DeviceStatus.LOCKED.value,
+            created_at=t0,
+            updated_at=t0,
+        )
+        # Thiết bị 2: READY_FOR_SALE, điểm 92, Hạng A (0 linh kiện), giá niêm yết 21.000.000
+        d2 = Device(
+            device_id=generate_uuid_str(),
+            receipt_code="REC-20261202-0002",
+            model_id="mdl-samsung-s23u-256",
+            seller_id=seller.customer_id,
+            received_by=sales_user.user_id,
+            imei_1="359900000000002",
+            status=DeviceStatus.READY_FOR_SALE.value,
+            created_at=t0 + timedelta(minutes=10),
+            updated_at=t0 + timedelta(minutes=10),
+        )
+        # Thiết bị 3: WAITING_APPROVAL, điểm 72, Hạng C, giá đề xuất 9.500.000 (chưa khóa)
+        d3 = Device(
+            device_id=generate_uuid_str(),
+            receipt_code="REC-20261202-0003",
+            model_id="mdl-apple-ipadair5-64",
+            seller_id=seller.customer_id,
+            received_by=sales_user.user_id,
+            imei_1="359900000000003",
+            status=DeviceStatus.WAITING_APPROVAL.value,
+            created_at=t0 + timedelta(minutes=20),
+            updated_at=t0 + timedelta(minutes=20),
+        )
+        # Thiết bị 4: PENDING_INSPECTION, chưa kiểm định (score=None, lấy base_market_price)
+        d4 = Device(
+            device_id=generate_uuid_str(),
+            receipt_code="REC-20261202-0004",
+            model_id="mdl-apple-ip14pro-256",
+            seller_id=seller.customer_id,
+            received_by=sales_user.user_id,
+            imei_1="359900000000004",
+            status=DeviceStatus.PENDING_INSPECTION.value,
+            created_at=t0 + timedelta(minutes=30),
+            updated_at=t0 + timedelta(minutes=30),
+        )
+        session.add_all([d1, d2, d3, d4])
+        session.flush()
+
+        rec1 = InspectionRecord(
+            record_id=generate_uuid_str(),
+            device_id=d1.device_id,
+            technician_id=tech_user.user_id,
+            approved_by=admin_user.user_id,
+            overall_score=96,
+            overall_grade=OverallGrade.B.value,
+            total_replacement_cost=Decimal("1250000.00"),
+            suggested_price=Decimal("16000000.00"),
+            final_retail_price=Decimal("18500000.00"),
+            seller_agreed=True,
+            is_locked=False,
+            created_at=t0 + timedelta(hours=1),
+        )
+        rec2 = InspectionRecord(
+            record_id=generate_uuid_str(),
+            device_id=d2.device_id,
+            technician_id=tech_user.user_id,
+            approved_by=admin_user.user_id,
+            overall_score=92,
+            overall_grade=OverallGrade.A.value,
+            total_replacement_cost=Decimal("0.00"),
+            suggested_price=Decimal("18000000.00"),
+            final_retail_price=Decimal("21000000.00"),
+            seller_agreed=True,
+            is_locked=True,
+            locked_at=t0 + timedelta(hours=2),
+            created_at=t0 + timedelta(hours=1, minutes=30),
+        )
+        rec3 = InspectionRecord(
+            record_id=generate_uuid_str(),
+            device_id=d3.device_id,
+            technician_id=tech_user.user_id,
+            overall_score=72,
+            overall_grade=OverallGrade.C.value,
+            total_replacement_cost=Decimal("0.00"),
+            suggested_price=Decimal("9500000.00"),
+            final_retail_price=None,
+            seller_agreed=True,
+            is_locked=False,
+            created_at=t0 + timedelta(hours=2),
+        )
+        session.add_all([rec1, rec2, rec3])
+        session.flush()
+
+        session.add(
+            ReplacementHistory(
+                replacement_id=generate_uuid_str(),
+                device_id=d1.device_id,
+                record_id=rec1.record_id,
+                part_id=part.part_id,
+                criteria_id="CK08",
+                quantity=1,
+                unit_cost_snapshot=Decimal("1250000.00"),
+                approved_by=admin_user.user_id,
+                replaced_by=tech_user.user_id,
+                replaced_at=t0 + timedelta(hours=1, minutes=20),
+            )
+        )
+        session.flush()
+        rec1.is_locked = True
+        rec1.locked_at = t0 + timedelta(hours=1, minutes=40)
+        session.commit()
+
+    # 1. Lọc đa trạng thái (WAITING_APPROVAL + LOCKED) vẫn trả đủ all_total & status_counts
+    res_group = client.get(
+        "/api/v1/devices",
+        params=[("statuses", "WAITING_APPROVAL"), ("statuses", "LOCKED")],
+        headers=admin_headers,
+    )
+    assert res_group.status_code == 200
+    g_data = res_group.json()["data"]
+    assert g_data["total"] == 2
+    assert g_data["all_total"] == 4
+    assert g_data["status_counts"]["LOCKED"] == 1
+    assert g_data["status_counts"]["WAITING_APPROVAL"] == 1
+    assert g_data["status_counts"]["READY_FOR_SALE"] == 1
+    assert g_data["status_counts"]["PENDING_INSPECTION"] == 1
+    assert g_data["status_counts"]["SOLD"] == 0
+    assert len(g_data["status_counts"]) == len(DeviceStatus)
+
+    item_by_code = {it["receipt_code"]: it for it in g_data["items"]}
+    assert item_by_code["REC-20261202-0001"]["replacement_count"] == 1
+    assert Decimal(item_by_code["REC-20261202-0001"]["latest_final_retail_price"]) == Decimal(
+        "18500000.00"
+    )
+    assert Decimal(item_by_code["REC-20261202-0003"]["latest_suggested_price"]) == Decimal(
+        "9500000.00"
+    )
+    assert item_by_code["REC-20261202-0003"]["latest_final_retail_price"] is None
+    assert item_by_code["REC-20261202-0003"]["replacement_count"] == 0
+
+    # 2. Sắp xếp theo điểm giảm dần (NULL xuống cuối)
+    res_score_desc = client.get(
+        "/api/v1/devices",
+        params={"sort_by": "latest_score", "sort_dir": "desc"},
+        headers=admin_headers,
+    )
+    assert res_score_desc.status_code == 200
+    scores_desc = [it["latest_score"] for it in res_score_desc.json()["data"]["items"]]
+    assert scores_desc == [96, 92, 72, None]
+
+    # 3. Sắp xếp theo điểm tăng dần (NULL vẫn xuống cuối)
+    res_score_asc = client.get(
+        "/api/v1/devices",
+        params={"sort_by": "latest_score", "sort_dir": "asc"},
+        headers=admin_headers,
+    )
+    assert res_score_asc.status_code == 200
+    scores_asc = [it["latest_score"] for it in res_score_asc.json()["data"]["items"]]
+    assert scores_asc == [72, 92, 96, None]
+
+    # 4. Sắp xếp theo giá tăng dần (final_retail -> suggested -> base_market_price)
+    res_price_asc = client.get(
+        "/api/v1/devices",
+        params={"sort_by": "price", "sort_dir": "asc"},
+        headers=admin_headers,
+    )
+    assert res_price_asc.status_code == 200
+    codes_price_asc = [it["receipt_code"] for it in res_price_asc.json()["data"]["items"]]
+    # 9.5M (d3) < 18.0M base iPhone 14 Pro (d4) < 18.5M (d1) < 21.0M (d2)
+    assert codes_price_asc == [
+        "REC-20261202-0003",
+        "REC-20261202-0004",
+        "REC-20261202-0001",
+        "REC-20261202-0002",
+    ]
+    assert "0911223344" not in res_price_asc.text
+    assert "001098765432" not in res_price_asc.text

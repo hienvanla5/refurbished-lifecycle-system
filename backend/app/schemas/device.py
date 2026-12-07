@@ -321,6 +321,9 @@ class DeviceListItemPayload(BaseModel):
     )
     latest_grade: OverallGrade | None = None
     latest_score: int | None = None
+    latest_suggested_price: Decimal | None = None
+    latest_final_retail_price: Decimal | None = None
+    replacement_count: int = 0
     created_at: datetime
     updated_at: datetime
     device_model: DeviceModelSummaryPayload
@@ -332,6 +335,8 @@ class DeviceListPayload(BaseModel):
 
     items: list[DeviceListItemPayload]
     total: int
+    all_total: int = 0
+    status_counts: dict[str, int] = Field(default_factory=dict)
     page: int
     page_size: int
     total_pages: int

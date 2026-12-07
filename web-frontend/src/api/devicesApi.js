@@ -26,20 +26,49 @@ export const devicesApi = {
   },
 
   /**
-   * Truy vấn danh sách thiết bị phân trang (dùng cho bảng theo dõi & danh sách gần đây).
+   * Truy vấn danh sách thiết bị phân trang (hỗ trợ lọc trạng thái/nhóm giai đoạn & sắp xếp).
    */
   listDevices(
-    { status, search, readyForInspectionQueue, page = 1, pageSize = 20 } = {},
+    {
+      status,
+      statuses,
+      search,
+      readyForInspectionQueue,
+      sortBy,
+      sortDir,
+      page = 1,
+      pageSize = 25,
+    } = {},
     config = {},
   ) {
+    const params = new URLSearchParams();
+    if (status) {
+      params.append('status', status);
+    }
+    if (Array.isArray(statuses) && statuses.length > 0) {
+      statuses.forEach((st) => {
+        if (st) {
+          params.append('statuses', st);
+        }
+      });
+    }
+    if (search?.trim()) {
+      params.append('search', search.trim());
+    }
+    if (readyForInspectionQueue) {
+      params.append('ready_for_inspection_queue', 'true');
+    }
+    if (sortBy) {
+      params.append('sort_by', sortBy);
+    }
+    if (sortDir) {
+      params.append('sort_dir', sortDir);
+    }
+    params.append('page', String(page));
+    params.append('page_size', String(pageSize));
+
     return apiClient.get('/api/v1/devices', {
-      params: {
-        status: status || undefined,
-        search: search?.trim() || undefined,
-        ready_for_inspection_queue: readyForInspectionQueue || undefined,
-        page,
-        page_size: pageSize,
-      },
+      params,
       ...config,
     });
   },

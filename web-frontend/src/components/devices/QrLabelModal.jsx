@@ -20,12 +20,13 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 
 import { devicesApi } from '../../api/devicesApi';
+import { StatusBadge } from '../common/StatusBadge';
 import {
-  DEVICE_STATUS_META,
   OVERALL_GRADE_META,
   formatVnd,
   humanizeApiMessage,
 } from '../../constants/deviceMeta';
+import { printQrStickerDocument } from '../../utils/printQrStickers';
 
 const DEV_MOCK_QR_SVG =
   'data:image/svg+xml;utf8,' +
@@ -53,15 +54,6 @@ const DEV_MOCK_QR_SVG =
       '<rect x="104" y="188" width="28" height="16" fill="#0F172A"/>' +
       '</svg>',
   );
-
-function escapeHtml(raw) {
-  return String(raw ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 function buildDevLabelFromDevice(device) {
   if (!device) {
@@ -100,148 +92,6 @@ function buildDevLabelFromDevice(device) {
     can_mark_ready: currentStatus === 'LOCKED',
     is_reprint: currentStatus !== 'LOCKED',
   };
-}
-
-function printQrStickerDocument(label) {
-  const gradeMeta = OVERALL_GRADE_META[label.overall_grade] || {
-    label: label.overall_grade,
-  };
-  const titleText = `${label.brand} ${label.model_name}`;
-  const specLine = [label.storage_capacity, label.color].filter(Boolean).join(' · ');
-  const priceText = formatVnd(label.final_retail_price);
-
-  const html = `<!doctype html>
-<html lang="vi">
-<head>
-  <meta charset="utf-8" />
-  <title>Tem QR ${escapeHtml(label.receipt_code)}</title>
-  <style>
-    @page { size: auto; margin: 8mm; }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 12px;
-      font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-      color: #0F172A;
-      background: #FFFFFF;
-    }
-    .sticker {
-      width: 340px;
-      border: 1.5px solid #0F172A;
-      border-radius: 10px;
-      padding: 12px;
-      background: #FFFFFF;
-    }
-    .sticker-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: 1px solid #CBD5E1;
-      padding-bottom: 6px;
-      margin-bottom: 10px;
-      font-size: 11px;
-      font-weight: 700;
-    }
-    .grade-pill {
-      padding: 2px 8px;
-      border: 1px solid #0F766E;
-      border-radius: 999px;
-      color: #0F766E;
-    }
-    .sticker-body {
-      display: flex;
-      gap: 12px;
-      align-items: center;
-    }
-    .qr-box {
-      width: 112px;
-      height: 112px;
-      flex-shrink: 0;
-      border: 1px solid #E2E8F0;
-      border-radius: 6px;
-      padding: 4px;
-      background: #FFFFFF;
-    }
-    .qr-box img {
-      width: 100%;
-      height: 100%;
-      display: block;
-      image-rendering: pixelated;
-    }
-    .meta { flex: 1; min-width: 0; }
-    .model { font-size: 14px; font-weight: 700; line-height: 1.3; margin-bottom: 2px; }
-    .spec { font-size: 11px; color: #475569; margin-bottom: 6px; }
-    .price { font-size: 16px; font-weight: 800; color: #0F766E; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
-    .imei { font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; color: #475569; }
-    .foot {
-      margin-top: 8px;
-      padding-top: 6px;
-      border-top: 1px dashed #CBD5E1;
-      font-size: 10px;
-      color: #475569;
-      text-align: center;
-    }
-  </style>
-</head>
-<body>
-  <div class="sticker">
-    <div class="sticker-head">
-      <span>${escapeHtml(label.receipt_code)}</span>
-      <span class="grade-pill">${escapeHtml(gradeMeta.label)} · ${escapeHtml(label.overall_score)}/100</span>
-    </div>
-    <div class="sticker-body">
-      <div class="qr-box">
-        <img src="${escapeHtml(label.qr_image_data_url)}" alt="Mã QR tra cứu nguồn gốc" />
-      </div>
-      <div class="meta">
-        <div class="model">${escapeHtml(titleText)}</div>
-        <div class="spec">${escapeHtml(specLine)}</div>
-        <div class="price">${escapeHtml(priceText)}</div>
-        <div class="imei">IMEI: ${escapeHtml(label.masked_imei)}</div>
-      </div>
-    </div>
-    <div class="foot">Quét mã QR để xem hồ sơ kiểm định &amp; bảo hành điện tử</div>
-  </div>
-</body>
-</html>`;
-
-  try {
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(iframe);
-
-    const frameDoc = iframe.contentWindow?.document;
-    if (!frameDoc) {
-      document.body.removeChild(iframe);
-      window.print();
-      return;
-    }
-
-    frameDoc.open();
-    frameDoc.write(html);
-    frameDoc.close();
-
-    window.setTimeout(() => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-      } finally {
-        window.setTimeout(() => {
-          if (iframe.parentNode) {
-            iframe.parentNode.removeChild(iframe);
-          }
-        }, 1200);
-      }
-    }, 180);
-  } catch {
-    window.print();
-  }
 }
 
 export function QrLabelModal({
@@ -318,12 +168,6 @@ export function QrLabelModal({
   const gradeMeta = label?.overall_grade
     ? OVERALL_GRADE_META[label.overall_grade] || {
         label: label.overall_grade,
-        tagColor: 'default',
-      }
-    : null;
-  const statusMeta = label?.status
-    ? DEVICE_STATUS_META[label.status] || {
-        label: label.status,
         tagColor: 'default',
       }
     : null;
@@ -445,14 +289,12 @@ export function QrLabelModal({
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingRight: 24 }}>
           <QrCode size={18} color="#0F766E" aria-hidden="true" />
           <span>Tem QR thiết bị</span>
-          {statusMeta ? (
-            <Tag
-              color={statusMeta.tagColor}
+          {label?.status ? (
+            <StatusBadge
+              status={label.status}
+              size="sm"
               data-testid="qr-modal-device-status"
-              style={{ margin: 0, fontWeight: 600 }}
-            >
-              {statusMeta.label}
-            </Tag>
+            />
           ) : null}
         </div>
       }

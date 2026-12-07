@@ -5,6 +5,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Radio,
   Segmented,
   Select,
   Skeleton,
@@ -12,6 +13,7 @@ import {
   Typography,
 } from 'antd';
 import {
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   RotateCcw,
@@ -33,11 +35,11 @@ import {
 } from '../components/intake/intakeDevFixtures';
 import {
   CCCD_REGEX,
-  COMMON_DEVICE_COLORS,
   DEVICE_TYPE_META,
   IMEI_15_REGEX,
   PHONE_NUMBER_REGEX,
   formatVnd,
+  getColorPresetsForModel,
   humanizeApiMessage,
   mapApiErrorsToFormFields,
   normalizeScannerValue,
@@ -49,6 +51,12 @@ const DEV_BREAKUI_OPTIONS = [
   { label: 'Danh sách rỗng', value: 'empty' },
   { label: 'Một dòng', value: 'one' },
   { label: 'Biên phiếu xác nhận', value: 'receipt-worst' },
+];
+
+const DEVICE_TYPE_FILTER_PILLS = [
+  { label: 'Tất cả', value: 'ALL' },
+  { label: 'Điện thoại', value: 'SMARTPHONE' },
+  { label: 'Máy tính bảng', value: 'TABLET_SIM' },
 ];
 
 export function IntakePage() {
@@ -89,10 +97,25 @@ export function IntakePage() {
   const watchedImei1 = Form.useWatch('imei_1', form);
   const watchedModelId = Form.useWatch('model_id', form);
   const watchedColor = Form.useWatch('color', form);
+  const watchedSellerId = Form.useWatch('seller_id', form);
+  const watchedSellerName = Form.useWatch(['seller', 'full_name'], form);
+  const watchedSellerPhone = Form.useWatch(['seller', 'phone_number'], form);
 
   const cleanedImei1 = normalizeScannerValue(watchedImei1);
   const imei1DigitsCount = cleanedImei1.length;
   const isImei1Valid = IMEI_15_REGEX.test(cleanedImei1);
+
+  const isSellerReady = useMemo(() => {
+    if (sellerMode === 'existing') {
+      return Boolean(watchedSellerId);
+    }
+    return Boolean(
+      watchedSellerName?.trim() && PHONE_NUMBER_REGEX.test(watchedSellerPhone?.trim() || ''),
+    );
+  }, [sellerMode, watchedSellerId, watchedSellerName, watchedSellerPhone]);
+
+  const completedRequiredCount =
+    (isImei1Valid ? 1 : 0) + (watchedModelId ? 1 : 0) + (isSellerReady ? 1 : 0);
 
   const focusImei1Input = useCallback(() => {
     window.setTimeout(() => {
@@ -128,7 +151,7 @@ export function IntakePage() {
       setRecentState({
         loading: false,
         items: Array.isArray(res.data?.items) ? res.data.items : [],
-        total: Number(res.data?.total ?? 0),
+        total: Number(res.data?.all_total ?? res.data?.total ?? 0),
         error: null,
       });
     } catch (err) {
@@ -209,6 +232,11 @@ export function IntakePage() {
   const selectedModel = useMemo(
     () => effectiveModels.find((item) => item.model_id === watchedModelId) || null,
     [effectiveModels, watchedModelId],
+  );
+
+  const contextualColorPresets = useMemo(
+    () => getColorPresetsForModel(selectedModel),
+    [selectedModel],
   );
 
   const effectiveRecentItems = useMemo(() => {
@@ -502,13 +530,22 @@ export function IntakePage() {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 20,
+        maxWidth: 1320,
+        width: '100%',
+        marginInline: 'auto',
+      }}
+    >
       <div style={{ minWidth: 0 }}>
         <Typography.Title level={2} style={{ margin: '0 0 4px', fontSize: 22, lineHeight: 1.3 }}>
           Tiếp nhận thiết bị thu mua
         </Typography.Title>
         <Typography.Text style={{ color: 'var(--text-secondary)', fontSize: 14 }}>
-          Quét IMEI, chọn dòng máy và nhập thông tin người bán để lập phiếu.
+          Quét IMEI, chọn dòng máy theo hãng và nhập thông tin người bán để lập phiếu.
         </Typography.Text>
       </div>
 
@@ -532,6 +569,7 @@ export function IntakePage() {
               backgroundColor: '#FFFFFF',
               border: '1px solid var(--border-hairline)',
               borderRadius: 12,
+              boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
               padding: 20,
               display: activeConfirmationReceipt ? 'none' : 'flex',
               flexDirection: 'column',
@@ -570,6 +608,11 @@ export function IntakePage() {
               onKeyDown={handleFormKeyDown}
               disabled={submitting}
             >
+              {/* Khối 1: Định danh thiết bị (IMEI & Serial) */}
+              <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--text-primary)', marginBottom: 12 }}>
+                Định danh thiết bị
+              </div>
+
               <div className="intake-two-col">
                 <Form.Item
                   label="IMEI 1"
@@ -578,9 +621,11 @@ export function IntakePage() {
                   rules={[
                     {
                       required: true,
+                      validateTrigger: 'onSubmit',
                       message: 'Nhập hoặc quét đủ 15 chữ số IMEI 1.',
                     },
                     {
+                      validateTrigger: ['onBlur', 'onSubmit'],
                       validator: (_, value) => {
                         const cleaned = normalizeScannerValue(value);
                         if (!cleaned) {
@@ -601,9 +646,14 @@ export function IntakePage() {
                     autoFocus
                     inputMode="numeric"
                     maxLength={24}
-                    placeholder="Ví dụ: 353912345678901"
+                    placeholder="Quét hoặc nhập 15 chữ số (VD: 353912345678901)"
                     className="mono-code"
-                    onFocus={() => setFocusedField('imei_1')}
+                    onFocus={() => {
+                      setFocusedField('imei_1');
+                      if (!normalizeScannerValue(form.getFieldValue('imei_1'))) {
+                        form.setFields([{ name: 'imei_1', errors: [] }]);
+                      }
+                    }}
                     onBlur={(event) => {
                       const cleaned = normalizeScannerValue(event.target.value);
                       if (cleaned !== event.target.value) {
@@ -617,7 +667,7 @@ export function IntakePage() {
                         style={{
                           fontSize: 12,
                           fontWeight: 600,
-                          color: isImei1Valid ? '#15803D' : '#64748B',
+                          color: isImei1Valid ? '#16A34A' : '#64748B',
                         }}
                       >
                         {imei1DigitsCount}/15
@@ -653,7 +703,7 @@ export function IntakePage() {
                       },
                     },
                   ]}
-                  extra="Nếu máy chỉ có 1 SIM, nhấn Enter để chuyển qua Số Serial."
+                  extra="Nếu máy 1 SIM, nhấn Enter để chuyển qua Số Serial."
                 >
                   <Input
                     ref={imei2InputRef}
@@ -678,6 +728,7 @@ export function IntakePage() {
                   label="Số Serial"
                   name="serial_number"
                   rules={[{ max: 50, message: 'Số Serial tối đa 50 ký tự.' }]}
+                  style={{ marginBottom: 4 }}
                 >
                   <Input
                     ref={serialInputRef}
@@ -694,44 +745,12 @@ export function IntakePage() {
                     onKeyDown={handleSerialKeyDown}
                   />
                 </Form.Item>
-
-                <Form.Item
-                  label="Màu sắc"
-                  name="color"
-                  rules={[{ max: 30, message: 'Màu sắc tối đa 30 ký tự.' }]}
-                >
-                  <Input
-                    maxLength={30}
-                    placeholder="Chọn nhanh bên dưới hoặc tự nhập"
-                    onFocus={() => setFocusedField('color')}
-                  />
-                </Form.Item>
-              </div>
-
-              <div style={{ marginTop: -4, marginBottom: 18 }}>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 8 }}>
-                  Chọn nhanh:
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  {COMMON_DEVICE_COLORS.map((colorLabel) => {
-                    const selected = (watchedColor || '').trim() === colorLabel;
-                    return (
-                      <button
-                        key={colorLabel}
-                        type="button"
-                        aria-pressed={selected}
-                        className="color-chip-btn"
-                        onClick={() => form.setFieldValue('color', selected ? '' : colorLabel)}
-                      >
-                        {colorLabel}
-                      </button>
-                    );
-                  })}
-                </div>
+                <div aria-hidden="true" />
               </div>
 
               <Divider style={{ marginBlock: 16 }} />
 
+              {/* Khối 2: Dòng máy trước -> Màu sắc kèm chip màu theo hãng ngay dưới */}
               <div
                 style={{
                   display: 'flex',
@@ -743,19 +762,26 @@ export function IntakePage() {
                 }}
               >
                 <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--text-primary)' }}>
-                  Thông tin dòng máy
+                  Dòng máy &amp; Ngoại quan
                 </div>
-                <Segmented
-                  size="small"
-                  value={deviceTypeFilter}
-                  onChange={handleDeviceTypeFilterChange}
-                  className="intake-segmented-wrap"
-                  options={[
-                    { label: 'Tất cả', value: 'ALL' },
-                    { label: 'Điện thoại', value: 'SMARTPHONE' },
-                    { label: 'Máy tính bảng', value: 'TABLET_SIM' },
-                  ]}
-                />
+                <div
+                  role="group"
+                  aria-label="Lọc loại thiết bị"
+                  style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}
+                >
+                  {DEVICE_TYPE_FILTER_PILLS.map((pill) => (
+                    <button
+                      key={pill.value}
+                      type="button"
+                      aria-pressed={deviceTypeFilter === pill.value}
+                      className="device-filter-pill"
+                      style={{ minHeight: 30, padding: '3px 11px', fontSize: 12.5 }}
+                      onClick={() => handleDeviceTypeFilterChange(pill.value)}
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {modelsState.error && effectiveModels.length === 0 ? (
@@ -795,7 +821,7 @@ export function IntakePage() {
                     placeholder={
                       filteredModels.length === 0
                         ? 'Chưa có dòng máy trong danh mục'
-                        : 'Tìm tên máy hoặc dung lượng (ví dụ: iPhone 14 Pro 256GB)'
+                        : 'Tìm tên máy hoặc dung lượng (ví dụ: iPhone 15 Pro Max 256GB)'
                     }
                     loading={modelsState.loading}
                     options={modelSelectOptions}
@@ -885,6 +911,53 @@ export function IntakePage() {
                 </div>
               ) : null}
 
+              {/* Màu sắc & chip màu theo dòng máy gắn trực tiếp trong 1 khối */}
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  border: '1px solid var(--border-hairline)',
+                  backgroundColor: '#F8FAFC',
+                  marginBottom: 16,
+                }}
+              >
+                <Form.Item
+                  label="Màu sắc ngoại quan"
+                  name="color"
+                  rules={[{ max: 30, message: 'Màu sắc tối đa 30 ký tự.' }]}
+                  style={{ marginBottom: 10 }}
+                >
+                  <Input
+                    maxLength={30}
+                    placeholder="Chọn nhanh bên dưới hoặc nhập tên màu"
+                    onFocus={() => setFocusedField('color')}
+                  />
+                </Form.Item>
+
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 8 }}>
+                  {selectedModel
+                    ? `Gợi ý màu cho ${selectedModel.brand} ${selectedModel.model_name}:`
+                    : 'Chọn nhanh màu phổ biến (chọn dòng máy phía trên để lọc màu theo hãng):'}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+                  {contextualColorPresets.map((colorLabel) => {
+                    const selected = (watchedColor || '').trim() === colorLabel;
+                    return (
+                      <button
+                        key={colorLabel}
+                        type="button"
+                        aria-pressed={selected}
+                        className="color-chip-btn"
+                        style={{ minHeight: 32, padding: '4px 11px', fontSize: 12.5 }}
+                        onClick={() => form.setFieldValue('color', selected ? '' : colorLabel)}
+                      >
+                        {colorLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="intake-two-col">
                 <Form.Item label="Phụ kiện đi kèm" name="accessories_note">
                   <Input.TextArea
@@ -903,7 +976,7 @@ export function IntakePage() {
                 </Form.Item>
               </div>
 
-              <div style={{ marginBottom: 12 }}>
+              <div style={{ marginBottom: 8 }}>
                 <Button
                   type="text"
                   size="small"
@@ -951,6 +1024,7 @@ export function IntakePage() {
 
               <Divider style={{ marginBlock: 16 }} />
 
+              {/* Khối 3: Thông tin người bán — chuyển chế độ bằng Radio button tương phản cao */}
               <div
                 style={{
                   display: 'flex',
@@ -964,11 +1038,12 @@ export function IntakePage() {
                 <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--text-primary)' }}>
                   Thông tin người bán
                 </div>
-                <Segmented
-                  size="small"
+                <Radio.Group
+                  optionType="button"
+                  buttonStyle="solid"
+                  size="middle"
                   value={sellerMode}
-                  onChange={handleSellerModeChange}
-                  className="intake-segmented-wrap"
+                  onChange={(e) => handleSellerModeChange(e.target.value)}
                   options={[
                     { label: 'Khách mới', value: 'new' },
                     { label: 'Khách từng bán', value: 'existing' },
@@ -1110,40 +1185,62 @@ export function IntakePage() {
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 10,
-                  padding: '10px 12px',
-                  borderRadius: 8,
-                  border: '1px solid var(--border-hairline)',
-                  backgroundColor: 'var(--surface-subtle)',
+                  gap: 8,
                   fontSize: 12.5,
                   color: 'var(--text-secondary)',
-                  marginBottom: 18,
-                  lineHeight: 1.45,
+                  marginBottom: 8,
                 }}
               >
-                <ShieldCheck size={16} color="#0F766E" style={{ flexShrink: 0 }} aria-hidden="true" />
-                <span>
-                  SĐT và CCCD được tự động ẩn bớt sau khi lưu để bảo mật thông tin khách hàng.
-                </span>
+                <ShieldCheck size={15} color="#0F766E" style={{ flexShrink: 0 }} aria-hidden="true" />
+                <span>SĐT và CCCD được tự động ẩn bớt sau khi lưu để bảo mật thông tin khách hàng.</span>
               </div>
 
-              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10 }}>
-                <Button
-                  icon={<RotateCcw size={15} />}
-                  onClick={handleResetAll}
-                  className="app-touch-target"
+              {/* Thanh hành động sticky luôn giữ nút Lưu trong tầm mắt */}
+              <div className="intake-sticky-footer">
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: 13,
+                    color: completedRequiredCount === 3 ? '#15803D' : 'var(--text-secondary)',
+                    fontWeight: completedRequiredCount === 3 ? 600 : 500,
+                  }}
                 >
-                  Nhập lại
-                </Button>
-                <Button
-                  type="primary"
-                  htmlType="submit"
-                  loading={submitting}
-                  icon={<Save size={15} />}
-                  className="app-touch-target"
-                >
-                  Lưu phiếu tiếp nhận
-                </Button>
+                  {completedRequiredCount === 3 ? (
+                    <>
+                      <CheckCircle2 size={16} color="#16A34A" aria-hidden="true" />
+                      <span>Đủ thông tin bắt buộc — sẵn sàng lưu phiếu</span>
+                    </>
+                  ) : (
+                    <span>
+                      Đã điền{' '}
+                      <strong className="tabular-nums" style={{ color: 'var(--text-primary)' }}>
+                        {completedRequiredCount}/3
+                      </strong>{' '}
+                      mục bắt buộc (IMEI 1, Dòng máy, Người bán)
+                    </span>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                  <Button
+                    icon={<RotateCcw size={15} />}
+                    onClick={handleResetAll}
+                    className="app-touch-target"
+                  >
+                    Nhập lại
+                  </Button>
+                  <Button
+                    type="primary"
+                    htmlType="submit"
+                    loading={submitting}
+                    icon={<Save size={15} />}
+                    className="app-touch-target"
+                  >
+                    Lưu phiếu tiếp nhận
+                  </Button>
+                </div>
               </div>
             </Form>
           </section>

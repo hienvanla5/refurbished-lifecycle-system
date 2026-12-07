@@ -344,6 +344,27 @@
             "description": "Lọc theo 1 trong 9 trạng thái vòng đời (BR-02)"
           },
           {
+            "name": "statuses",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeviceStatus"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lọc theo nhiều trạng thái thuộc 1 nhóm giai đoạn vận hành",
+              "title": "Statuses"
+            },
+            "description": "Lọc theo nhiều trạng thái thuộc 1 nhóm giai đoạn vận hành"
+          },
+          {
             "name": "search",
             "in": "query",
             "required": false,
@@ -373,6 +394,40 @@
               "title": "Ready For Inspection Queue"
             },
             "description": "Đặt true để chỉ lấy máy ở PENDING_INSPECTION đã đủ 4 ảnh góc BM-01 (TR-01)"
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "created_at",
+                "latest_score",
+                "price",
+                "status"
+              ],
+              "type": "string",
+              "description": "Trường sắp xếp danh sách (created_at, latest_score, price, status)",
+              "default": "created_at",
+              "title": "Sort By"
+            },
+            "description": "Trường sắp xếp danh sách (created_at, latest_score, price, status)"
+          },
+          {
+            "name": "sort_dir",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string",
+              "description": "Chiều sắp xếp (asc hoặc desc)",
+              "default": "desc",
+              "title": "Sort Dir"
+            },
+            "description": "Chiều sắp xếp (asc hoặc desc)"
           },
           {
             "name": "page",
@@ -5672,6 +5727,33 @@
             ],
             "title": "Latest Score"
           },
+          "latest_suggested_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Suggested Price"
+          },
+          "latest_final_retail_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Final Retail Price"
+          },
+          "replacement_count": {
+            "type": "integer",
+            "title": "Replacement Count",
+            "default": 0
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -5721,6 +5803,18 @@
           "total": {
             "type": "integer",
             "title": "Total"
+          },
+          "all_total": {
+            "type": "integer",
+            "title": "All Total",
+            "default": 0
+          },
+          "status_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Status Counts"
           },
           "page": {
             "type": "integer",

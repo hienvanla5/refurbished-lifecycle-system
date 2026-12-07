@@ -1,5 +1,5 @@
 import {
-  Alert,
+  App as AntApp,
   Button,
   Descriptions,
   Empty,
@@ -8,13 +8,17 @@ import {
   Skeleton,
   Tag,
   Timeline,
+  Tooltip,
   Typography,
 } from 'antd';
 import {
   ArrowLeft,
   Camera,
+  Check,
+  Copy,
+  ExternalLink,
+  QrCode,
   RefreshCw,
-  ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -28,8 +32,9 @@ import {
   WORST_CASE_COMPATIBLE_PARTS,
 } from '../components/approvals/approvalsDevFixtures';
 import { LinkButton } from '../components/common/LinkButton';
+import { StatusBadge } from '../components/common/StatusBadge';
 import { FourAngleImageUploader } from '../components/devices/FourAngleImageUploader';
-import { QrLabelActionPanel } from '../components/devices/QrLabelActionPanel';
+import { QrLabelModal } from '../components/devices/QrLabelModal';
 import { SellerDecisionPanel } from '../components/devices/SellerDecisionPanel';
 import {
   WORST_CASE_DEVICE_DETAIL,
@@ -40,9 +45,7 @@ import {
   WORST_CASE_REJECTED_DETAIL,
   WORST_CASE_REJECTED_INSPECTION,
 } from '../components/devices/devicesDevFixtures';
-import { useAuth } from '../context/authContextStore';
 import {
-  DEVICE_STATUS_META,
   DEVICE_TYPE_META,
   IMAGE_TYPE_META,
   OVERALL_GRADE_META,
@@ -54,6 +57,10 @@ import {
   humanizeApiMessage,
   humanizeTimelineEvent,
 } from '../constants/deviceMeta';
+import { useAuth } from '../context/authContextStore';
+import { useBreadcrumbLabel } from '../context/breadcrumbContextStore';
+
+const QR_ELIGIBLE_STATUSES = new Set(['LOCKED', 'READY_FOR_SALE', 'SOLD', 'IN_WARRANTY']);
 
 const DEV_BREAKUI_OPTIONS = [
   { label: 'Dữ liệu thật', value: 'live' },
@@ -141,6 +148,7 @@ function GalleryThumbnail({ image }) {
 }
 
 export function DeviceDetailPage() {
+  const { message } = AntApp.useApp();
   const { user } = useAuth();
   const { deviceId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -164,6 +172,11 @@ export function DeviceDetailPage() {
   const [devReadyOverride, setDevReadyOverride] = useState(null);
   const [loadedInspection, setLoadedInspection] = useState(null);
   const [inspectionRefreshNonce, setInspectionRefreshNonce] = useState(0);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [copiedImei, setCopiedImei] = useState(false);
+  const [activeAnchor, setActiveAnchor] = useState('section-valuation');
+  const [timelineExpanded, setTimelineExpanded] = useState(false);
+
   const [detailState, setDetailState] = useState({
     loading: true,
     data: null,
@@ -203,6 +216,7 @@ export function DeviceDetailPage() {
       setDevLockOverride(null);
       setDevReadyOverride(null);
       setLoadedInspection(null);
+      setTimelineExpanded(false);
     }, 0);
     if (devDataMode !== 'live') {
       return () => window.clearTimeout(clearTimer);
@@ -385,6 +399,8 @@ export function DeviceDetailPage() {
   ]);
 
   const device = devFixtureBundle.device;
+  useBreadcrumbLabel(device?.receipt_code || null);
+
   const mockInspectionDetail = devFixtureBundle.inspection;
   const activeInspection =
     devDataMode !== 'live'
@@ -440,6 +456,51 @@ export function DeviceDetailPage() {
     () => formatSpecsEntries(rawSpecsJson),
     [rawSpecsJson],
   );
+
+  const navSections = useMemo(() => {
+    if (!device) {
+      return [];
+    }
+    const list = [];
+    if (device.latest_inspection) {
+      list.push({ id: 'section-valuation', label: 'Định giá & Kiểm định' });
+    }
+    if (showGate3Panel) {
+      list.push({ id: 'section-gate3', label: 'Duyệt xuất kho' });
+    }
+    list.push({ id: 'section-photos', label: `Ảnh thiết bị (${device.images?.length || 0})` });
+    list.push({ id: 'section-specs', label: 'Thông số tiếp nhận' });
+    if (device.sales_invoice || (device.warranty_tickets && device.warranty_tickets.length > 0)) {
+      list.push({ id: 'section-sales', label: 'Bán lẻ & Bảo hành' });
+    }
+    return list;
+  }, [device, showGate3Panel]);
+
+  const scrollToSection = (sectionId) => {
+    setActiveAnchor(sectionId);
+    const el = document.getElementById(sectionId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const handleCopyImei = async () => {
+    if (!device?.imei_1) {
+      return;
+    }
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(device.imei_1);
+        setCopiedImei(true);
+        message.success(`Đã sao chép IMEI ${device.imei_1}`);
+        window.setTimeout(() => setCopiedImei(false), 1800);
+        return;
+      }
+      message.info('Trình duyệt không hỗ trợ sao chép tự động.');
+    } catch {
+      message.info('Chưa thể sao chép vào khay nhớ tạm.');
+    }
+  };
 
   const listBackPath = showDevSwitcher
     ? `/admin/devices?dev=1${devDataMode !== 'live' ? `&data=${encodeURIComponent(devDataMode)}` : ''}`
@@ -507,10 +568,6 @@ export function DeviceDetailPage() {
     return null;
   }
 
-  const statusMeta = DEVICE_STATUS_META[device.status] || {
-    label: device.status,
-    tagColor: 'default',
-  };
   const deviceTypeMeta = DEVICE_TYPE_META[device.device_model?.device_type] || {
     label: 'Thiết bị',
     tagColor: 'default',
@@ -520,254 +577,295 @@ export function DeviceDetailPage() {
   const inspectionGradeMeta = device.latest_inspection?.overall_grade
     ? OVERALL_GRADE_META[device.latest_inspection.overall_grade] || {
         label: device.latest_inspection.overall_grade,
-        tagColor: 'default',
       }
     : null;
 
+  const canOpenQr =
+    Boolean(device.latest_inspection?.is_locked) && QR_ELIGIBLE_STATUSES.has(device.status);
+  const needsStickerConfirmation = device.status === 'LOCKED';
+  const publicTracePath = device.qr_code ? `/trace/${encodeURIComponent(device.qr_code)}` : '';
+  const replacementCount = Array.isArray(device.replacements) ? device.replacements.length : 0;
+  const showReferencePriceInSpecs = !device.latest_inspection;
+  const currentActiveAnchor = navSections.some((s) => s.id === activeAnchor)
+    ? activeAnchor
+    : navSections[0]?.id;
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 10,
-        }}
-      >
-        <LinkButton to={listBackPath} icon={<ArrowLeft size={15} />} className="app-touch-target">
-          Quay lại danh sách thiết bị
-        </LinkButton>
-
-        {devDataMode === 'live' ? (
-          <Button
-            icon={<RefreshCw size={14} />}
-            loading={detailState.loading}
-            onClick={fetchDetail}
-            className="app-touch-target"
-          >
-            Làm mới hồ sơ
-          </Button>
-        ) : null}
-      </div>
-
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Header tổng quan + Thanh hành động chính + Dải định danh IMEI 1-click Copy */}
       <section
         aria-label="Tổng quan hồ sơ thiết bị"
         style={{
           backgroundColor: '#FFFFFF',
           border: '1px solid var(--border-hairline)',
           borderRadius: 12,
-          padding: 20,
+          boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+          padding: '18px 20px',
           display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'flex-start',
-          justifyContent: 'space-between',
+          flexDirection: 'column',
           gap: 14,
         }}
       >
-        <div style={{ minWidth: 0, flex: '1 1 300px' }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-            <span className="mono-nowrap" style={{ fontSize: 14, fontWeight: 700, color: '#0F766E' }}>
-              {device.receipt_code}
-            </span>
-            <Tag color={deviceTypeMeta.tagColor} style={{ margin: 0 }}>
-              {deviceTypeMeta.label}
-            </Tag>
-            <Tag
-              color={device.has_required_images ? 'success' : 'orange'}
-              style={{ margin: 0 }}
-            >
-              {device.has_required_images
-                ? 'Đủ 4/4 ảnh góc'
-                : `Ảnh ${device.uploaded_required_image_types?.length || 0}/4`}
-            </Tag>
-          </div>
-          <Typography.Title
-            level={2}
-            style={{ margin: '6px 0 4px', fontSize: 21, lineHeight: 1.3, overflowWrap: 'anywhere' }}
-          >
-            {device.device_model?.brand} {device.device_model?.model_name} (
-            {device.device_model?.storage_capacity})
-          </Typography.Title>
-          <Typography.Text style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>
-            Tiếp nhận lúc{' '}
-            <span className="tabular-nums">{formatDateTimeVi(device.created_at)}</span>
-          </Typography.Text>
-        </div>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}
+        >
+          <div style={{ minWidth: 0, flex: '1 1 320px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+              <Typography.Title
+                level={2}
+                style={{ margin: 0, fontSize: 21, lineHeight: 1.3, overflowWrap: 'anywhere' }}
+              >
+                {device.device_model?.brand} {device.device_model?.model_name} (
+                {device.device_model?.storage_capacity})
+              </Typography.Title>
+              <StatusBadge status={device.status} />
+              {inspectionGradeMeta ? (
+                <StatusBadge
+                  grade={device.latest_inspection.overall_grade}
+                  label={
+                    replacementCount > 0
+                      ? `${inspectionGradeMeta.label} · ${device.latest_inspection.overall_score}/100 · Đã thay ${replacementCount} LK`
+                      : `${inspectionGradeMeta.label} · ${device.latest_inspection.overall_score}/100`
+                  }
+                />
+              ) : null}
+              {!device.has_required_images ? (
+                <StatusBadge
+                  variant="waiting"
+                  size="sm"
+                  dot={false}
+                  label={`Thiếu ảnh (${device.uploaded_required_image_types?.length || 0}/4)`}
+                />
+              ) : null}
+            </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, flexShrink: 0 }}>
-          {inspectionGradeMeta ? (
-            <Tag
-              color={inspectionGradeMeta.tagColor}
-              style={{ margin: 0, fontSize: 13, padding: '4px 10px', fontWeight: 600 }}
+            {/* Dải định danh quan trọng ngay dưới tiêu đề */}
+            <div
+              data-testid="detail-identity-strip"
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: '6px 14px',
+                marginTop: 8,
+                fontSize: 13,
+                color: 'var(--text-secondary)',
+              }}
             >
-              <span className="tabular-nums">
-                {inspectionGradeMeta.label} · {device.latest_inspection.overall_score}/100
+              <span className="mono-nowrap" style={{ fontWeight: 700, color: '#0F766E' }}>
+                {device.receipt_code}
               </span>
-            </Tag>
-          ) : null}
-          <Tag color={statusMeta.tagColor} style={{ margin: 0, fontSize: 13, padding: '4px 10px', fontWeight: 600 }}>
-            {statusMeta.label}
-          </Tag>
+
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <span>IMEI:</span>
+                <strong className="mono-nowrap" style={{ color: 'var(--text-primary)' }}>
+                  {device.imei_1}
+                </strong>
+                <Tooltip title={copiedImei ? 'Đã sao chép' : 'Sao chép IMEI 1'}>
+                  <Button
+                    type="text"
+                    size="small"
+                    aria-label="Sao chép IMEI 1"
+                    data-testid="detail-copy-imei-btn"
+                    onClick={handleCopyImei}
+                    style={{ width: 26, height: 26, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                    icon={
+                      copiedImei ? (
+                        <Check size={13} color="#16A34A" />
+                      ) : (
+                        <Copy size={13} color="#64748B" />
+                      )
+                    }
+                  />
+                </Tooltip>
+              </span>
+
+              {device.imei_2 ? (
+                <span>
+                  IMEI 2: <span className="mono-nowrap">{device.imei_2}</span>
+                </span>
+              ) : null}
+
+              {device.serial_number ? (
+                <span>
+                  Serial: <span className="mono-nowrap">{device.serial_number}</span>
+                </span>
+              ) : null}
+
+              <span>
+                Tiếp nhận: <span className="tabular-nums">{formatDateTimeVi(device.created_at)}</span>
+              </span>
+
+              {device.latest_inspection?.final_retail_price !== null &&
+              device.latest_inspection?.final_retail_price !== undefined ? (
+                <span>
+                  Giá bán lẻ:{' '}
+                  <strong className="tabular-nums" style={{ color: '#0F766E', fontSize: 14 }}>
+                    {formatVnd(device.latest_inspection.final_retail_price)}
+                  </strong>
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          {/* Thanh hành động chính theo ngữ cảnh */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            {canOpenQr ? (
+              <>
+                <Button
+                  type={needsStickerConfirmation ? 'primary' : 'default'}
+                  icon={<QrCode size={15} />}
+                  onClick={() => setQrModalOpen(true)}
+                  data-testid="detail-open-qr-btn"
+                  className="app-touch-target"
+                >
+                  {needsStickerConfirmation ? 'In tem QR & Dán tem' : 'Tem QR'}
+                </Button>
+                {publicTracePath ? (
+                  <Button
+                    icon={<ExternalLink size={15} />}
+                    href={publicTracePath}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="detail-public-trace-btn"
+                    className="app-touch-target"
+                  >
+                    Trang công khai
+                  </Button>
+                ) : null}
+              </>
+            ) : null}
+
+            {user?.role === 'ADMIN' && ['WAITING_APPROVAL', 'REFURBISHING'].includes(device.status) ? (
+              <LinkButton
+                to={
+                  devDataMode === 'live'
+                    ? `/admin/approvals?deviceId=${encodeURIComponent(device.device_id)}`
+                    : '/admin/approvals?dev=1&data=worst'
+                }
+                type="primary"
+                className="app-touch-target"
+              >
+                Mở màn duyệt kho
+              </LinkButton>
+            ) : null}
+
+            {devDataMode === 'live' ? (
+              <Tooltip title="Làm mới hồ sơ">
+                <Button
+                  type="text"
+                  aria-label="Làm mới hồ sơ thiết bị"
+                  icon={<RefreshCw size={15} />}
+                  loading={detailState.loading}
+                  onClick={fetchDetail}
+                  className="app-touch-target"
+                />
+              </Tooltip>
+            ) : null}
+          </div>
         </div>
       </section>
 
-      <div className="device-detail-grid">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, minWidth: 0 }}>
-          <QrLabelActionPanel
-            device={device}
-            devMode={devDataMode}
-            onMarkedReady={async (readyPayload) => {
-              if (devDataMode !== 'live') {
-                setDevReadyOverride(readyPayload);
-                return;
-              }
-              setInspectionRefreshNonce((n) => n + 1);
-              await fetchDetail();
-            }}
-          />
+      {/* Thanh mục lục dính nội trang */}
+      {navSections.length > 1 ? (
+        <nav className="detail-section-nav" aria-label="Điều hướng nhanh trong hồ sơ thiết bị">
+          {navSections.map((sec) => (
+            <button
+              key={sec.id}
+              type="button"
+              className="detail-section-nav-btn"
+              aria-current={currentActiveAnchor === sec.id ? 'true' : undefined}
+              onClick={() => scrollToSection(sec.id)}
+            >
+              {sec.label}
+            </button>
+          ))}
+        </nav>
+      ) : null}
 
+      <div className="device-detail-grid">
+        {/* Cột trái: Định giá -> Duyệt kho -> Ảnh hiện trạng (sát định giá!) -> Thông số -> Bán lẻ */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
           {device.latest_inspection ? (
-            <SellerDecisionPanel
-              device={device}
-              devMode={devDataMode}
-              mockInspectionDetail={mockInspectionDetail}
-              userRole={user?.role}
-              refreshNonce={inspectionRefreshNonce}
-              onInspectionLoaded={setLoadedInspection}
-              onDecisionCompleted={async (decisionPayload) => {
-                if (devDataMode !== 'live') {
-                  if (decisionPayload) {
-                    setDevDecisionOverride(decisionPayload);
+            <div id="section-valuation" className="detail-anchor-section">
+              <SellerDecisionPanel
+                device={device}
+                devMode={devDataMode}
+                mockInspectionDetail={mockInspectionDetail}
+                userRole={user?.role}
+                refreshNonce={inspectionRefreshNonce}
+                onInspectionLoaded={setLoadedInspection}
+                onDecisionCompleted={async (decisionPayload) => {
+                  if (devDataMode !== 'live') {
+                    if (decisionPayload) {
+                      setDevDecisionOverride(decisionPayload);
+                    }
+                    return;
                   }
-                  return;
-                }
-                setInspectionRefreshNonce((n) => n + 1);
-                await fetchDetail();
-              }}
-            />
+                  setInspectionRefreshNonce((n) => n + 1);
+                  await fetchDetail();
+                }}
+              />
+            </div>
           ) : null}
 
           {showGate3Panel ? (
-            <Gate3ApprovePartsPanel
-              device={device}
-              inspection={activeInspection}
-              userRole={user?.role}
-              devMode={devDataMode}
-              mockCompatibleParts={devDataMode !== 'live' ? WORST_CASE_COMPATIBLE_PARTS : []}
-              detailLink={
-                devDataMode === 'live'
-                  ? `/admin/approvals?deviceId=${encodeURIComponent(device.device_id)}`
-                  : `/admin/approvals?dev=1&data=worst`
-              }
-              onApproveSuccess={async (approvePayload) => {
-                if (devDataMode !== 'live') {
-                  if (approvePayload) {
-                    setDevApproveOverride(approvePayload);
-                  }
-                  return;
+            <div id="section-gate3" className="detail-anchor-section">
+              <Gate3ApprovePartsPanel
+                device={device}
+                inspection={activeInspection}
+                userRole={user?.role}
+                devMode={devDataMode}
+                mockCompatibleParts={devDataMode !== 'live' ? WORST_CASE_COMPATIBLE_PARTS : []}
+                detailLink={
+                  devDataMode === 'live'
+                    ? `/admin/approvals?deviceId=${encodeURIComponent(device.device_id)}`
+                    : `/admin/approvals?dev=1&data=worst`
                 }
-                setInspectionRefreshNonce((n) => n + 1);
-                await fetchDetail();
-              }}
-              onLockSuccess={async (lockPayload) => {
-                if (devDataMode !== 'live') {
-                  if (lockPayload) {
-                    setDevLockOverride(lockPayload);
+                onApproveSuccess={async (approvePayload) => {
+                  if (devDataMode !== 'live') {
+                    if (approvePayload) {
+                      setDevApproveOverride(approvePayload);
+                    }
+                    return;
                   }
-                  return;
-                }
-                setInspectionRefreshNonce((n) => n + 1);
-                await fetchDetail();
-              }}
-              onReloadRequest={async () => {
-                setInspectionRefreshNonce((n) => n + 1);
-                await fetchDetail();
-              }}
-            />
+                  setInspectionRefreshNonce((n) => n + 1);
+                  await fetchDetail();
+                }}
+                onLockSuccess={async (lockPayload) => {
+                  if (devDataMode !== 'live') {
+                    if (lockPayload) {
+                      setDevLockOverride(lockPayload);
+                    }
+                    return;
+                  }
+                  setInspectionRefreshNonce((n) => n + 1);
+                  await fetchDetail();
+                }}
+                onReloadRequest={async () => {
+                  setInspectionRefreshNonce((n) => n + 1);
+                  await fetchDetail();
+                }}
+              />
+            </div>
           ) : null}
 
+          {/* Ảnh hiện trạng kéo sát khu Định giá để đối chiếu trực quan */}
           <section
-            aria-label="Thông số và thông tin tiếp nhận"
-            style={{
-              backgroundColor: '#FFFFFF',
-              border: '1px solid var(--border-hairline)',
-              borderRadius: 12,
-              padding: 20,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 14,
-            }}
-          >
-            <Typography.Title level={4} style={{ margin: 0, fontSize: 16 }}>
-              Thông tin tiếp nhận và cấu hình
-            </Typography.Title>
-
-            <Descriptions
-              bordered
-              size="small"
-              column={{ xs: 1, sm: 2 }}
-              styles={{ label: { color: 'var(--text-secondary)', width: 155 } }}
-            >
-              <Descriptions.Item label="IMEI 1">
-                <span className="mono-nowrap">{device.imei_1}</span>
-              </Descriptions.Item>
-              <Descriptions.Item label="IMEI 2">
-                {device.imei_2 ? (
-                  <span className="mono-nowrap">{device.imei_2}</span>
-                ) : (
-                  <span style={{ color: 'var(--text-secondary)' }}>Không có</span>
-                )}
-              </Descriptions.Item>
-              <Descriptions.Item label="Số Serial">
-                <span className="mono-code">{device.serial_number || 'Không có'}</span>
-              </Descriptions.Item>
-              <Descriptions.Item label="Màu sắc">
-                <span style={{ overflowWrap: 'anywhere' }}>{device.color || 'Chưa ghi nhận'}</span>
-              </Descriptions.Item>
-              {!device.latest_inspection ? (
-                <Descriptions.Item label="Giá tham khảo">
-                  <strong className="tabular-nums" style={{ color: '#0F766E' }}>
-                    {formatVnd(device.device_model?.base_market_price)}
-                  </strong>
-                </Descriptions.Item>
-              ) : null}
-              <Descriptions.Item
-                label="Nhân viên tiếp nhận"
-                span={device.latest_inspection ? { xs: 1, sm: 2 } : 1}
-              >
-                {device.received_by_name || 'Nhân viên quầy'}
-              </Descriptions.Item>
-              <Descriptions.Item label="Phụ kiện đi kèm" span={{ xs: 1, sm: 2 }}>
-                <span style={{ overflowWrap: 'anywhere' }}>
-                  {device.accessories_note || 'Không có phụ kiện kèm theo'}
-                </span>
-              </Descriptions.Item>
-              <Descriptions.Item label="Tình trạng ban đầu" span={{ xs: 1, sm: 2 }}>
-                <span style={{ overflowWrap: 'anywhere' }}>
-                  {device.initial_condition_note || 'Chưa ghi chú thêm'}
-                </span>
-              </Descriptions.Item>
-              {specsEntries.length > 0 ? (
-                <Descriptions.Item label="Thông số bổ sung" span={{ xs: 1, sm: 2 }}>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                    {specsEntries.map((spec) => (
-                      <Tag key={spec.key} style={{ margin: 0 }}>
-                        {spec.label}: {spec.value}
-                      </Tag>
-                    ))}
-                  </div>
-                </Descriptions.Item>
-              ) : null}
-            </Descriptions>
-          </section>
-
-          <section
+            id="section-photos"
             aria-label="Thư viện ảnh thiết bị"
+            className="detail-anchor-section"
             style={{
               backgroundColor: '#FFFFFF',
               border: '1px solid var(--border-hairline)',
               borderRadius: 12,
+              boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
               padding: 20,
               display: 'flex',
               flexDirection: 'column',
@@ -796,11 +894,8 @@ export function DeviceDetailPage() {
                   }}
                 >
                   <Typography.Title level={4} style={{ margin: 0, fontSize: 16 }}>
-                    Bộ ảnh hiện trạng thiết bị
+                    Bộ ảnh hiện trạng thiết bị ({device.images?.length || 0})
                   </Typography.Title>
-                  <Tag color="cyan" style={{ margin: 0 }}>
-                    <span className="tabular-nums">{device.images?.length || 0} ảnh đã lưu</span>
-                  </Tag>
                 </div>
 
                 {!device.images || device.images.length === 0 ? (
@@ -821,71 +916,85 @@ export function DeviceDetailPage() {
             )}
           </section>
 
-          {Array.isArray(device.replacements) && device.replacements.length > 0 ? (
-            <section
-              aria-label="Lịch sử thay thế linh kiện"
-              style={{
-                backgroundColor: '#FFFFFF',
-                border: '1px solid var(--border-hairline)',
-                borderRadius: 12,
-                padding: 20,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 12,
-              }}
+          {/* Thông số & tiếp nhận: không lặp lại IMEI/Serial đã nổi ở Header */}
+          <section
+            id="section-specs"
+            aria-label="Thông số và thông tin tiếp nhận"
+            className="detail-anchor-section"
+            style={{
+              backgroundColor: '#FFFFFF',
+              border: '1px solid var(--border-hairline)',
+              borderRadius: 12,
+              boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+              padding: 20,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+            }}
+          >
+            <Typography.Title level={4} style={{ margin: 0, fontSize: 16 }}>
+              Thông tin tiếp nhận &amp; cấu hình
+            </Typography.Title>
+
+            <Descriptions
+              bordered
+              size="small"
+              column={{ xs: 1, sm: 2 }}
+              styles={{ label: { color: 'var(--text-secondary)', width: 155 } }}
             >
-              <Typography.Title level={4} style={{ margin: 0, fontSize: 16 }}>
-                Lịch sử xuất kho và thay thế linh kiện
-              </Typography.Title>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {device.replacements.map((rep) => (
-                  <div
-                    key={rep.replacement_id}
-                    style={{
-                      border: '1px solid var(--border-hairline)',
-                      borderRadius: 10,
-                      padding: 12,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 4,
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                      }}
-                    >
-                      <span style={{ fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere' }}>
-                        {rep.part_name}{' '}
-                        <span className="mono-nowrap" style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                          ({rep.part_code})
-                        </span>
-                      </span>
-                      <span className="tabular-nums" style={{ fontWeight: 600, color: '#0F766E' }}>
-                        {formatVnd(rep.unit_cost_snapshot)} × {rep.quantity}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                      Duyệt xuất: {rep.approved_by_name || 'Quản trị viên'} · Lắp đặt:{' '}
-                      {rep.replaced_by_name || 'Đang chờ kỹ thuật viên hoàn tất'} ·{' '}
-                      <span className="tabular-nums">{formatDateTimeVi(rep.replaced_at)}</span>
-                    </div>
+              <Descriptions.Item label="Loại thiết bị">
+                {deviceTypeMeta.label}
+              </Descriptions.Item>
+              <Descriptions.Item label="Màu sắc">
+                <span style={{ overflowWrap: 'anywhere' }}>{device.color || 'Chưa ghi nhận'}</span>
+              </Descriptions.Item>
+              {showReferencePriceInSpecs ? (
+                <Descriptions.Item label="Giá tham khảo">
+                  <strong className="tabular-nums" style={{ color: '#0F766E' }}>
+                    {formatVnd(device.device_model?.base_market_price)}
+                  </strong>
+                </Descriptions.Item>
+              ) : null}
+              <Descriptions.Item
+                label="Nhân viên tiếp nhận"
+                span={showReferencePriceInSpecs ? 1 : { xs: 1, sm: 2 }}
+              >
+                {device.received_by_name || 'Nhân viên quầy'}
+              </Descriptions.Item>
+              <Descriptions.Item label="Phụ kiện đi kèm" span={{ xs: 1, sm: 2 }}>
+                <span style={{ overflowWrap: 'anywhere' }}>
+                  {device.accessories_note || 'Không có phụ kiện kèm theo'}
+                </span>
+              </Descriptions.Item>
+              <Descriptions.Item label="Tình trạng ban đầu" span={{ xs: 1, sm: 2 }}>
+                <span style={{ overflowWrap: 'anywhere' }}>
+                  {device.initial_condition_note || 'Chưa ghi chú thêm'}
+                </span>
+              </Descriptions.Item>
+              {specsEntries.length > 0 ? (
+                <Descriptions.Item label="Thông số bổ sung" span={{ xs: 1, sm: 2 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {specsEntries.map((spec) => (
+                      <Tag key={spec.key} style={{ margin: 0 }}>
+                        {spec.label}: {spec.value}
+                      </Tag>
+                    ))}
                   </div>
-                ))}
-              </div>
-            </section>
-          ) : null}
+                </Descriptions.Item>
+              ) : null}
+            </Descriptions>
+          </section>
 
           {device.sales_invoice || (device.warranty_tickets && device.warranty_tickets.length > 0) ? (
             <section
+              id="section-sales"
               aria-label="Thông tin bán lẻ và bảo hành"
+              className="detail-anchor-section"
               style={{
                 backgroundColor: '#FFFFFF',
                 border: '1px solid var(--border-hairline)',
                 borderRadius: 12,
+                boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
                 padding: 20,
                 display: 'flex',
                 flexDirection: 'column',
@@ -976,33 +1085,32 @@ export function DeviceDetailPage() {
           ) : null}
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, minWidth: 0 }}>
+        {/* Cột phải dính (sticky) với timeline cuộn nội bộ để cân bằng 2 cột */}
+        <aside className="detail-sticky-rail" aria-label="Thông tin người bán và dòng thời gian">
           <section
             aria-label="Thông tin người bán đã ẩn bớt"
             style={{
               backgroundColor: '#FFFFFF',
               border: '1px solid var(--border-hairline)',
               borderRadius: 12,
-              padding: 20,
+              boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+              padding: 18,
               display: 'flex',
               flexDirection: 'column',
-              gap: 12,
+              gap: 10,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <ShieldCheck size={18} color="#0F766E" aria-hidden="true" />
-              <Typography.Title level={4} style={{ margin: 0, fontSize: 16 }}>
-                Thông tin người bán
-              </Typography.Title>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <ShieldCheck size={17} color="#0F766E" aria-hidden="true" />
+                <Typography.Title level={4} style={{ margin: 0, fontSize: 15.5 }}>
+                  Thông tin người bán
+                </Typography.Title>
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
+                SĐT và CCCD được tự động ẩn bớt bảo vệ dữ liệu cá nhân.
+              </div>
             </div>
-
-            <Alert
-              type="info"
-              showIcon
-              icon={<ShieldAlert size={15} />}
-              title="Bảo vệ dữ liệu cá nhân"
-              description="Số điện thoại và CCCD được tự động ẩn bớt ký tự đầu khi hiển thị nội bộ."
-            />
 
             <Descriptions bordered size="small" column={1}>
               <Descriptions.Item label="Họ và tên">
@@ -1029,10 +1137,11 @@ export function DeviceDetailPage() {
               backgroundColor: '#FFFFFF',
               border: '1px solid var(--border-hairline)',
               borderRadius: 12,
-              padding: 20,
+              boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+              padding: 18,
               display: 'flex',
               flexDirection: 'column',
-              gap: 14,
+              gap: 12,
             }}
           >
             <div
@@ -1044,12 +1153,19 @@ export function DeviceDetailPage() {
                 gap: 8,
               }}
             >
-              <Typography.Title level={4} style={{ margin: 0, fontSize: 16 }}>
-                Dòng thời gian xử lý
+              <Typography.Title level={4} style={{ margin: 0, fontSize: 15.5 }}>
+                Dòng thời gian xử lý ({timelineItems.length})
               </Typography.Title>
-              <Tag color="default" style={{ margin: 0 }}>
-                <span className="tabular-nums">{timelineItems.length} sự kiện</span>
-              </Tag>
+              {timelineItems.length > 5 ? (
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() => setTimelineExpanded((prev) => !prev)}
+                  style={{ paddingInline: 2, fontSize: 12.5 }}
+                >
+                  {timelineExpanded ? 'Thu gọn' : 'Mở rộng hết'}
+                </Button>
+              ) : null}
             </div>
 
             {timelineItems.length === 0 ? (
@@ -1058,11 +1174,29 @@ export function DeviceDetailPage() {
                 description="Chưa ghi nhận sự kiện xử lý nào."
               />
             ) : (
-              <Timeline items={timelineItems} />
+              <div className={`detail-timeline-scroll${timelineExpanded ? ' is-expanded' : ''}`}>
+                <Timeline items={timelineItems} />
+              </div>
             )}
           </section>
-        </div>
+        </aside>
       </div>
+
+      <QrLabelModal
+        open={qrModalOpen}
+        deviceId={device.device_id}
+        fallbackDevice={device}
+        devMode={devDataMode}
+        onClose={() => setQrModalOpen(false)}
+        onMarkedReady={async (readyPayload) => {
+          if (devDataMode !== 'live') {
+            setDevReadyOverride(readyPayload);
+            return;
+          }
+          setInspectionRefreshNonce((n) => n + 1);
+          await fetchDetail();
+        }}
+      />
 
       {showDevSwitcher ? (
         <div

@@ -24,13 +24,21 @@ export const ROLE_META = {
   },
 };
 
+export const NAV_GROUPS = [
+  { key: 'operations', label: 'Vận hành' },
+  { key: 'commerce', label: 'Kinh doanh & Kho' },
+  { key: 'governance', label: 'Quản trị' },
+];
+
 /**
- * Danh mục điều hướng khu quản trị theo phân quyền.
+ * Danh mục điều hướng khu quản trị chia 3 nhóm theo phân quyền.
  */
 export const ADMIN_NAV_ITEMS = [
   {
     key: '/admin',
     path: '/admin',
+    groupKey: 'operations',
+    groupLabel: 'Vận hành',
     label: 'Tổng quan làm việc',
     iconName: 'LayoutDashboard',
     roles: ['ADMIN', 'SALESPERSON'],
@@ -38,17 +46,10 @@ export const ADMIN_NAV_ITEMS = [
     description: 'Kiểm tra kết nối hệ thống và mở nhanh các chức năng được cấp quyền.',
   },
   {
-    key: '/admin/dashboard',
-    path: '/admin/dashboard',
-    label: 'Thống kê vận hành',
-    iconName: 'BarChart3',
-    roles: ['ADMIN'],
-    phaseStatus: 'Đang phát triển',
-    description: 'Xem doanh thu, tỷ lệ lỗi thường gặp và cảnh báo linh kiện sắp hết.',
-  },
-  {
     key: '/admin/intake',
     path: '/admin/intake',
+    groupKey: 'operations',
+    groupLabel: 'Vận hành',
     label: 'Tiếp nhận thiết bị',
     iconName: 'ScanBarcode',
     roles: ['SALESPERSON', 'ADMIN'],
@@ -58,15 +59,19 @@ export const ADMIN_NAV_ITEMS = [
   {
     key: '/admin/devices',
     path: '/admin/devices',
+    groupKey: 'operations',
+    groupLabel: 'Vận hành',
     label: 'Quản lý thiết bị',
     iconName: 'Smartphone',
     roles: ['ADMIN', 'SALESPERSON'],
     phaseStatus: 'Sẵn sàng',
-    description: 'Lọc 9 trạng thái vòng đời, xem ảnh 4 góc, dòng thời gian và thông tin đã ẩn bớt.',
+    description: 'Lọc theo giai đoạn vòng đời, xem ảnh 4 góc, dòng thời gian và in tem QR.',
   },
   {
     key: '/admin/approvals',
     path: '/admin/approvals',
+    groupKey: 'operations',
+    groupLabel: 'Vận hành',
     label: 'Duyệt kho & Chốt giá',
     iconName: 'ShieldCheck',
     roles: ['ADMIN'],
@@ -76,6 +81,8 @@ export const ADMIN_NAV_ITEMS = [
   {
     key: '/admin/parts',
     path: '/admin/parts',
+    groupKey: 'commerce',
+    groupLabel: 'Kinh doanh & Kho',
     label: 'Kho linh kiện',
     iconName: 'PackageCheck',
     roles: ['ADMIN'],
@@ -85,6 +92,8 @@ export const ADMIN_NAV_ITEMS = [
   {
     key: '/admin/sales',
     path: '/admin/sales',
+    groupKey: 'commerce',
+    groupLabel: 'Kinh doanh & Kho',
     label: 'Bán lẻ & Hóa đơn',
     iconName: 'ReceiptText',
     roles: ['SALESPERSON', 'ADMIN'],
@@ -94,6 +103,8 @@ export const ADMIN_NAV_ITEMS = [
   {
     key: '/admin/warranties',
     path: '/admin/warranties',
+    groupKey: 'commerce',
+    groupLabel: 'Kinh doanh & Kho',
     label: 'Bảo hành điện tử',
     iconName: 'Wrench',
     roles: ['SALESPERSON', 'ADMIN'],
@@ -101,8 +112,21 @@ export const ADMIN_NAV_ITEMS = [
     description: 'Tra cứu hạn bảo hành theo IMEI hoặc QR, lập phiếu và theo dõi sửa chữa.',
   },
   {
+    key: '/admin/dashboard',
+    path: '/admin/dashboard',
+    groupKey: 'governance',
+    groupLabel: 'Quản trị',
+    label: 'Thống kê vận hành',
+    iconName: 'BarChart3',
+    roles: ['ADMIN'],
+    phaseStatus: 'Đang phát triển',
+    description: 'Xem doanh thu, tỷ lệ lỗi thường gặp và cảnh báo linh kiện sắp hết.',
+  },
+  {
     key: '/admin/users',
     path: '/admin/users',
+    groupKey: 'governance',
+    groupLabel: 'Quản trị',
     label: 'Nhân sự & Phân quyền',
     iconName: 'Users',
     roles: ['ADMIN'],
@@ -112,7 +136,9 @@ export const ADMIN_NAV_ITEMS = [
   {
     key: '/admin/audit-logs',
     path: '/admin/audit-logs',
-    label: 'Nhật ký hệ thống & Danh mục',
+    groupKey: 'governance',
+    groupLabel: 'Quản trị',
+    label: 'Nhật ký & Danh mục',
     iconName: 'FileClock',
     roles: ['ADMIN'],
     phaseStatus: 'Đang phát triển',
@@ -124,6 +150,14 @@ export function getAccessibleNavItems(role) {
   return ADMIN_NAV_ITEMS.filter((item) => item.roles.includes(role));
 }
 
+export function getGroupedNavItems(role) {
+  const accessible = getAccessibleNavItems(role);
+  return NAV_GROUPS.map((group) => ({
+    ...group,
+    items: accessible.filter((item) => item.groupKey === group.key),
+  })).filter((group) => group.items.length > 0);
+}
+
 export function findNavItemByPath(pathname) {
   return (
     ADMIN_NAV_ITEMS.find(
@@ -132,4 +166,28 @@ export function findNavItemByPath(pathname) {
         (item.path !== '/admin' && pathname.startsWith(`${item.path}/`)),
     ) || null
   );
+}
+
+export function getBreadcrumbsByPath(pathname, dynamicLabel) {
+  const activeItem = findNavItemByPath(pathname);
+  if (!activeItem) {
+    return [{ title: 'Không gian quản trị' }];
+  }
+
+  const isDetailSubroute =
+    activeItem.path !== '/admin' &&
+    pathname.startsWith(`${activeItem.path}/`) &&
+    pathname.length > activeItem.path.length + 1;
+
+  if (isDetailSubroute) {
+    return [
+      { title: activeItem.label, to: activeItem.path },
+      { title: dynamicLabel || 'Chi tiết hồ sơ', isCode: Boolean(dynamicLabel) },
+    ];
+  }
+
+  return [
+    { title: activeItem.groupLabel || 'Quản trị' },
+    { title: activeItem.label },
+  ];
 }
