@@ -268,7 +268,7 @@ export const WORST_CASE_DEVICE_DETAIL = {
   accessories_note: 'Thân máy trần, hộp gốc có tem niêm phong và dây sạc USB-C đi kèm.',
   initial_condition_note:
     'Xước nhẹ góc dưới bên phải, kính camera sau sạch không mốc, màn hình hiển thị đồng đều.',
-  qr_code: null,
+  qr_code: 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
   specs_json: { ram: '12GB', battery_design_mah: 4400 },
   status: 'IN_WARRANTY',
   has_required_images: true,
@@ -563,7 +563,7 @@ export const WORST_CASE_GATE2_DETAIL = {
   device_id: 'dev-worst-gate2',
   receipt_code: 'REC-20261204-0888',
   status: 'INSPECTING',
-  qr_code: null,
+  qr_code: 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
   replacements: [],
   sales_invoice: null,
   warranty_tickets: [],
@@ -744,4 +744,15 @@ export const WORST_CASE_REJECTED_INSPECTION = {
       evidence_image_url: null,
     },
   ],
+};
+
+export const WORST_CASE_LOCKED_DETAIL = {
+  ...WORST_CASE_DEVICE_DETAIL,
+  device_id: 'dev-worst-locked',
+  receipt_code: 'REC-20261207-0555',
+  status: 'LOCKED',
+  qr_code: '9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a0',
+  sales_invoice: null,
+  warranty_tickets: [],
+  timeline: WORST_CASE_DEVICE_DETAIL.timeline.slice(0, 5),
 };

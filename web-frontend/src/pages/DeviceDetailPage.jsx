@@ -29,12 +29,14 @@ import {
 } from '../components/approvals/approvalsDevFixtures';
 import { LinkButton } from '../components/common/LinkButton';
 import { FourAngleImageUploader } from '../components/devices/FourAngleImageUploader';
+import { QrLabelActionPanel } from '../components/devices/QrLabelActionPanel';
 import { SellerDecisionPanel } from '../components/devices/SellerDecisionPanel';
 import {
   WORST_CASE_DEVICE_DETAIL,
   WORST_CASE_DEVICE_INSPECTION,
   WORST_CASE_GATE2_DETAIL,
   WORST_CASE_GATE2_INSPECTION,
+  WORST_CASE_LOCKED_DETAIL,
   WORST_CASE_REJECTED_DETAIL,
   WORST_CASE_REJECTED_INSPECTION,
 } from '../components/devices/devicesDevFixtures';
@@ -58,6 +60,7 @@ const DEV_BREAKUI_OPTIONS = [
   { label: 'Chờ thỏa thuận giá', value: 'gate2' },
   { label: 'Chờ duyệt xuất kho', value: 'gate3' },
   { label: 'Đã thay chờ khóa', value: 'refready' },
+  { label: 'Đã khóa chờ dán tem', value: 'locked' },
   { label: 'Loại đầu vào', value: 'rejected' },
   { label: 'Hồ sơ đầy đủ & biên dài', value: 'worst' },
 ];
@@ -142,7 +145,15 @@ export function DeviceDetailPage() {
   const { deviceId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawDataParam = import.meta.env.DEV ? searchParams.get('data') || 'live' : 'live';
-  const devDataMode = ['live', 'gate2', 'gate3', 'refready', 'rejected', 'worst'].includes(rawDataParam)
+  const devDataMode = [
+    'live',
+    'gate2',
+    'gate3',
+    'refready',
+    'locked',
+    'rejected',
+    'worst',
+  ].includes(rawDataParam)
     ? rawDataParam
     : 'live';
   const showDevSwitcher = import.meta.env.DEV && searchParams.get('dev') === '1';
@@ -150,6 +161,7 @@ export function DeviceDetailPage() {
   const [devDecisionOverride, setDevDecisionOverride] = useState(null);
   const [devApproveOverride, setDevApproveOverride] = useState(null);
   const [devLockOverride, setDevLockOverride] = useState(null);
+  const [devReadyOverride, setDevReadyOverride] = useState(null);
   const [loadedInspection, setLoadedInspection] = useState(null);
   const [inspectionRefreshNonce, setInspectionRefreshNonce] = useState(0);
   const [detailState, setDetailState] = useState({
@@ -189,6 +201,7 @@ export function DeviceDetailPage() {
       setDevDecisionOverride(null);
       setDevApproveOverride(null);
       setDevLockOverride(null);
+      setDevReadyOverride(null);
       setLoadedInspection(null);
     }, 0);
     if (devDataMode !== 'live') {
@@ -313,6 +326,37 @@ export function DeviceDetailPage() {
         inspection: WORST_CASE_GATE2_INSPECTION,
       };
     }
+    if (devDataMode === 'locked') {
+      return {
+        device: devReadyOverride
+          ? {
+              ...WORST_CASE_LOCKED_DETAIL,
+              status: devReadyOverride.status || 'READY_FOR_SALE',
+              timeline: [
+                ...WORST_CASE_LOCKED_DETAIL.timeline,
+                {
+                  event_id: 'ev-dev-mark-ready',
+                  event_type: 'DEVICE_MARK_READY',
+                  source_table: 'audit_logs',
+                  source_id: 'log-dev-mark-ready',
+                  title: 'Xác nhận dán tem QR sẵn sàng bán',
+                  description: devReadyOverride.note || 'Đã dán tem QR và đưa lên kệ bán lẻ.',
+                  actor_name: user?.full_name || 'Nhân viên kinh doanh',
+                  actor_role: user?.role || 'SALESPERSON',
+                  occurred_at: devReadyOverride.marked_at || new Date().toISOString(),
+                  metadata: {},
+                },
+              ],
+            }
+          : WORST_CASE_LOCKED_DETAIL,
+        inspection: {
+          ...WORST_CASE_DEVICE_INSPECTION,
+          device_id: WORST_CASE_LOCKED_DETAIL.device_id,
+          receipt_code: WORST_CASE_LOCKED_DETAIL.receipt_code,
+          device_status: devReadyOverride?.status || 'LOCKED',
+        },
+      };
+    }
     if (devDataMode === 'rejected') {
       return {
         device: WORST_CASE_REJECTED_DETAIL,
@@ -329,7 +373,16 @@ export function DeviceDetailPage() {
       device: detailState.data,
       inspection: null,
     };
-  }, [detailState.data, devApproveOverride, devDataMode, devDecisionOverride, devLockOverride, user?.full_name, user?.role]);
+  }, [
+    detailState.data,
+    devApproveOverride,
+    devDataMode,
+    devDecisionOverride,
+    devLockOverride,
+    devReadyOverride,
+    user?.full_name,
+    user?.role,
+  ]);
 
   const device = devFixtureBundle.device;
   const mockInspectionDetail = devFixtureBundle.inspection;
@@ -343,9 +396,7 @@ export function DeviceDetailPage() {
     user?.role === 'ADMIN' &&
     Boolean(device?.latest_inspection) &&
     Boolean(activeInspection) &&
-    ['WAITING_APPROVAL', 'REFURBISHING', 'LOCKED', 'READY_FOR_SALE', 'SOLD', 'IN_WARRANTY'].includes(
-      device?.status,
-    );
+    ['WAITING_APPROVAL', 'REFURBISHING'].includes(device?.status);
   const rawTimeline = device?.timeline;
   const rawSpecsJson = device?.specs_json;
 
@@ -539,7 +590,7 @@ export function DeviceDetailPage() {
             {device.device_model?.storage_capacity})
           </Typography.Title>
           <Typography.Text style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>
-            IMEI 1: <span className="mono-nowrap">{device.imei_1}</span> · Tiếp nhận lúc{' '}
+            Tiếp nhận lúc{' '}
             <span className="tabular-nums">{formatDateTimeVi(device.created_at)}</span>
           </Typography.Text>
         </div>
@@ -563,6 +614,19 @@ export function DeviceDetailPage() {
 
       <div className="device-detail-grid">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18, minWidth: 0 }}>
+          <QrLabelActionPanel
+            device={device}
+            devMode={devDataMode}
+            onMarkedReady={async (readyPayload) => {
+              if (devDataMode !== 'live') {
+                setDevReadyOverride(readyPayload);
+                return;
+              }
+              setInspectionRefreshNonce((n) => n + 1);
+              await fetchDetail();
+            }}
+          />
+
           {device.latest_inspection ? (
             <SellerDecisionPanel
               device={device}
@@ -661,12 +725,17 @@ export function DeviceDetailPage() {
               <Descriptions.Item label="Màu sắc">
                 <span style={{ overflowWrap: 'anywhere' }}>{device.color || 'Chưa ghi nhận'}</span>
               </Descriptions.Item>
-              <Descriptions.Item label="Giá tham khảo">
-                <strong className="tabular-nums" style={{ color: '#0F766E' }}>
-                  {formatVnd(device.device_model?.base_market_price)}
-                </strong>
-              </Descriptions.Item>
-              <Descriptions.Item label="Nhân viên tiếp nhận">
+              {!device.latest_inspection ? (
+                <Descriptions.Item label="Giá tham khảo">
+                  <strong className="tabular-nums" style={{ color: '#0F766E' }}>
+                    {formatVnd(device.device_model?.base_market_price)}
+                  </strong>
+                </Descriptions.Item>
+              ) : null}
+              <Descriptions.Item
+                label="Nhân viên tiếp nhận"
+                span={device.latest_inspection ? { xs: 1, sm: 2 } : 1}
+              >
                 {device.received_by_name || 'Nhân viên quầy'}
               </Descriptions.Item>
               <Descriptions.Item label="Phụ kiện đi kèm" span={{ xs: 1, sm: 2 }}>

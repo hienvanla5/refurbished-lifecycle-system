@@ -13,6 +13,7 @@ import {
 import {
   ArrowRight,
   Plus,
+  QrCode,
   RefreshCw,
   Search,
   Smartphone,
@@ -24,6 +25,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { resolveMediaUrl } from '../api/client';
 import { devicesApi } from '../api/devicesApi';
 import { LinkButton } from '../components/common/LinkButton';
+import { QrLabelModal } from '../components/devices/QrLabelModal';
 import { WORST_CASE_DEVICE_LIST } from '../components/devices/devicesDevFixtures';
 import {
   DEVICE_STATUS_META,
@@ -102,6 +104,7 @@ export function DevicesPage() {
     : 20;
 
   const [searchInput, setSearchInput] = useState(urlSearch);
+  const [qrModalDevice, setQrModalDevice] = useState(null);
   const [listState, setListState] = useState({
     loading: true,
     items: [],
@@ -392,17 +395,36 @@ export function DevicesPage() {
       title: 'Thao tác',
       key: 'actions',
       fixed: 'right',
-      render: (_, record) => (
-        <LinkButton
-          to={`/admin/devices/${record.device_id}${detailQuerySuffix}`}
-          size="small"
-          icon={<ArrowRight size={14} />}
-          iconPlacement="end"
-          className="app-touch-target"
-        >
-          Xem chi tiết
-        </LinkButton>
-      ),
+      render: (_, record) => {
+        const canPrintQr = ['LOCKED', 'READY_FOR_SALE', 'SOLD', 'IN_WARRANTY'].includes(
+          record.status,
+        );
+        return (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {canPrintQr ? (
+              <Button
+                size="small"
+                type={record.status === 'LOCKED' ? 'primary' : 'default'}
+                icon={<QrCode size={13} />}
+                onClick={() => setQrModalDevice(record)}
+                data-testid={`row-qr-btn-${record.receipt_code}`}
+                className="app-touch-target"
+              >
+                Tem QR
+              </Button>
+            ) : null}
+            <LinkButton
+              to={`/admin/devices/${record.device_id}${detailQuerySuffix}`}
+              size="small"
+              icon={<ArrowRight size={14} />}
+              iconPlacement="end"
+              className="app-touch-target"
+            >
+              Xem chi tiết
+            </LinkButton>
+          </div>
+        );
+      },
     },
   ];
 
@@ -742,15 +764,30 @@ export function DevicesPage() {
                       </div>
                     </div>
 
-                    <LinkButton
-                      to={`/admin/devices/${record.device_id}${detailQuerySuffix}`}
-                      block
-                      icon={<ArrowRight size={14} />}
-                      iconPlacement="end"
-                      className="app-touch-target"
-                    >
-                      Xem chi tiết thiết bị
-                    </LinkButton>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {['LOCKED', 'READY_FOR_SALE', 'SOLD', 'IN_WARRANTY'].includes(
+                        record.status,
+                      ) ? (
+                        <Button
+                          type={record.status === 'LOCKED' ? 'primary' : 'default'}
+                          icon={<QrCode size={14} />}
+                          onClick={() => setQrModalDevice(record)}
+                          className="app-touch-target"
+                          style={{ flex: '1 1 130px' }}
+                        >
+                          Tem QR
+                        </Button>
+                      ) : null}
+                      <LinkButton
+                        to={`/admin/devices/${record.device_id}${detailQuerySuffix}`}
+                        icon={<ArrowRight size={14} />}
+                        iconPlacement="end"
+                        className="app-touch-target"
+                        style={{ flex: '1 1 150px' }}
+                      >
+                        Xem chi tiết
+                      </LinkButton>
+                    </div>
                   </div>
                 );
               })}
@@ -771,6 +808,19 @@ export function DevicesPage() {
           </>
         )}
       </section>
+
+      <QrLabelModal
+        open={Boolean(qrModalDevice)}
+        deviceId={qrModalDevice?.device_id || ''}
+        fallbackDevice={qrModalDevice}
+        devMode={devDataMode}
+        onClose={() => setQrModalDevice(null)}
+        onMarkedReady={async () => {
+          if (devDataMode === 'live') {
+            await fetchDevices();
+          }
+        }}
+      />
 
       {showDevSwitcher ? (
         <div

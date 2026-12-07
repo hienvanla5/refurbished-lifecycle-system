@@ -9,6 +9,7 @@ from app.models import (
     DeviceModel,
     DeviceStatus,
     ImageType,
+    InspectionDetail,
     InspectionRecord,
     ReplacementHistory,
     SalesInvoice,
@@ -51,6 +52,56 @@ class DeviceRepository:
         """Kiểm tra token QR 64 ký tự đã tồn tại trên bảng devices hay chưa (BR-06)."""
         stmt = select(Device.device_id).where(Device.qr_code == qr_code).limit(1)
         return session.scalar(stmt) is not None
+
+    @staticmethod
+    def get_device_for_qr_label(session: Session, device_id: str) -> Device | None:
+        """Tải thiết bị cùng dòng máy (không nạp PII khách hàng) để render tem QR chỉ đọc."""
+        stmt = (
+            select(Device)
+            .options(joinedload(Device.device_model))
+            .where(Device.device_id == device_id)
+        )
+        return session.scalars(stmt).unique().one_or_none()
+
+    @staticmethod
+    def get_latest_locked_inspection_for_device(
+        session: Session,
+        device_id: str,
+        *,
+        with_details: bool = False,
+    ) -> InspectionRecord | None:
+        """Lấy phiếu kiểm định đã khóa mới nhất tận dụng idx_inspections_device_locked."""
+        stmt = select(InspectionRecord).where(
+            InspectionRecord.device_id == device_id,
+            InspectionRecord.is_locked.is_(True),
+        )
+        if with_details:
+            stmt = stmt.options(
+                selectinload(InspectionRecord.details).joinedload(InspectionDetail.criterion),
+                selectinload(InspectionRecord.replacement_histories).joinedload(
+                    ReplacementHistory.spare_part
+                ),
+            )
+        stmt = stmt.order_by(
+            InspectionRecord.locked_at.desc(),
+            InspectionRecord.record_id.desc(),
+        ).limit(1)
+        return session.scalars(stmt).unique().one_or_none()
+
+    @staticmethod
+    def get_public_trace_device_by_qr_code(session: Session, qr_code: str) -> Device | None:
+        """Tra cứu thiết bị công khai theo token QR (tuyệt đối không JOIN bảng customers/users)."""
+        stmt = (
+            select(Device)
+            .options(
+                joinedload(Device.device_model),
+                selectinload(Device.images),
+                joinedload(Device.sales_invoice),
+                selectinload(Device.warranty_tickets),
+            )
+            .where(Device.qr_code == qr_code)
+        )
+        return session.scalars(stmt).unique().one_or_none()
 
     @staticmethod
     def get_latest_device_audit_log_by_action(

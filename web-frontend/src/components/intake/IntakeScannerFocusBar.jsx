@@ -1,10 +1,8 @@
-import { Button, Tag } from 'antd';
-import { CheckCircle2, Keyboard, ScanBarcode } from 'lucide-react';
+import { Button } from 'antd';
+import { Keyboard, ScanBarcode } from 'lucide-react';
 
 export function IntakeScannerFocusBar({
   focusedField,
-  imei1DigitsCount,
-  isImei1Valid,
   lastScanNotice,
   onFocusImei1,
 }) {
@@ -43,33 +41,14 @@ export function IntakeScannerFocusBar({
         <div style={{ minWidth: 0, flex: 1 }}>
           <div
             style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              gap: 8,
               fontSize: 13,
               fontWeight: 600,
               color: 'var(--text-primary)',
             }}
           >
-            <span>
-              {isImei1Focused
-                ? 'Đang chờ quét mã vạch USB vào ô IMEI 1'
-                : 'Bấm nút bên cạnh (hoặc phím F2) để quét nhanh IMEI 1'}
-            </span>
-            {isImei1Valid ? (
-              <Tag
-                color="success"
-                icon={<CheckCircle2 size={12} style={{ marginInlineEnd: 4, verticalAlign: '-2px' }} />}
-                style={{ margin: 0, whiteSpace: 'nowrap' }}
-              >
-                <span className="tabular-nums">15/15 số</span>
-              </Tag>
-            ) : (
-              <Tag style={{ margin: 0, whiteSpace: 'nowrap' }}>
-                <span className="tabular-nums">{imei1DigitsCount}/15 số</span>
-              </Tag>
-            )}
+            {isImei1Focused
+              ? 'Đang chờ quét mã vạch USB vào ô IMEI 1'
+              : 'Bấm nút bên cạnh (hoặc phím F2) để quét nhanh IMEI 1'}
           </div>
           <div
             style={{

@@ -33,7 +33,7 @@ description: >-
    - Viết code đúng chuẩn kiến trúc trong `<module>/AGENTS.md`; không tự ý đổi tên bảng, tên trường API hay bỏ qua các ràng buộc trong `AGENTS.md`.
 4. **Viết & Chạy test theo Acceptance Criteria (+ Nghiệm thu UI/UX nếu có):**
    - Áp dụng skill `write-ac-tests` (`.agents/skills/write-ac-tests/SKILL.md`) để viết test ánh xạ 1-1 với các `TC-xx` liên quan.
-   - Với task **giao diện UI/UX**: kiểm tra dữ liệu biên xấu nhất (`break-ui`), thực hiện rà soát `audit`/`polish`/`clarify` (`impeccable`), kiểm tra quy chuẩn **UI Copy thuần tiếng Việt, súc tích, không lộ mã nội bộ** trong `<module>/AGENTS.md`, và với Web phải kiểm chứng giao diện thực trên trình duyệt đa kích thước (`1440px`, `1280px`, `1024px`, `768px`, `390px`, `360px`) bằng `webapp-testing` (Playwright).
+   - Với task **giao diện UI/UX**: kiểm tra dữ liệu biên xấu nhất (`break-ui`), thực hiện rà soát `audit`/`polish`/`clarify` (`impeccable`), kiểm tra quy chuẩn **UI Copy thuần tiếng Việt, súc tích, sạch mã nội bộ và chống trùng lặp (Single-Occurrence UI)** trong `<module>/AGENTS.md` (1 thông tin = 1 vị trí, không hiện token/hash rút gọn, không Alert giải thích thừa, không lặp badge/tiêu đề ở `404`/`Empty`), và với Web phải kiểm chứng giao diện thực trên trình duyệt đa kích thước (`1440px`, `1280px`, `1024px`, `768px`, `390px`, `360px`) bằng `webapp-testing` (Playwright).
    - Chạy lệnh kiểm chứng của phân hệ (`make test-be`, `make test-web`, `make test-android`); sửa lỗi cho đến khi **pass 100%** (tuyệt đối không tắt assert hay bỏ qua test để báo pass).
 5. **Đồng bộ OpenAPI & Tự soát Guardrails:**
    - Nếu có thay đổi Backend routes hoặc Pydantic schemas, chạy `make export-openapi && make validate-specs` để cập nhật và kiểm tra `docs/specs/openapi.json`.

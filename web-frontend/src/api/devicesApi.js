@@ -69,4 +69,29 @@ export const devicesApi = {
       },
     );
   },
+
+  /**
+   * Lấy dữ liệu & ảnh tem QR PNG chỉ đọc từ Backend (GET /api/v1/devices/{id}/qr-label).
+   */
+  getQrLabel(deviceId, config = {}) {
+    return apiClient.get(`/api/v1/devices/${encodeURIComponent(deviceId)}/qr-label`, {
+      skipGlobalErrorHandler: true,
+      ...config,
+    });
+  },
+
+  /**
+   * Xác nhận đã dán tem QR — chuyển LOCKED -> READY_FOR_SALE (POST /api/v1/devices/{id}/mark-ready).
+   */
+  markDeviceReady(deviceId, { note } = {}, config = {}) {
+    const body = note && String(note).trim() ? { note: String(note).trim() } : {};
+    return apiClient.post(
+      `/api/v1/devices/${encodeURIComponent(deviceId)}/mark-ready`,
+      body,
+      {
+        skipGlobalErrorHandler: true,
+        ...config,
+      },
+    );
+  },
 };

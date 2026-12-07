@@ -12,13 +12,16 @@ from app.schemas import (
     DeviceDetailPayload,
     DeviceImageUploadPayload,
     DeviceListPayload,
+    DeviceQrLabelPayload,
     DeviceReceivePayload,
     DeviceReceiveRequest,
     DeviceReplacementsByImeiPayload,
+    MarkDeviceReadyPayload,
+    MarkDeviceReadyRequest,
     StartInspectionPayload,
     success_response,
 )
-from app.services import DeviceService, PartService
+from app.services import DeviceService, PartService, QRPassportService
 
 router = APIRouter(prefix="/devices", tags=["Device Intake & Lifecycle (BM-01)"])
 
@@ -324,5 +327,89 @@ def start_inspection(
     return success_response(
         data=start_payload,
         message="Đã khóa nhận máy và bắt đầu kiểm định kỹ thuật",
+        code=http_status.HTTP_200_OK,
+    )
+
+
+@router.get(
+    "/{device_id}/qr-label",
+    response_model=ApiResponse[DeviceQrLabelPayload],
+    status_code=http_status.HTTP_200_OK,
+    summary="Xem / in lại tem QR chỉ đọc bằng thư viện qrcode (TR-06)",
+    description=(
+        "Endpoint HTTP GET **tuyệt đối chỉ đọc**: render ảnh tem QR PNG từ token 64 ký tự "
+        "đã cấp khi khóa phiếu (`is_locked=true`), giữ nguyên token cố định khi in lại và "
+        "KHÔNG thay đổi trạng thái thiết bị (`LOCKED` giữ nguyên `LOCKED`). Trả HTTP 409 nếu "
+        "phiếu kiểm định chưa được duyệt khóa."
+    ),
+)
+def get_device_qr_label(
+    device_id: str,
+    current_user: Annotated[
+        User,
+        Depends(require_roles(UserRole.SALESPERSON, UserRole.ADMIN)),
+    ],
+    db: Annotated[Session, Depends(get_db)],
+) -> ApiResponse[DeviceQrLabelPayload]:
+    """Endpoint xuất dữ liệu & ảnh tem QR chỉ đọc dành cho SALESPERSON và ADMIN."""
+    _ = current_user
+    qr_label_payload = QRPassportService.get_device_qr_label(
+        db,
+        device_id=device_id,
+    )
+    return success_response(
+        data=qr_label_payload,
+        message="Tạo dữ liệu tem QR thành công",
+        code=http_status.HTTP_200_OK,
+    )
+
+
+@router.post(
+    "/{device_id}/mark-ready",
+    response_model=ApiResponse[MarkDeviceReadyPayload],
+    status_code=http_status.HTTP_200_OK,
+    summary="Xác nhận đã in & dán tem QR — chuyển LOCKED -> READY_FOR_SALE (TR-06)",
+    description=(
+        "Chuyển trạng thái nguyên tử từ `LOCKED` sang `READY_FOR_SALE` bằng khóa hàng "
+        "`SELECT ... FOR UPDATE` sau khi nhân viên xác nhận đã dán tem QR lên thiết bị, "
+        "đồng thời ghi `AuditLog(DEVICE_MARK_READY)`. Trả HTTP 409 nếu phiếu chưa khóa hoặc "
+        "thiết bị không ở trạng thái `LOCKED`."
+    ),
+)
+def mark_device_ready(
+    device_id: str,
+    current_user: Annotated[
+        User,
+        Depends(require_roles(UserRole.SALESPERSON, UserRole.ADMIN)),
+    ],
+    db: Annotated[Session, Depends(get_db)],
+    payload: Annotated[
+        MarkDeviceReadyRequest | None,
+        Body(
+            openapi_examples={
+                "default_confirm": {
+                    "summary": "Xác nhận đã dán tem QR lên thiết bị",
+                    "value": {
+                        "note": "Đã in và dán tem QR lên mặt lưng thiết bị, đưa lên kệ bán lẻ"
+                    },
+                },
+                "empty_body": {
+                    "summary": "Xác nhận nhanh không cần ghi chú",
+                    "value": {},
+                },
+            },
+        ),
+    ] = None,
+) -> ApiResponse[MarkDeviceReadyPayload]:
+    """Endpoint xác nhận dán tem QR sẵn sàng bán dành cho SALESPERSON và ADMIN."""
+    ready_payload = QRPassportService.mark_device_ready(
+        db,
+        device_id=device_id,
+        payload=payload or MarkDeviceReadyRequest(),
+        actor=current_user,
+    )
+    return success_response(
+        data=ready_payload,
+        message="Đã xác nhận dán tem QR và chuyển thiết bị sang trạng thái sẵn sàng bán",
         code=http_status.HTTP_200_OK,
     )
