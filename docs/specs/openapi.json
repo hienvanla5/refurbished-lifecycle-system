@@ -1089,6 +1089,251 @@
         }
       }
     },
+    "/api/v1/devices/{device_id}/qr-label": {
+      "get": {
+        "tags": [
+          "Device Intake & Lifecycle (BM-01)"
+        ],
+        "summary": "Xem / in lại tem QR chỉ đọc bằng thư viện qrcode (TR-06)",
+        "description": "Endpoint HTTP GET **tuyệt đối chỉ đọc**: render ảnh tem QR PNG từ token 64 ký tự đã cấp khi khóa phiếu (`is_locked=true`), giữ nguyên token cố định khi in lại và KHÔNG thay đổi trạng thái thiết bị (`LOCKED` giữ nguyên `LOCKED`). Trả HTTP 409 nếu phiếu kiểm định chưa được duyệt khóa.",
+        "operationId": "get_device_qr_label_api_v1_devices__device_id__qr_label_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_DeviceQrLabelPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/devices/{device_id}/mark-ready": {
+      "post": {
+        "tags": [
+          "Device Intake & Lifecycle (BM-01)"
+        ],
+        "summary": "Xác nhận đã in & dán tem QR — chuyển LOCKED -> READY_FOR_SALE (TR-06)",
+        "description": "Chuyển trạng thái nguyên tử từ `LOCKED` sang `READY_FOR_SALE` bằng khóa hàng `SELECT ... FOR UPDATE` sau khi nhân viên xác nhận đã dán tem QR lên thiết bị, đồng thời ghi `AuditLog(DEVICE_MARK_READY)`. Trả HTTP 409 nếu phiếu chưa khóa hoặc thiết bị không ở trạng thái `LOCKED`.",
+        "operationId": "mark_device_ready_api_v1_devices__device_id__mark_ready_post",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MarkDeviceReadyRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              },
+              "examples": {
+                "default_confirm": {
+                  "summary": "Xác nhận đã dán tem QR lên thiết bị",
+                  "value": {
+                    "note": "Đã in và dán tem QR lên mặt lưng thiết bị, đưa lên kệ bán lẻ"
+                  }
+                },
+                "empty_body": {
+                  "summary": "Xác nhận nhanh không cần ghi chú",
+                  "value": {}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_MarkDeviceReadyPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/device-models": {
       "get": {
         "tags": [
@@ -3269,6 +3514,113 @@
         }
       }
     },
+    "/api/v1/public/trace/{qr_code}": {
+      "get": {
+        "tags": [
+          "Public QR Digital Product Passport (DPP)"
+        ],
+        "summary": "Tra cứu Hộ chiếu Sản phẩm Số (DPP) công khai không cần đăng nhập (BR-06)",
+        "description": "Endpoint công khai dành cho khách hàng quét mã QR trên thiết bị đã khóa bất biến. Không yêu cầu JWT, sử dụng Response DTO độc lập tuyệt đối không chứa PII (`full_name`, `phone_number`, `cccd_number`, `address`, `seller_id`, `buyer_id`) và trả về HTTP 404 nếu mã QR giả, sai định dạng hoặc thiết bị chưa được khóa.",
+        "operationId": "get_public_trace_passport_api_v1_public_trace__qr_code__get",
+        "parameters": [
+          {
+            "name": "qr_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Token QR Passport 64 ký tự hex của thiết bị đã khóa",
+              "title": "Qr Code"
+            },
+            "description": "Token QR Passport 64 ký tự hex của thiết bị đã khóa"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_PublicTracePayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/": {
       "get": {
         "tags": [
@@ -3611,6 +3963,37 @@
         "type": "object",
         "title": "ApiResponse[DeviceModelListPayload]"
       },
+      "ApiResponse_DeviceQrLabelPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviceQrLabelPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[DeviceQrLabelPayload]"
+      },
       "ApiResponse_DeviceReceivePayload_": {
         "properties": {
           "success": {
@@ -3797,6 +4180,37 @@
         "type": "object",
         "title": "ApiResponse[LoginTokenPayload]"
       },
+      "ApiResponse_MarkDeviceReadyPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MarkDeviceReadyPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[MarkDeviceReadyPayload]"
+      },
       "ApiResponse_PartCompatibilityAssignPayload_": {
         "properties": {
           "success": {
@@ -3889,6 +4303,37 @@
         },
         "type": "object",
         "title": "ApiResponse[PartCompatibilityListPayload]"
+      },
+      "ApiResponse_PublicTracePayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicTracePayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[PublicTracePayload]"
       },
       "ApiResponse_SellerDecisionPayload_": {
         "properties": {
@@ -5360,6 +5805,148 @@
         ],
         "title": "DeviceModelSummaryPayload",
         "description": "Thông tin dòng máy tham chiếu gắn kèm phiếu tiếp nhận."
+      },
+      "DeviceQrLabelPayload": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "receipt_code": {
+            "type": "string",
+            "title": "Receipt Code"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "device_type": {
+            "$ref": "#/components/schemas/DeviceType"
+          },
+          "brand": {
+            "type": "string",
+            "title": "Brand"
+          },
+          "model_name": {
+            "type": "string",
+            "title": "Model Name"
+          },
+          "storage_capacity": {
+            "type": "string",
+            "title": "Storage Capacity"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "masked_imei": {
+            "type": "string",
+            "title": "Masked Imei",
+            "description": "IMEI đã che các chữ số đầu để in trên tem dán thiết bị"
+          },
+          "overall_score": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Overall Score"
+          },
+          "overall_grade": {
+            "$ref": "#/components/schemas/OverallGrade"
+          },
+          "final_retail_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Retail Price"
+          },
+          "recommended_warranty_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Warranty Months"
+          },
+          "locked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Locked At"
+          },
+          "qr_code": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Qr Code",
+            "description": "Token QR Passport 64 ký tự hex cố định sau khi khóa bất biến (BR-06)"
+          },
+          "public_trace_url": {
+            "type": "string",
+            "title": "Public Trace Url",
+            "description": "Đường dẫn trang Hộ chiếu Sản phẩm Số được mã hóa trực tiếp trong ảnh QR"
+          },
+          "qr_image_mime_type": {
+            "type": "string",
+            "const": "image/png",
+            "title": "Qr Image Mime Type",
+            "default": "image/png"
+          },
+          "qr_image_base64": {
+            "type": "string",
+            "title": "Qr Image Base64",
+            "description": "Chuỗi Base64 thuần của ảnh tem QR PNG tạo bởi thư viện qrcode"
+          },
+          "qr_image_data_url": {
+            "type": "string",
+            "title": "Qr Image Data Url",
+            "description": "Data URI ảnh PNG (data:image/png;base64,...) dùng hiển thị và in tem ngay"
+          },
+          "can_mark_ready": {
+            "type": "boolean",
+            "title": "Can Mark Ready",
+            "description": "True khi máy đang ở LOCKED và chờ xác nhận dán tem chuyển READY_FOR_SALE"
+          },
+          "is_reprint": {
+            "type": "boolean",
+            "title": "Is Reprint",
+            "description": "True khi máy đã vượt qua LOCKED (in lại tem với cùng token QR cố định)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "receipt_code",
+          "status",
+          "device_type",
+          "brand",
+          "model_name",
+          "storage_capacity",
+          "masked_imei",
+          "overall_score",
+          "overall_grade",
+          "locked_at",
+          "qr_code",
+          "public_trace_url",
+          "qr_image_base64",
+          "qr_image_data_url",
+          "can_mark_ready",
+          "is_reprint"
+        ],
+        "title": "DeviceQrLabelPayload",
+        "description": "Dữ liệu & ảnh tem QR PNG chỉ đọc trả về cho GET /api/v1/devices/{id}/qr-label (TR-06)."
       },
       "DeviceReceivePayload": {
         "properties": {
@@ -7165,6 +7752,98 @@
         "title": "LoginTokenPayload",
         "description": "Payload dữ liệu đăng nhập trả về trong ApiResponse.data."
       },
+      "MarkDeviceReadyPayload": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "receipt_code": {
+            "type": "string",
+            "title": "Receipt Code"
+          },
+          "previous_status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "qr_code": {
+            "type": "string",
+            "title": "Qr Code"
+          },
+          "public_trace_url": {
+            "type": "string",
+            "title": "Public Trace Url"
+          },
+          "marked_by": {
+            "type": "string",
+            "title": "Marked By"
+          },
+          "marked_by_name": {
+            "type": "string",
+            "title": "Marked By Name"
+          },
+          "marked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Marked At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "next_step_hint": {
+            "type": "string",
+            "title": "Next Step Hint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "receipt_code",
+          "previous_status",
+          "status",
+          "qr_code",
+          "public_trace_url",
+          "marked_by",
+          "marked_by_name",
+          "marked_at",
+          "next_step_hint"
+        ],
+        "title": "MarkDeviceReadyPayload",
+        "description": "Kết quả chuyển trạng thái LOCKED -> READY_FOR_SALE sau khi dán tem QR (TR-06)."
+      },
+      "MarkDeviceReadyRequest": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Ghi chú xác nhận dán tem QR (không bắt buộc)",
+            "examples": [
+              "Đã in và dán tem QR lên mặt lưng thiết bị, đưa lên kệ bán lẻ"
+            ]
+          }
+        },
+        "type": "object",
+        "title": "MarkDeviceReadyRequest",
+        "description": "Payload tùy chọn khi xác nhận đã dán tem QR (POST /api/v1/devices/{id}/mark-ready)."
+      },
       "MaskedSellerPayload": {
         "properties": {
           "customer_id": {
@@ -7470,6 +8149,497 @@
         ],
         "title": "PaymentMethod",
         "description": "Phương thức thanh toán hóa đơn bán lẻ."
+      },
+      "PublicTraceCriteriaItemPayload": {
+        "properties": {
+          "display_order": {
+            "type": "integer",
+            "title": "Display Order"
+          },
+          "group_name": {
+            "type": "string",
+            "title": "Group Name"
+          },
+          "criteria_name": {
+            "type": "string",
+            "title": "Criteria Name"
+          },
+          "pass_standard": {
+            "type": "string",
+            "title": "Pass Standard"
+          },
+          "result_status": {
+            "$ref": "#/components/schemas/InspectionResultStatus"
+          },
+          "deducted_points": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Deducted Points"
+          },
+          "was_replaced": {
+            "type": "boolean",
+            "title": "Was Replaced",
+            "default": false
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "evidence_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Image Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "display_order",
+          "group_name",
+          "criteria_name",
+          "pass_standard",
+          "result_status",
+          "deducted_points"
+        ],
+        "title": "PublicTraceCriteriaItemPayload",
+        "description": "Chi tiết một hạng mục trong bảng 25 tiêu chí BM-02 trên trang DPP công khai."
+      },
+      "PublicTraceDeviceInfoPayload": {
+        "properties": {
+          "device_type": {
+            "$ref": "#/components/schemas/DeviceType"
+          },
+          "brand": {
+            "type": "string",
+            "title": "Brand"
+          },
+          "model_name": {
+            "type": "string",
+            "title": "Model Name"
+          },
+          "storage_capacity": {
+            "type": "string",
+            "title": "Storage Capacity"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "masked_imei": {
+            "type": "string",
+            "title": "Masked Imei",
+            "description": "IMEI đã che các chữ số đầu, chỉ hiển thị 4 số cuối để đối chiếu tại quầy"
+          },
+          "accessories_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accessories Note"
+          },
+          "specs_json": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specs Json"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_type",
+          "brand",
+          "model_name",
+          "storage_capacity",
+          "masked_imei"
+        ],
+        "title": "PublicTraceDeviceInfoPayload",
+        "description": "Thông tin thiết bị công khai trên trang tra cứu QR (không chứa PII khách hàng)."
+      },
+      "PublicTraceImageItemPayload": {
+        "properties": {
+          "image_type": {
+            "$ref": "#/components/schemas/ImageType"
+          },
+          "image_url": {
+            "type": "string",
+            "title": "Image Url"
+          },
+          "captured_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Captured At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image_type",
+          "image_url",
+          "captured_at"
+        ],
+        "title": "PublicTraceImageItemPayload",
+        "description": "Ảnh hiện trạng 4 góc thiết bị hiển thị công khai trên trang DPP."
+      },
+      "PublicTraceInspectionSummaryPayload": {
+        "properties": {
+          "overall_score": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Overall Score"
+          },
+          "overall_grade": {
+            "$ref": "#/components/schemas/OverallGrade"
+          },
+          "is_locked": {
+            "type": "boolean",
+            "title": "Is Locked"
+          },
+          "locked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Locked At"
+          },
+          "final_retail_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Retail Price"
+          },
+          "recommended_warranty_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Warranty Months"
+          },
+          "battery_status": {
+            "type": "string",
+            "enum": [
+              "REPLACED_NEW",
+              "ORIGINAL_GOOD",
+              "DEGRADED"
+            ],
+            "title": "Battery Status"
+          },
+          "battery_replaced": {
+            "type": "boolean",
+            "title": "Battery Replaced"
+          },
+          "battery_health_note": {
+            "type": "string",
+            "title": "Battery Health Note"
+          },
+          "passed_criteria_count": {
+            "type": "integer",
+            "maximum": 25.0,
+            "minimum": 0.0,
+            "title": "Passed Criteria Count"
+          },
+          "degraded_criteria_count": {
+            "type": "integer",
+            "maximum": 25.0,
+            "minimum": 0.0,
+            "title": "Degraded Criteria Count"
+          },
+          "replaced_criteria_count": {
+            "type": "integer",
+            "maximum": 25.0,
+            "minimum": 0.0,
+            "title": "Replaced Criteria Count"
+          },
+          "total_criteria_count": {
+            "type": "integer",
+            "maximum": 25.0,
+            "minimum": 0.0,
+            "title": "Total Criteria Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "overall_score",
+          "overall_grade",
+          "is_locked",
+          "locked_at",
+          "battery_status",
+          "battery_replaced",
+          "battery_health_note",
+          "passed_criteria_count",
+          "degraded_criteria_count",
+          "replaced_criteria_count",
+          "total_criteria_count"
+        ],
+        "title": "PublicTraceInspectionSummaryPayload",
+        "description": "Tóm tắt chất lượng kiểm định & tình trạng pin hiển thị đầu trang DPP."
+      },
+      "PublicTracePayload": {
+        "properties": {
+          "qr_code": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Qr Code"
+          },
+          "device_status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "device_info": {
+            "$ref": "#/components/schemas/PublicTraceDeviceInfoPayload"
+          },
+          "inspection_summary": {
+            "$ref": "#/components/schemas/PublicTraceInspectionSummaryPayload"
+          },
+          "replacement_history": {
+            "items": {
+              "$ref": "#/components/schemas/PublicTraceReplacementItemPayload"
+            },
+            "type": "array",
+            "title": "Replacement History"
+          },
+          "electronic_warranty": {
+            "$ref": "#/components/schemas/PublicTraceWarrantyPayload"
+          },
+          "inspection_details": {
+            "items": {
+              "$ref": "#/components/schemas/PublicTraceCriteriaItemPayload"
+            },
+            "type": "array",
+            "title": "Inspection Details"
+          },
+          "device_images": {
+            "items": {
+              "$ref": "#/components/schemas/PublicTraceImageItemPayload"
+            },
+            "type": "array",
+            "title": "Device Images"
+          },
+          "privacy_commitment": {
+            "type": "string",
+            "title": "Privacy Commitment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "qr_code",
+          "device_status",
+          "device_info",
+          "inspection_summary",
+          "electronic_warranty",
+          "privacy_commitment"
+        ],
+        "title": "PublicTracePayload",
+        "description": "Hộ chiếu Sản phẩm Số công khai cho GET /api/v1/public/trace/{qr_code} (0 PII, BR-06)."
+      },
+      "PublicTraceReplacementItemPayload": {
+        "properties": {
+          "criteria_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criteria Id"
+          },
+          "criteria_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criteria Name"
+          },
+          "part_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part Category"
+          },
+          "part_name": {
+            "type": "string",
+            "title": "Part Name"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Quantity"
+          },
+          "replaced_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Replaced At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "part_name",
+          "quantity",
+          "replaced_at"
+        ],
+        "title": "PublicTraceReplacementItemPayload",
+        "description": "Một linh kiện đã thay thế công khai trên trang DPP (không lộ đơn giá vốn/nhân sự)."
+      },
+      "PublicTraceWarrantyHistoryItemPayload": {
+        "properties": {
+          "ticket_status": {
+            "$ref": "#/components/schemas/WarrantyTicketStatus"
+          },
+          "issue_summary": {
+            "type": "string",
+            "title": "Issue Summary"
+          },
+          "resolution_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Note"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ticket_status",
+          "issue_summary",
+          "created_at"
+        ],
+        "title": "PublicTraceWarrantyHistoryItemPayload",
+        "description": "Tóm tắt một lượt bảo hành điện tử công khai (không chứa thông tin cá nhân)."
+      },
+      "PublicTraceWarrantyPayload": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "NOT_ACTIVATED",
+              "ACTIVE",
+              "EXPIRED",
+              "IN_WARRANTY"
+            ],
+            "title": "Status"
+          },
+          "warranty_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty Months"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "repair_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Repair Count"
+          },
+          "warranty_history": {
+            "items": {
+              "$ref": "#/components/schemas/PublicTraceWarrantyHistoryItemPayload"
+            },
+            "type": "array",
+            "title": "Warranty History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "repair_count"
+        ],
+        "title": "PublicTraceWarrantyPayload",
+        "description": "Thông tin bảo hành điện tử công khai theo hạng thiết bị (TR-07)."
       },
       "RefurbishedReplacementItemPayload": {
         "properties": {

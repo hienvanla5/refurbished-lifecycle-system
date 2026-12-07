@@ -922,7 +922,7 @@ export function ApprovalsPage() {
                     mockCompatibleParts={devCompatibleParts}
                     onApproveSuccess={handleApproveSuccess}
                     onLockSuccess={handleLockSuccess}
-                    onReloadRequest={fetchSelectedInspection}
+                    onReloadRequest={handleRefreshAll}
                   />
 
                   <InspectionCriteriaList

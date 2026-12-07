@@ -19,6 +19,7 @@ import {
   ExternalLink,
   Lock,
   PackageCheck,
+  Printer,
   QrCode,
   RefreshCw,
   ShieldCheck,
@@ -37,6 +38,7 @@ import {
   getPartCategoryMeta,
   humanizeApiMessage,
 } from '../../constants/deviceMeta';
+import { QrLabelModal } from '../devices/QrLabelModal';
 import { LockInspectionModal } from './LockInspectionModal';
 
 function DefectInlineThumb({ url, criteriaName }) {
@@ -191,12 +193,14 @@ function RefurbishingIssuedList({
 
 function LockedDossierSummary({
   inspection,
+  deviceStatus,
   qrCode,
   finalRetailPrice,
   lockedAt,
   approvedByName,
   replacements = [],
   onCopyQr,
+  onOpenQrLabel,
 }) {
   const gradeMeta = OVERALL_GRADE_META[inspection.overall_grade] || {
     label: inspection.overall_grade,
@@ -320,6 +324,16 @@ function LockedDossierSummary({
           >
             <Button
               size="small"
+              type="primary"
+              icon={<Printer size={13} />}
+              onClick={onOpenQrLabel}
+              data-testid="locked-summary-open-qr-btn"
+              className="app-touch-target wrap-text-btn"
+            >
+              {deviceStatus === 'LOCKED' ? 'Xem / In tem QR' : 'In lại tem QR'}
+            </Button>
+            <Button
+              size="small"
               icon={<Copy size={13} />}
               onClick={() => onCopyQr(qrCode)}
               className="app-touch-target wrap-text-btn"
@@ -417,6 +431,7 @@ export function Gate3ApprovePartsPanel({
   const [approvedByRecord, setApprovedByRecord] = useState({});
   const [lockedByRecord, setLockedByRecord] = useState({});
   const [lockModalRecordId, setLockModalRecordId] = useState(null);
+  const [qrModalDeviceId, setQrModalDeviceId] = useState(null);
 
   const loadCompatibleParts = useCallback(async () => {
     if (!isAdmin || devMode !== 'live' || !modelId || deviceStatus !== 'WAITING_APPROVAL') {
@@ -933,12 +948,14 @@ export function Gate3ApprovePartsPanel({
       {isLocked ? (
         <LockedDossierSummary
           inspection={inspection}
+          deviceStatus={deviceStatus}
           qrCode={effectiveQrCode}
           finalRetailPrice={effectiveFinalRetailPrice}
           lockedAt={effectiveLockedAt}
           approvedByName={effectiveApprovedByName}
           replacements={Array.isArray(device.replacements) ? device.replacements : []}
           onCopyQr={handleCopyQrCode}
+          onOpenQrLabel={() => setQrModalDeviceId(device.device_id)}
         />
       ) : isRejected ? (
         <Alert
@@ -1404,6 +1421,30 @@ export function Gate3ApprovePartsPanel({
           setLockModalRecordId(null);
           if (onLockSuccess) {
             await onLockSuccess(lockPayload);
+          }
+        }}
+      />
+
+      <QrLabelModal
+        open={Boolean(device?.device_id && qrModalDeviceId === device.device_id)}
+        deviceId={device.device_id}
+        fallbackDevice={{
+          ...device,
+          status: justLockedResult ? 'LOCKED' : deviceStatus,
+          qr_code: effectiveQrCode,
+          latest_inspection: {
+            ...(device.latest_inspection || {}),
+            overall_score: inspection.overall_score,
+            overall_grade: inspection.overall_grade,
+            final_retail_price: effectiveFinalRetailPrice,
+            locked_at: effectiveLockedAt,
+          },
+        }}
+        devMode={devMode}
+        onClose={() => setQrModalDeviceId(null)}
+        onMarkedReady={async () => {
+          if (onReloadRequest) {
+            await onReloadRequest();
           }
         }}
       />

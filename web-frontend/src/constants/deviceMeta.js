@@ -217,6 +217,7 @@ export const PAYMENT_METHOD_META = {
 };
 
 export const WARRANTY_TICKET_STATUS_META = {
+  RECEIVED: { label: 'Mới tiếp nhận', tagColor: 'gold' },
   OPEN: { label: 'Mới tiếp nhận', tagColor: 'gold' },
   DIAGNOSING: { label: 'Đang kiểm tra lỗi', tagColor: 'processing' },
   REPAIRING: { label: 'Đang sửa chữa', tagColor: 'orange' },
@@ -225,6 +226,61 @@ export const WARRANTY_TICKET_STATUS_META = {
   COMPLETED: { label: 'Hoàn tất trả máy', tagColor: 'success' },
   REJECTED: { label: 'Từ chối bảo hành', tagColor: 'red' },
   CLOSED: { label: 'Đã đóng phiếu', tagColor: 'default' },
+};
+
+export const PUBLIC_WARRANTY_STATUS_META = {
+  NOT_ACTIVATED: {
+    label: 'Sẵn sàng kích hoạt khi mua',
+    tagColor: 'cyan',
+    bg: '#F0FDFA',
+    text: '#115E59',
+    border: '#99F6E4',
+  },
+  ACTIVE: {
+    label: 'Đang còn hạn bảo hành',
+    tagColor: 'success',
+    bg: '#F0FDF4',
+    text: '#166534',
+    border: '#BBF7D0',
+  },
+  IN_WARRANTY: {
+    label: 'Đang tiếp nhận bảo hành',
+    tagColor: 'warning',
+    bg: '#FFFBEB',
+    text: '#92400E',
+    border: '#FDE68A',
+  },
+  EXPIRED: {
+    label: 'Đã hết hạn bảo hành',
+    tagColor: 'default',
+    bg: '#F1F5F9',
+    text: '#475569',
+    border: '#CBD5E1',
+  },
+};
+
+export const PUBLIC_BATTERY_STATUS_META = {
+  REPLACED_NEW: {
+    label: 'Pin mới đã thay thế',
+    tagColor: 'success',
+    bg: '#F0FDF4',
+    text: '#166534',
+    border: '#BBF7D0',
+  },
+  ORIGINAL_GOOD: {
+    label: 'Pin nguyên bản đạt chuẩn',
+    tagColor: 'cyan',
+    bg: '#F0FDFA',
+    text: '#115E59',
+    border: '#99F6E4',
+  },
+  DEGRADED: {
+    label: 'Pin nguyên bản có hao mòn',
+    tagColor: 'warning',
+    bg: '#FFFBEB',
+    text: '#92400E',
+    border: '#FDE68A',
+  },
 };
 
 const ROLE_LABEL_TEXT = {
@@ -281,6 +337,22 @@ export function formatDateTimeVi(isoValue) {
     return '—';
   }
   return dateTimeFormatter.format(parsed);
+}
+
+export function formatDateVi(dateValue) {
+  if (!dateValue) {
+    return '—';
+  }
+  const raw = String(dateValue).trim();
+  const ymdMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (ymdMatch) {
+    return `${ymdMatch[3]}/${ymdMatch[2]}/${ymdMatch[1]}`;
+  }
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) {
+    return raw;
+  }
+  return new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short' }).format(parsed);
 }
 
 /**
