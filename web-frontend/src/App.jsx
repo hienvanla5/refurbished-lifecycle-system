@@ -29,6 +29,12 @@ const ApprovalsPage = lazy(() =>
 const PartsInventoryPage = lazy(() =>
   import('./pages/PartsInventoryPage').then((m) => ({ default: m.PartsInventoryPage })),
 );
+const SalesPage = lazy(() =>
+  import('./pages/SalesPage').then((m) => ({ default: m.SalesPage })),
+);
+const WarrantiesPage = lazy(() =>
+  import('./pages/WarrantiesPage').then((m) => ({ default: m.WarrantiesPage })),
+);
 const PublicTracePage = lazy(() =>
   import('./pages/PublicTracePage').then((m) => ({ default: m.PublicTracePage })),
 );
@@ -80,8 +86,8 @@ function App() {
           <Route path="intake" element={<IntakePage />} />
           <Route path="devices" element={<DevicesPage />} />
           <Route path="devices/:deviceId" element={<DeviceDetailPage />} />
-          <Route path="sales" element={<ModuleScaffoldPage />} />
-          <Route path="warranties" element={<ModuleScaffoldPage />} />
+          <Route path="sales" element={<SalesPage />} />
+          <Route path="warranties" element={<WarrantiesPage />} />
 
           {/* Các route chỉ dành riêng cho ADMIN */}
           <Route

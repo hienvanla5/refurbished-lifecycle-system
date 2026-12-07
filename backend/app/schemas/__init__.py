@@ -79,6 +79,23 @@ from app.schemas.qr_passport import (
     PublicTraceWarrantyHistoryItemPayload,
     PublicTraceWarrantyPayload,
 )
+from app.schemas.sales import (
+    BuyerReceiveInput,
+    SalesInvoiceCreateRequest,
+    SalesInvoiceListPayload,
+    SalesInvoicePayload,
+)
+from app.schemas.warranty import (
+    WarrantyCoverageStatus,
+    WarrantyInvoiceSummaryPayload,
+    WarrantyLookupPayload,
+    WarrantyTechnicianListPayload,
+    WarrantyTechnicianOptionPayload,
+    WarrantyTicketCreateRequest,
+    WarrantyTicketItemPayload,
+    WarrantyTicketListPayload,
+    WarrantyTicketStatusUpdateRequest,
+)
 
 __all__ = [
     "ApiResponse",
@@ -87,6 +104,7 @@ __all__ = [
     "ApprovePartsRequest",
     "ApprovedReplacementItemPayload",
     "AuthenticatedUserPayload",
+    "BuyerReceiveInput",
     "ClientPlatform",
     "CompleteRefurbishPayload",
     "CompleteRefurbishRequest",
@@ -139,6 +157,9 @@ __all__ = [
     "PublicTraceWarrantyHistoryItemPayload",
     "PublicTraceWarrantyPayload",
     "RefurbishedReplacementItemPayload",
+    "SalesInvoiceCreateRequest",
+    "SalesInvoiceListPayload",
+    "SalesInvoicePayload",
     "SellerDecisionPayload",
     "SellerDecisionRequest",
     "SellerReceiveInput",
@@ -149,6 +170,15 @@ __all__ = [
     "StartInspectionPayload",
     "StockWarningLevel",
     "SuggestedPartSummaryPayload",
+    "WarrantyCoverageStatus",
+    "WarrantyInvoiceSummaryPayload",
+    "WarrantyLookupPayload",
+    "WarrantyTechnicianListPayload",
+    "WarrantyTechnicianOptionPayload",
+    "WarrantyTicketCreateRequest",
+    "WarrantyTicketItemPayload",
+    "WarrantyTicketListPayload",
+    "WarrantyTicketStatusUpdateRequest",
     "error_envelope",
     "success_response",
 ]

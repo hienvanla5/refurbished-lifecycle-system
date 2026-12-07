@@ -3569,6 +3569,1171 @@
         }
       }
     },
+    "/api/v1/sales/invoices": {
+      "get": {
+        "tags": [
+          "Retail Sales & E-Warranty Activation"
+        ],
+        "summary": "Danh sách hóa đơn bán lẻ phân trang & tổng doanh thu",
+        "description": "Tra cứu danh sách hóa đơn bán lẻ đã xuất, hỗ trợ tìm theo mã hóa đơn `INV-...`, mã phiếu `REC-...`, IMEI hoặc tên người mua (tự động che SĐT/CCCD theo BR-06).",
+        "operationId": "list_sales_invoices_api_v1_sales_invoices_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tìm theo mã hóa đơn, mã phiếu tiếp nhận, IMEI hoặc tên người mua",
+              "title": "Search"
+            },
+            "description": "Tìm theo mã hóa đơn, mã phiếu tiếp nhận, IMEI hoặc tên người mua"
+          },
+          {
+            "name": "payment_method",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PaymentMethod"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lọc theo phương thức thanh toán (CASH, BANK_TRANSFER, CARD)",
+              "title": "Payment Method"
+            },
+            "description": "Lọc theo phương thức thanh toán (CASH, BANK_TRANSFER, CARD)"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Số trang cần lấy (từ 1)",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Số trang cần lấy (từ 1)"
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Số hóa đơn mỗi trang",
+              "default": 20,
+              "title": "Page Size"
+            },
+            "description": "Số hóa đơn mỗi trang"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SalesInvoiceListPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Retail Sales & E-Warranty Activation"
+        ],
+        "summary": "Lập hóa đơn bán lẻ (READY_FOR_SALE -> SOLD) & kích hoạt bảo hành theo hạng (TR-07)",
+        "description": "Khóa hàng nguyên tử bằng `SELECT ... FOR UPDATE`, kiểm tra thiết bị ở trạng thái `READY_FOR_SALE`, lưu hồ sơ người mua, tự động gán thời hạn bảo hành điện tử theo hạng (`A = 12 tháng`, `B = 6 tháng`, `C = 3 tháng`), chuyển thiết bị sang `SOLD` và ghi `AuditLog(SALE_INVOICE_CREATE)`. Trả HTTP 409 nếu máy chưa ở trạng thái `READY_FOR_SALE`.",
+        "operationId": "create_sales_invoice_api_v1_sales_invoices_post",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesInvoiceCreateRequest"
+              },
+              "examples": {
+                "new_buyer_retail_sale": {
+                  "summary": "1. Lập hóa đơn bán lẻ cho khách mua mới (tự lấy giá chốt & hạn bảo hành theo hạng)",
+                  "description": "Chỉ áp dụng cho thiết bị ở trạng thái `READY_FOR_SALE`. Hệ thống tự gán thời hạn bảo hành theo phân hạng đã khóa (`A: 12 tháng`, `B: 6 tháng`, `C: 3 tháng`) và chuyển thiết bị sang `SOLD`.",
+                  "value": {
+                    "device_id": "<dán device_id trạng thái READY_FOR_SALE>",
+                    "payment_method": "BANK_TRANSFER",
+                    "buyer": {
+                      "full_name": "Lê Minh Khang",
+                      "phone_number": "0988777666",
+                      "cccd_number": "001201008899",
+                      "address": "45 Cầu Giấy, Hà Nội"
+                    },
+                    "note": "Khách kiểm tra máy và quét tem QR tại quầy"
+                  }
+                },
+                "custom_sale_price_cash": {
+                  "summary": "2. Bán tiền mặt với giá thực thu điều chỉnh",
+                  "value": {
+                    "device_id": "<dán device_id trạng thái READY_FOR_SALE>",
+                    "payment_method": "CASH",
+                    "sale_price": "15500000.00",
+                    "buyer": {
+                      "full_name": "Phạm Thu Hà",
+                      "phone_number": "0977112233"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SalesInvoicePayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales/invoices/{invoice_id}": {
+      "get": {
+        "tags": [
+          "Retail Sales & E-Warranty Activation"
+        ],
+        "summary": "Chi tiết hóa đơn bán lẻ & hạn bảo hành điện tử",
+        "description": "Endpoint chi tiết hóa đơn bán lẻ dành cho SALESPERSON và ADMIN.",
+        "operationId": "get_sales_invoice_detail_api_v1_sales_invoices__invoice_id__get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SalesInvoicePayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/warranties/technicians": {
+      "get": {
+        "tags": [
+          "Electronic Warranty Management"
+        ],
+        "summary": "Danh sách kỹ thuật viên đang hoạt động để phân công bảo hành",
+        "description": "Endpoint lấy danh sách kỹ thuật viên kèm số phiếu bảo hành đang mở.",
+        "operationId": "list_warranty_technicians_api_v1_warranties_technicians_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_WarrantyTechnicianListPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/warranties/lookup": {
+      "get": {
+        "tags": [
+          "Electronic Warranty Management"
+        ],
+        "summary": "Tra cứu thông tin hóa đơn & hạn bảo hành điện tử theo IMEI / QR (FR-11)",
+        "description": "Tra cứu thiết bị và thời hạn bảo hành điện tử bằng IMEI 15 số, mã QR 64 ký tự (hoặc URL `/trace/...`), mã hóa đơn `INV-...` hay mã phiếu `REC-...`. Trả rõ còn/hết hạn, số ngày còn lại hoặc quá hạn, phiếu đang mở và danh sách kỹ thuật viên.",
+        "operationId": "lookup_warranty_api_v1_warranties_lookup_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "IMEI 15 số, mã QR (hoặc URL /trace/...), mã hóa đơn INV-... hoặc mã REC-...",
+              "title": "Query"
+            },
+            "description": "IMEI 15 số, mã QR (hoặc URL /trace/...), mã hóa đơn INV-... hoặc mã REC-..."
+          },
+          {
+            "name": "imei",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Bí danh tùy chọn: tra cứu nhanh theo IMEI",
+              "title": "Imei"
+            },
+            "description": "Bí danh tùy chọn: tra cứu nhanh theo IMEI"
+          },
+          {
+            "name": "qr_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Bí danh tùy chọn: tra cứu nhanh theo token/URL QR",
+              "title": "Qr Code"
+            },
+            "description": "Bí danh tùy chọn: tra cứu nhanh theo token/URL QR"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_WarrantyLookupPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/warranties/tickets": {
+      "get": {
+        "tags": [
+          "Electronic Warranty Management"
+        ],
+        "summary": "Danh sách phiếu bảo hành phân trang, đếm trạng thái & lọc theo kỹ thuật viên",
+        "description": "Endpoint danh sách phiếu bảo hành dành cho ADMIN, SALESPERSON và TECHNICIAN.",
+        "operationId": "list_warranty_tickets_api_v1_warranties_tickets_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "ticket_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/WarrantyTicketStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lọc theo trạng thái phiếu (RECEIVED/DIAGNOSING/REPAIRING/COMPLETED/REJECTED)",
+              "title": "Ticket Status"
+            },
+            "description": "Lọc theo trạng thái phiếu (RECEIVED/DIAGNOSING/REPAIRING/COMPLETED/REJECTED)"
+          },
+          {
+            "name": "open_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Đặt true để chỉ lấy phiếu đang mở (chưa COMPLETED/REJECTED)",
+              "default": false,
+              "title": "Open Only"
+            },
+            "description": "Đặt true để chỉ lấy phiếu đang mở (chưa COMPLETED/REJECTED)"
+          },
+          {
+            "name": "technician_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 36
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lọc theo kỹ thuật viên được phân công",
+              "title": "Technician Id"
+            },
+            "description": "Lọc theo kỹ thuật viên được phân công"
+          },
+          {
+            "name": "unassigned_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Đặt true để chỉ lấy phiếu chưa gán kỹ thuật viên",
+              "default": false,
+              "title": "Unassigned Only"
+            },
+            "description": "Đặt true để chỉ lấy phiếu chưa gán kỹ thuật viên"
+          },
+          {
+            "name": "mine_or_unassigned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Đặt true để lấy các phiếu được giao cho tài khoản hiện tại hoặc chưa có ai nhận",
+              "default": false,
+              "title": "Mine Or Unassigned"
+            },
+            "description": "Đặt true để lấy các phiếu được giao cho tài khoản hiện tại hoặc chưa có ai nhận"
+          },
+          {
+            "name": "device_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 36
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lọc theo mã thiết bị cụ thể",
+              "title": "Device Id"
+            },
+            "description": "Lọc theo mã thiết bị cụ thể"
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tìm theo mã phiếu WAR-..., hóa đơn INV-..., IMEI, tên khách hoặc mô tả lỗi",
+              "title": "Search"
+            },
+            "description": "Tìm theo mã phiếu WAR-..., hóa đơn INV-..., IMEI, tên khách hoặc mô tả lỗi"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Số trang cần lấy (từ 1)",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Số trang cần lấy (từ 1)"
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Số phiếu trên mỗi trang",
+              "default": 20,
+              "title": "Page Size"
+            },
+            "description": "Số phiếu trên mỗi trang"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_WarrantyTicketListPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Electronic Warranty Management"
+        ],
+        "summary": "Tạo phiếu tiếp nhận bảo hành (SOLD -> IN_WARRANTY) & chặn mở trùng (TR-08)",
+        "description": "Khóa hàng nguyên tử `SELECT ... FOR UPDATE`, kiểm tra thiết bị ở trạng thái `SOLD` và còn trong thời hạn bảo hành điện tử, chặn mở trùng phiếu đang xử lý qua service và Partial Unique Index `idx_warranty_open_unique` (HTTP 409), tùy chọn gán `technician_id` và chuyển thiết bị sang `IN_WARRANTY`.",
+        "operationId": "create_warranty_ticket_api_v1_warranties_tickets_post",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarrantyTicketCreateRequest"
+              },
+              "examples": {
+                "open_warranty_assigned": {
+                  "summary": "1. Tiếp nhận bảo hành và phân công ngay kỹ thuật viên",
+                  "value": {
+                    "device_id": "<dán device_id trạng thái SOLD còn hạn bảo hành>",
+                    "issue_description": "Loa ngoài bị rè khi nghe gọi, ngoại quan nguyên vẹn không rơi vỡ",
+                    "technician_id": "<tùy chọn user_id kỹ thuật viên từ GET /warranties/technicians>"
+                  }
+                },
+                "open_warranty_unassigned": {
+                  "summary": "2. Tiếp nhận vào hàng chờ (kỹ thuật viên tự nhận khi chẩn đoán)",
+                  "value": {
+                    "device_id": "<dán device_id trạng thái SOLD còn hạn bảo hành>",
+                    "issue_description": "Cổng sạc tiếp xúc chập chờn khi cắm cáp chính hãng"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_WarrantyTicketItemPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/warranties/tickets/{ticket_id}/status": {
+      "patch": {
+        "tags": [
+          "Electronic Warranty Management"
+        ],
+        "summary": "Cập nhật tiến độ xử lý & đóng phiếu bảo hành trả máy về SOLD (BE-029)",
+        "description": "Chuyển trạng thái tuần tự `RECEIVED -> DIAGNOSING -> REPAIRING -> COMPLETED/REJECTED` (hoặc đóng `REJECTED` ngay từ `RECEIVED`/`DIAGNOSING` nếu phát hiện lỗi người dùng). Nếu phiếu chưa có kỹ thuật viên và Kỹ thuật viên cập nhật sang `DIAGNOSING`, hệ thống tự gán `technician_id`. Khi đóng `COMPLETED`/`REJECTED`, bắt buộc ghi `resolution_note`, đặt `closed_at` và tự động trả thiết bị từ `IN_WARRANTY` về `SOLD`.",
+        "operationId": "update_warranty_ticket_status_api_v1_warranties_tickets__ticket_id__status_patch",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticket Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarrantyTicketStatusUpdateRequest"
+              },
+              "examples": {
+                "start_diagnosing": {
+                  "summary": "1. Kỹ thuật viên nhận kiểm tra lỗi (RECEIVED -> DIAGNOSING)",
+                  "value": {
+                    "ticket_status": "DIAGNOSING",
+                    "resolution_note": "Đã tiếp nhận máy tại bàn kỹ thuật, đang đo dòng nguồn và loa"
+                  }
+                },
+                "start_repairing": {
+                  "summary": "2. Chuyển sang sửa chữa (DIAGNOSING -> REPAIRING)",
+                  "value": {
+                    "ticket_status": "REPAIRING",
+                    "resolution_note": "Xác định màng loa lỗi phần cứng, tiến hành thay loa bảo hành"
+                  }
+                },
+                "complete_and_return": {
+                  "summary": "3. Hoàn tất trả máy về SOLD (REPAIRING -> COMPLETED)",
+                  "value": {
+                    "ticket_status": "COMPLETED",
+                    "resolution_note": "Đã thay cụm loa ngoài miễn phí và kiểm tra âm thanh đạt chuẩn"
+                  }
+                },
+                "reject_user_damage": {
+                  "summary": "4. Từ chối bảo hành do lỗi người dùng (trả máy về SOLD)",
+                  "value": {
+                    "ticket_status": "REJECTED",
+                    "resolution_note": "Phát hiện máy vào nước, giấy quỳ đổi đỏ và bo mạch oxy hóa; không thuộc phạm vi bảo hành miễn phí"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_WarrantyTicketItemPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/public/trace/{qr_code}": {
       "get": {
         "tags": [
@@ -4390,6 +5555,68 @@
         "type": "object",
         "title": "ApiResponse[PublicTracePayload]"
       },
+      "ApiResponse_SalesInvoiceListPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SalesInvoiceListPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[SalesInvoiceListPayload]"
+      },
+      "ApiResponse_SalesInvoicePayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SalesInvoicePayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[SalesInvoicePayload]"
+      },
       "ApiResponse_SellerDecisionPayload_": {
         "properties": {
           "success": {
@@ -4513,6 +5740,130 @@
         },
         "type": "object",
         "title": "ApiResponse[StartInspectionPayload]"
+      },
+      "ApiResponse_WarrantyLookupPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WarrantyLookupPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[WarrantyLookupPayload]"
+      },
+      "ApiResponse_WarrantyTechnicianListPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WarrantyTechnicianListPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[WarrantyTechnicianListPayload]"
+      },
+      "ApiResponse_WarrantyTicketItemPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WarrantyTicketItemPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[WarrantyTicketItemPayload]"
+      },
+      "ApiResponse_WarrantyTicketListPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WarrantyTicketListPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[WarrantyTicketListPayload]"
       },
       "ApprovePartItemOverride": {
         "properties": {
@@ -4863,6 +6214,69 @@
           "file"
         ],
         "title": "Body_upload_device_image_api_v1_devices__device_id__images_post"
+      },
+      "BuyerReceiveInput": {
+        "properties": {
+          "full_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Full Name",
+            "description": "Họ tên khách hàng mua thiết bị",
+            "examples": [
+              "Lê Minh Khang"
+            ]
+          },
+          "phone_number": {
+            "type": "string",
+            "maxLength": 15,
+            "minLength": 8,
+            "title": "Phone Number",
+            "description": "Số điện thoại khách hàng (8-15 chữ số, có thể bắt đầu bằng +)",
+            "examples": [
+              "0988777666"
+            ]
+          },
+          "cccd_number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cccd Number",
+            "description": "Số CCCD/giấy tờ định danh người mua (tùy chọn)",
+            "examples": [
+              "001201008899"
+            ]
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address",
+            "description": "Địa chỉ liên hệ người mua (tùy chọn)",
+            "examples": [
+              "45 Cầu Giấy, Hà Nội"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "full_name",
+          "phone_number"
+        ],
+        "title": "BuyerReceiveInput",
+        "description": "Thông tin khách hàng mua lẻ (Buyer) nhập khi lập hóa đơn bán hàng."
       },
       "CompleteRefurbishPayload": {
         "properties": {
@@ -8844,6 +10258,331 @@
         "title": "RefurbishedReplacementItemPayload",
         "description": "Thông tin một dòng replacement_history sau bước xác nhận hoàn tất thay thế (TR-05)."
       },
+      "SalesInvoiceCreateRequest": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Device Id",
+            "description": "Mã thiết bị đang ở trạng thái READY_FOR_SALE cần lập hóa đơn bán lẻ"
+          },
+          "buyer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Id",
+            "description": "Mã khách hàng đã tồn tại trong bảng customers (tùy chọn thay cho object buyer)"
+          },
+          "buyer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BuyerReceiveInput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Thông tin người mua mới (bắt buộc nếu không truyền buyer_id)"
+          },
+          "sale_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sale Price",
+            "description": "Giá bán thực tế (VND); nếu bỏ trống hệ thống tự lấy giá bán lẻ đã chốt trên phiếu kiểm định khóa bất biến"
+          },
+          "payment_method": {
+            "$ref": "#/components/schemas/PaymentMethod",
+            "description": "Phương thức thanh toán (CASH, BANK_TRANSFER, CARD)"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Ghi chú bổ sung khi giao máy tại quầy (tùy chọn)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "payment_method"
+        ],
+        "title": "SalesInvoiceCreateRequest",
+        "description": "Payload lập hóa đơn bán lẻ & kích hoạt bảo hành điện tử (POST /api/v1/sales/invoices).",
+        "example": {
+          "buyer": {
+            "address": "45 Cầu Giấy, Hà Nội",
+            "cccd_number": "001201008899",
+            "full_name": "Lê Minh Khang",
+            "phone_number": "0988777666"
+          },
+          "device_id": "dev-41f82c10-89ab-4d12-9011-77e812094501",
+          "note": "Khách kiểm tra tem QR và phụ kiện tại quầy",
+          "payment_method": "BANK_TRANSFER",
+          "sale_price": "15900000.00"
+        }
+      },
+      "SalesInvoiceListPayload": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "all_total": {
+            "type": "integer",
+            "title": "All Total"
+          },
+          "total_revenue": {
+            "type": "string",
+            "title": "Total Revenue"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total_pages": {
+            "type": "integer",
+            "title": "Total Pages"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SalesInvoicePayload"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "all_total",
+          "total_revenue",
+          "page",
+          "page_size",
+          "total_pages",
+          "items"
+        ],
+        "title": "SalesInvoiceListPayload",
+        "description": "Danh sách hóa đơn bán lẻ phân trang kèm tổng doanh thu trong phạm vi lọc."
+      },
+      "SalesInvoicePayload": {
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "title": "Invoice Id"
+          },
+          "invoice_code": {
+            "type": "string",
+            "title": "Invoice Code"
+          },
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "receipt_code": {
+            "type": "string",
+            "title": "Receipt Code"
+          },
+          "imei_1": {
+            "type": "string",
+            "title": "Imei 1"
+          },
+          "imei_2": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imei 2"
+          },
+          "serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Number"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "device_status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "device_model": {
+            "$ref": "#/components/schemas/DeviceModelSummaryPayload"
+          },
+          "overall_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overall Score"
+          },
+          "overall_grade": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverallGrade"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "final_retail_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Retail Price"
+          },
+          "sale_price": {
+            "type": "string",
+            "title": "Sale Price"
+          },
+          "payment_method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "warranty_months": {
+            "type": "integer",
+            "title": "Warranty Months"
+          },
+          "warranty_start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Warranty Start Date"
+          },
+          "warranty_end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Warranty End Date"
+          },
+          "is_within_warranty": {
+            "type": "boolean",
+            "title": "Is Within Warranty"
+          },
+          "sold_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Sold At"
+          },
+          "salesperson_id": {
+            "type": "string",
+            "title": "Salesperson Id"
+          },
+          "salesperson_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesperson Name"
+          },
+          "buyer": {
+            "$ref": "#/components/schemas/MaskedSellerPayload"
+          },
+          "qr_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qr Code"
+          },
+          "public_trace_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Trace Url"
+          },
+          "open_warranty_ticket_count": {
+            "type": "integer",
+            "title": "Open Warranty Ticket Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "invoice_id",
+          "invoice_code",
+          "device_id",
+          "receipt_code",
+          "imei_1",
+          "device_status",
+          "device_model",
+          "sale_price",
+          "payment_method",
+          "warranty_months",
+          "warranty_start_date",
+          "warranty_end_date",
+          "is_within_warranty",
+          "sold_at",
+          "salesperson_id",
+          "buyer"
+        ],
+        "title": "SalesInvoicePayload",
+        "description": "Thông tin chi tiết hóa đơn bán lẻ & bảo hành điện tử đã kích hoạt (che PII người mua)."
+      },
       "SellerDecisionPayload": {
         "properties": {
           "record_id": {
@@ -9524,6 +11263,659 @@
         "title": "UserRole",
         "description": "Vai trò người dùng cho phân quyền RBAC."
       },
+      "WarrantyInvoiceSummaryPayload": {
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "title": "Invoice Id"
+          },
+          "invoice_code": {
+            "type": "string",
+            "title": "Invoice Code"
+          },
+          "sale_price": {
+            "type": "string",
+            "title": "Sale Price"
+          },
+          "payment_method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "warranty_months": {
+            "type": "integer",
+            "title": "Warranty Months"
+          },
+          "warranty_start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Warranty Start Date"
+          },
+          "warranty_end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Warranty End Date"
+          },
+          "sold_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Sold At"
+          },
+          "salesperson_id": {
+            "type": "string",
+            "title": "Salesperson Id"
+          },
+          "salesperson_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesperson Name"
+          },
+          "buyer": {
+            "$ref": "#/components/schemas/MaskedSellerPayload"
+          }
+        },
+        "type": "object",
+        "required": [
+          "invoice_id",
+          "invoice_code",
+          "sale_price",
+          "payment_method",
+          "warranty_months",
+          "warranty_start_date",
+          "warranty_end_date",
+          "sold_at",
+          "salesperson_id",
+          "buyer"
+        ],
+        "title": "WarrantyInvoiceSummaryPayload",
+        "description": "Thông tin hóa đơn bán lẻ & hạn bảo hành điện tử (che PII người mua)."
+      },
+      "WarrantyLookupPayload": {
+        "properties": {
+          "query_normalized": {
+            "type": "string",
+            "title": "Query Normalized"
+          },
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "receipt_code": {
+            "type": "string",
+            "title": "Receipt Code"
+          },
+          "imei_1": {
+            "type": "string",
+            "title": "Imei 1"
+          },
+          "imei_2": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imei 2"
+          },
+          "serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Number"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "device_status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "device_model": {
+            "$ref": "#/components/schemas/DeviceModelSummaryPayload"
+          },
+          "overall_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overall Score"
+          },
+          "overall_grade": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverallGrade"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "qr_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qr Code"
+          },
+          "public_trace_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Trace Url"
+          },
+          "has_invoice": {
+            "type": "boolean",
+            "title": "Has Invoice"
+          },
+          "sales_invoice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WarrantyInvoiceSummaryPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warranty_status": {
+            "type": "string",
+            "enum": [
+              "NO_INVOICE",
+              "ACTIVE",
+              "IN_WARRANTY",
+              "EXPIRED"
+            ],
+            "title": "Warranty Status"
+          },
+          "is_within_warranty": {
+            "type": "boolean",
+            "title": "Is Within Warranty"
+          },
+          "days_remaining": {
+            "type": "integer",
+            "title": "Days Remaining",
+            "default": 0
+          },
+          "days_expired": {
+            "type": "integer",
+            "title": "Days Expired",
+            "default": 0
+          },
+          "can_create_ticket": {
+            "type": "boolean",
+            "title": "Can Create Ticket"
+          },
+          "ineligible_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ineligible Reason"
+          },
+          "open_ticket": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WarrantyTicketItemPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warranty_tickets": {
+            "items": {
+              "$ref": "#/components/schemas/WarrantyTicketItemPayload"
+            },
+            "type": "array",
+            "title": "Warranty Tickets"
+          },
+          "available_technicians": {
+            "items": {
+              "$ref": "#/components/schemas/WarrantyTechnicianOptionPayload"
+            },
+            "type": "array",
+            "title": "Available Technicians"
+          }
+        },
+        "type": "object",
+        "required": [
+          "query_normalized",
+          "device_id",
+          "receipt_code",
+          "imei_1",
+          "device_status",
+          "device_model",
+          "has_invoice",
+          "warranty_status",
+          "is_within_warranty",
+          "can_create_ticket"
+        ],
+        "title": "WarrantyLookupPayload",
+        "description": "Kết quả tra cứu hạn bảo hành điện tử theo IMEI, mã QR, mã hóa đơn hoặc mã phiếu."
+      },
+      "WarrantyTechnicianListPayload": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WarrantyTechnicianOptionPayload"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "WarrantyTechnicianListPayload",
+        "description": "Danh sách kỹ thuật viên sẵn sàng tiếp nhận xử lý bảo hành."
+      },
+      "WarrantyTechnicianOptionPayload": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "open_ticket_count": {
+            "type": "integer",
+            "title": "Open Ticket Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "full_name"
+        ],
+        "title": "WarrantyTechnicianOptionPayload",
+        "description": "Thông tin gọn kỹ thuật viên đang hoạt động để gán phiếu bảo hành."
+      },
+      "WarrantyTicketCreateRequest": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Device Id",
+            "description": "Mã thiết bị đang ở trạng thái SOLD và còn hạn bảo hành"
+          },
+          "issue_description": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 5,
+            "title": "Issue Description",
+            "description": "Mô tả chi tiết tình trạng sự cố khách hàng phản ánh (tối thiểu 5 ký tự)"
+          },
+          "technician_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technician Id",
+            "description": "Mã kỹ thuật viên được phân công xử lý (tùy chọn; để trống vào hàng chờ)"
+          },
+          "intake_image_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intake Image Url",
+            "description": "Đường dẫn ảnh tiếp nhận bảo hành (WARRANTY_INTAKE) vừa tải lên (tùy chọn)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "issue_description"
+        ],
+        "title": "WarrantyTicketCreateRequest",
+        "description": "Payload tạo phiếu tiếp nhận bảo hành (POST /api/v1/warranties/tickets).",
+        "example": {
+          "device_id": "dev-41f82c10-89ab-4d12-9011-77e812094501",
+          "intake_image_url": "/uploads/warranty/dev-41f82c10-intake.jpg",
+          "issue_description": "Loa ngoài bị rè khi bật âm lượng trên 70%, máy không rơi vỡ"
+        }
+      },
+      "WarrantyTicketItemPayload": {
+        "properties": {
+          "ticket_id": {
+            "type": "string",
+            "title": "Ticket Id"
+          },
+          "ticket_code": {
+            "type": "string",
+            "title": "Ticket Code"
+          },
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "receipt_code": {
+            "type": "string",
+            "title": "Receipt Code"
+          },
+          "imei_1": {
+            "type": "string",
+            "title": "Imei 1"
+          },
+          "imei_2": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imei 2"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "device_status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "device_model": {
+            "$ref": "#/components/schemas/DeviceModelSummaryPayload"
+          },
+          "invoice_id": {
+            "type": "string",
+            "title": "Invoice Id"
+          },
+          "invoice_code": {
+            "type": "string",
+            "title": "Invoice Code"
+          },
+          "warranty_months": {
+            "type": "integer",
+            "title": "Warranty Months"
+          },
+          "warranty_start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Warranty Start Date"
+          },
+          "warranty_end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Warranty End Date"
+          },
+          "is_within_warranty": {
+            "type": "boolean",
+            "title": "Is Within Warranty"
+          },
+          "buyer": {
+            "$ref": "#/components/schemas/MaskedSellerPayload"
+          },
+          "received_by": {
+            "type": "string",
+            "title": "Received By"
+          },
+          "received_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received By Name"
+          },
+          "technician_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technician Id"
+          },
+          "technician_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technician Name"
+          },
+          "issue_description": {
+            "type": "string",
+            "title": "Issue Description"
+          },
+          "intake_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intake Image Url"
+          },
+          "ticket_status": {
+            "$ref": "#/components/schemas/WarrantyTicketStatus"
+          },
+          "previous_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WarrantyTicketStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolution_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Note"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "allowed_next_statuses": {
+            "items": {
+              "$ref": "#/components/schemas/WarrantyTicketStatus"
+            },
+            "type": "array",
+            "title": "Allowed Next Statuses"
+          },
+          "qr_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qr Code"
+          },
+          "public_trace_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Trace Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ticket_id",
+          "ticket_code",
+          "device_id",
+          "receipt_code",
+          "imei_1",
+          "device_status",
+          "device_model",
+          "invoice_id",
+          "invoice_code",
+          "warranty_months",
+          "warranty_start_date",
+          "warranty_end_date",
+          "is_within_warranty",
+          "buyer",
+          "received_by",
+          "issue_description",
+          "ticket_status",
+          "created_at"
+        ],
+        "title": "WarrantyTicketItemPayload",
+        "description": "Thông tin chi tiết một phiếu bảo hành điện tử."
+      },
+      "WarrantyTicketListPayload": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "all_total": {
+            "type": "integer",
+            "title": "All Total"
+          },
+          "status_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Status Counts"
+          },
+          "open_count": {
+            "type": "integer",
+            "title": "Open Count"
+          },
+          "unassigned_count": {
+            "type": "integer",
+            "title": "Unassigned Count"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total_pages": {
+            "type": "integer",
+            "title": "Total Pages"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WarrantyTicketItemPayload"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "all_total",
+          "status_counts",
+          "open_count",
+          "unassigned_count",
+          "page",
+          "page_size",
+          "total_pages",
+          "items"
+        ],
+        "title": "WarrantyTicketListPayload",
+        "description": "Danh sách phiếu bảo hành phân trang kèm bộ đếm trạng thái."
+      },
       "WarrantyTicketStatus": {
         "type": "string",
         "enum": [
@@ -9535,6 +11927,50 @@
         ],
         "title": "WarrantyTicketStatus",
         "description": "Trạng thái xử lý phiếu bảo hành điện tử (TR-08)."
+      },
+      "WarrantyTicketStatusUpdateRequest": {
+        "properties": {
+          "ticket_status": {
+            "$ref": "#/components/schemas/WarrantyTicketStatus",
+            "description": "Trạng thái đích (DIAGNOSING, REPAIRING, COMPLETED hoặc REJECTED)"
+          },
+          "technician_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technician Id",
+            "description": "Phân công hoặc cập nhật kỹ thuật viên phụ trách (tùy chọn)"
+          },
+          "resolution_note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Note",
+            "description": "Ghi chú chẩn đoán hoặc kết quả xử lý; BẮT BUỘC tối thiểu 5 ký tự khi đóng COMPLETED hoặc REJECTED"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ticket_status"
+        ],
+        "title": "WarrantyTicketStatusUpdateRequest",
+        "description": "Payload cập nhật tiến độ hoặc đóng phiếu bảo hành (PATCH /warranties/tickets/{id}/status).",
+        "example": {
+          "resolution_note": "Đã vệ sinh và thay loa ngoài bảo hành miễn phí, kiểm tra đạt chuẩn",
+          "ticket_status": "COMPLETED"
+        }
       }
     },
     "securitySchemes": {

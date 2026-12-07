@@ -258,6 +258,8 @@ export const STOCK_WARNING_META = {
   OUT_OF_STOCK: { label: 'Hết hàng', tagColor: 'error', bg: '#FEF2F2', text: '#DC2626' },
 };
 
+export const PAYMENT_METHOD_ORDER = ['CASH', 'BANK_TRANSFER', 'CARD'];
+
 export const PAYMENT_METHOD_META = {
   CASH: 'Tiền mặt',
   BANK_TRANSFER: 'Chuyển khoản',
@@ -265,16 +267,87 @@ export const PAYMENT_METHOD_META = {
   QR: 'Chuyển khoản QR',
 };
 
+export const WARRANTY_TICKET_STATUS_ORDER = [
+  'RECEIVED',
+  'DIAGNOSING',
+  'REPAIRING',
+  'COMPLETED',
+  'REJECTED',
+];
+
 export const WARRANTY_TICKET_STATUS_META = {
-  RECEIVED: { label: 'Mới tiếp nhận', tagColor: 'gold' },
-  OPEN: { label: 'Mới tiếp nhận', tagColor: 'gold' },
-  DIAGNOSING: { label: 'Đang kiểm tra lỗi', tagColor: 'processing' },
-  REPAIRING: { label: 'Đang sửa chữa', tagColor: 'orange' },
-  WAITING_PARTS: { label: 'Chờ linh kiện', tagColor: 'warning' },
-  RESOLVED: { label: 'Đã xử lý xong', tagColor: 'cyan' },
-  COMPLETED: { label: 'Hoàn tất trả máy', tagColor: 'success' },
-  REJECTED: { label: 'Từ chối bảo hành', tagColor: 'red' },
-  CLOSED: { label: 'Đã đóng phiếu', tagColor: 'default' },
+  RECEIVED: {
+    label: 'Mới tiếp nhận',
+    tagColor: 'gold',
+    bg: '#FFFBEB',
+    border: '#FDE68A',
+    text: '#92400E',
+    dot: '#D97706',
+  },
+  OPEN: {
+    label: 'Mới tiếp nhận',
+    tagColor: 'gold',
+    bg: '#FFFBEB',
+    border: '#FDE68A',
+    text: '#92400E',
+    dot: '#D97706',
+  },
+  DIAGNOSING: {
+    label: 'Đang kiểm tra lỗi',
+    tagColor: 'processing',
+    bg: '#F0F9FF',
+    border: '#BAE6FD',
+    text: '#0369A1',
+    dot: '#0284C7',
+  },
+  REPAIRING: {
+    label: 'Đang sửa chữa',
+    tagColor: 'geekblue',
+    bg: '#EEF2FF',
+    border: '#C7D2FE',
+    text: '#3730A3',
+    dot: '#4F46E5',
+  },
+  WAITING_PARTS: {
+    label: 'Chờ linh kiện',
+    tagColor: 'warning',
+    bg: '#FFFBEB',
+    border: '#FDE68A',
+    text: '#92400E',
+    dot: '#D97706',
+  },
+  RESOLVED: {
+    label: 'Đã xử lý xong',
+    tagColor: 'cyan',
+    bg: '#F0FDFA',
+    border: '#99F6E4',
+    text: '#0F766E',
+    dot: '#0D9488',
+  },
+  COMPLETED: {
+    label: 'Hoàn tất trả máy',
+    tagColor: 'success',
+    bg: '#ECFDF5',
+    border: '#A7F3D0',
+    text: '#15803D',
+    dot: '#16A34A',
+  },
+  REJECTED: {
+    label: 'Từ chối bảo hành',
+    tagColor: 'red',
+    bg: '#FEF2F2',
+    border: '#FECACA',
+    text: '#B91C1C',
+    dot: '#DC2626',
+  },
+  CLOSED: {
+    label: 'Đã đóng phiếu',
+    tagColor: 'default',
+    bg: '#F1F5F9',
+    border: '#CBD5E1',
+    text: '#475569',
+    dot: '#64748B',
+  },
 };
 
 export const PUBLIC_WARRANTY_STATUS_META = {
@@ -463,6 +536,34 @@ export function formatDateVi(dateValue) {
 }
 
 /**
+ * Cộng số tháng lịch khớp tuyệt đối với SalesService.add_calendar_months ở Backend.
+ */
+export function addCalendarMonthsLocal(startDate, months) {
+  if (!startDate || !Number.isFinite(Number(months))) {
+    return null;
+  }
+  const base = startDate instanceof Date ? startDate : new Date(startDate);
+  if (Number.isNaN(base.getTime())) {
+    return null;
+  }
+  const zeroBasedMonth = base.getMonth() + Number(months);
+  const targetYear = base.getFullYear() + Math.floor(zeroBasedMonth / 12);
+  const targetMonth = ((zeroBasedMonth % 12) + 12) % 12;
+  const maxDay = new Date(targetYear, targetMonth + 1, 0).getDate();
+  return new Date(targetYear, targetMonth, Math.min(base.getDate(), maxDay));
+}
+
+export function toIsoDateLocal(dateObj) {
+  if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) {
+    return '';
+  }
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
  * Thay thế các mã enum/quy tắc kỹ thuật trong thông báo API bằng chữ tiếng Việt thân thiện.
  */
 export function humanizeApiMessage(rawMessage) {
@@ -526,6 +627,18 @@ export function humanizeApiMessage(rawMessage) {
     .replace(/\bqr_code\b/g, 'mã truy xuất QR')
     .replace(/\binspection_records\b/g, 'hồ sơ kiểm định')
     .replace(/\binspection_details\b/g, 'chi tiết kiểm định')
+    .replace(/\bsale_price\b/g, 'giá bán')
+    .replace(/\bbuyer_id\b/g, 'khách mua')
+    .replace(/\binvoice_id\b/g, 'hóa đơn bán lẻ')
+    .replace(/\binvoice_code\b/g, 'mã hóa đơn')
+    .replace(/\bticket_id\b/g, 'phiếu bảo hành')
+    .replace(/\bticket_code\b/g, 'mã phiếu bảo hành')
+    .replace(/\bticket_status\b/g, 'trạng thái phiếu bảo hành')
+    .replace(/\btechnician_id\b/g, 'kỹ thuật viên phụ trách')
+    .replace(/\bwarranty_end_date\b/g, 'ngày hết hạn bảo hành')
+    .replace(/\bresolution_note\b/g, 'kết quả xử lý')
+    .replace(/\bidx_warranty_open_unique\b/g, 'quy tắc không mở trùng phiếu bảo hành')
+    .replace(/\bdevice_id\b/g, 'thiết bị')
     .replace(/\s{2,}/g, ' ')
     .trim();
   return text;

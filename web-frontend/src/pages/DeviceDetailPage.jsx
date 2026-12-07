@@ -18,8 +18,10 @@ import {
   Copy,
   ExternalLink,
   QrCode,
+  ReceiptText,
   RefreshCw,
   ShieldCheck,
+  Wrench,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
@@ -753,6 +755,29 @@ export function DeviceDetailPage() {
                 className="app-touch-target"
               >
                 Mở màn duyệt kho
+              </LinkButton>
+            ) : null}
+
+            {['ADMIN', 'SALESPERSON'].includes(user?.role) && device.status === 'READY_FOR_SALE' ? (
+              <LinkButton
+                to={`/admin/sales?deviceId=${encodeURIComponent(device.device_id)}`}
+                type="primary"
+                icon={<ReceiptText size={15} />}
+                className="app-touch-target"
+              >
+                Lập hóa đơn bán lẻ
+              </LinkButton>
+            ) : null}
+
+            {['ADMIN', 'SALESPERSON'].includes(user?.role) &&
+            ['SOLD', 'IN_WARRANTY'].includes(device.status) ? (
+              <LinkButton
+                to={`/admin/warranties?query=${encodeURIComponent(device.imei_1)}`}
+                type="primary"
+                icon={<Wrench size={15} />}
+                className="app-touch-target"
+              >
+                Tra cứu bảo hành
               </LinkButton>
             ) : null}
 
