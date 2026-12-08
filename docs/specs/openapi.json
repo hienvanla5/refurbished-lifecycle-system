@@ -2584,6 +2584,151 @@
         }
       }
     },
+    "/api/v1/ai/diagnose": {
+      "post": {
+        "tags": [
+          "AI Technical Assistant"
+        ],
+        "summary": "Trợ lý AI chẩn đoán lỗi phần cứng & tra kho linh kiện tương thích (AI-009, AI-010)",
+        "description": "Chạy vòng lặp LLM Function Calling 6 bước (RBAC: chỉ TECHNICIAN) với ngưỡng timeout cứng 5.0 giây. Tự động nạp ngữ cảnh dòng máy & hạng mục BM-02 lỗi từ PostgreSQL, ép gọi công cụ search_compatible_spare_parts, hậu kiểm chống bịa mã part_code và kích hoạt Fallback truy vấn kho trực tiếp khi dịch vụ LLM gián đoạn hoặc quá 5 giây.",
+        "operationId": "diagnose_hardware_issue_api_v1_ai_diagnose_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIDiagnoseRequest"
+              },
+              "examples": {
+                "charging_ic_symptom": {
+                  "summary": "1. Chẩn đoán lỗi sạc / ăn dòng IC U2 trên iPhone 14 Pro",
+                  "value": {
+                    "device_id": "dev-41f82c10-89ab-4d12-9011-77e812094501",
+                    "symptom": "Máy ăn dòng chờ 0.12A khi cấp nguồn, sạc chập chờn không nhận sạc nhanh và nóng nhẹ gần khu vực IC sạc U2.",
+                    "focus_criteria_id": "CK10",
+                    "failed_criteria": [
+                      {
+                        "criteria_id": "CK08",
+                        "result_status": "FAIL_REPLACE",
+                        "note": "Dung lượng pin còn 76%"
+                      },
+                      {
+                        "criteria_id": "CK10",
+                        "result_status": "FAIL_REPLACE",
+                        "note": "Cổng sạc chập chờn, ăn dòng chờ"
+                      }
+                    ]
+                  }
+                },
+                "screen_out_of_stock_case": {
+                  "summary": "2. Chẩn đoán sọc màn hình iPhone 15 Pro Max (cảnh báo linh kiện hết hàng)",
+                  "value": {
+                    "device_id": "dev-41f82c10-89ab-4d12-9011-77e812094502",
+                    "symptom": "Màn hình có sọc xanh dọc cạnh phải, cảm ứng góc dưới phản hồi chậm.",
+                    "focus_criteria_id": "CK04",
+                    "preferred_category": "MAN_HINH",
+                    "failed_criteria": [
+                      {
+                        "criteria_id": "CK04",
+                        "result_status": "FAIL_REPLACE",
+                        "note": "Sọc xanh hiển thị"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_AIDiagnoseResponsePayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/parts": {
       "get": {
         "tags": [
@@ -4935,6 +5080,370 @@
   },
   "components": {
     "schemas": {
+      "AIDiagnoseDeviceSummaryPayload": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "receipt_code": {
+            "type": "string",
+            "title": "Receipt Code"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "full_model_name": {
+            "type": "string",
+            "title": "Full Model Name"
+          },
+          "failed_criteria_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Failed Criteria Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "receipt_code",
+          "model_id",
+          "full_model_name"
+        ],
+        "title": "AIDiagnoseDeviceSummaryPayload",
+        "description": "Ngữ cảnh kỹ thuật thiết bị đã dùng để chẩn đoán (tuyệt đối 0 PII)."
+      },
+      "AIDiagnoseRequest": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Device Id",
+            "description": "UUID của thiết bị đang kiểm định trong bảng devices.",
+            "examples": [
+              "dev-41f82c10-89ab-4d12-9011-77e812094501"
+            ]
+          },
+          "symptom": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Symptom",
+            "description": "Triệu chứng lỗi phần cứng hoặc mã lỗi IC/Mainboard mà kỹ thuật viên ghi nhận.",
+            "examples": [
+              "Máy ăn dòng chờ 0.12A khi cấp nguồn, sạc chập chờn và nóng khu vực IC U2."
+            ]
+          },
+          "failed_criteria": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FailedCriterionInput"
+                },
+                "type": "array",
+                "maxItems": 25
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Criteria",
+            "description": "Danh sách hạng mục BM-02 đang chấm DEGRADED/FAIL_REPLACE trên checklist Android (tùy chọn; Backend tự động hợp nhất với phiếu kiểm định gần nhất trong DB nếu có)."
+          },
+          "focus_criteria_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus Criteria Id",
+            "description": "Mã tiêu chí BM-02 đang mở khung chat (ví dụ CK08, CK10) giúp ưu tiên nhóm linh kiện tương ứng và hỗ trợ gắn nhanh suggested_part_id.",
+            "examples": [
+              "CK10"
+            ]
+          },
+          "preferred_category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "PIN",
+                  "MAN_HINH",
+                  "CAMERA",
+                  "IC_BO_MACH",
+                  "CONG_SAC",
+                  "AM_THANH"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Category",
+            "description": "Tùy chọn lọc nhóm linh kiện mục tiêu (PIN, MAN_HINH, CAMERA, IC_BO_MACH, CONG_SAC, AM_THANH)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "device_id",
+          "symptom"
+        ],
+        "title": "AIDiagnoseRequest",
+        "description": "Payload yêu cầu chẩn đoán phần cứng & gợi ý linh kiện kho (POST /api/v1/ai/diagnose)."
+      },
+      "AIDiagnoseResponsePayload": {
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/AIDiagnoseDeviceSummaryPayload"
+          },
+          "diagnosis_text": {
+            "type": "string",
+            "title": "Diagnosis Text",
+            "description": "Hướng dẫn đo kiểm kỹ thuật tiếng Việt (<= 250 từ) hoặc tóm tắt dự phòng khi kích hoạt Fallback."
+          },
+          "suggested_parts": {
+            "items": {
+              "$ref": "#/components/schemas/AISuggestedPartPayload"
+            },
+            "type": "array",
+            "title": "Suggested Parts",
+            "description": "Danh sách linh kiện tương thích từ PostgreSQL (ưu tiên stock_quantity > 0)."
+          },
+          "is_fallback": {
+            "type": "boolean",
+            "title": "Is Fallback",
+            "description": "True khi LLM timeout (> 5.0s) hoặc lỗi mạng/429/503 và đã chuyển sang Fallback.",
+            "default": false
+          },
+          "fallback_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Message",
+            "description": "Thông báo dự phòng chuẩn khi is_fallback = true."
+          },
+          "fallback_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Reason",
+            "description": "Mã nguyên nhân kích hoạt Fallback phục vụ chẩn đoán vận hành."
+          },
+          "has_out_of_stock_parts": {
+            "type": "boolean",
+            "title": "Has Out Of Stock Parts",
+            "description": "True nếu có ít nhất 1 linh kiện gợi ý đang hết hàng (stock_quantity = 0).",
+            "default": false
+          },
+          "out_of_stock_part_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Out Of Stock Part Codes",
+            "description": "Danh sách mã linh kiện hết hàng trong suggested_parts."
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "gemini",
+              "openai",
+              "fallback_db"
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "tool_calls_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Tool Calls Count",
+            "default": 0
+          },
+          "latency_ms": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Latency Ms",
+            "default": 0.0
+          },
+          "prompt_word_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Prompt Word Count",
+            "default": 0
+          },
+          "response_word_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Response Word Count",
+            "default": 0
+          },
+          "unverified_codes_stripped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unverified Codes Stripped",
+            "description": "Các mã part_code ngoài CSDL đã bị lớp hậu kiểm loại bỏ khỏi diagnosis_text."
+          },
+          "focus_criteria_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus Criteria Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device",
+          "diagnosis_text",
+          "provider",
+          "model"
+        ],
+        "title": "AIDiagnoseResponsePayload",
+        "description": "Phản hồi chẩn đoán phần cứng & thẻ linh kiện kho thực tế (POST /api/v1/ai/diagnose)."
+      },
+      "AISuggestedPartPayload": {
+        "properties": {
+          "part_id": {
+            "type": "string",
+            "title": "Part Id"
+          },
+          "part_code": {
+            "type": "string",
+            "title": "Part Code"
+          },
+          "part_name": {
+            "type": "string",
+            "title": "Part Name"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "unit_price": {
+            "type": "string",
+            "title": "Unit Price"
+          },
+          "stock_quantity": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Stock Quantity"
+          },
+          "min_stock_threshold": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Min Stock Threshold"
+          },
+          "is_low_stock": {
+            "type": "boolean",
+            "title": "Is Low Stock"
+          },
+          "is_out_of_stock": {
+            "type": "boolean",
+            "title": "Is Out Of Stock"
+          },
+          "out_of_stock_warning": {
+            "type": "boolean",
+            "title": "Out Of Stock Warning"
+          },
+          "stock_warning_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Warning Message"
+          },
+          "technical_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technical Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "part_id",
+          "part_code",
+          "part_name",
+          "category",
+          "unit_price",
+          "stock_quantity",
+          "min_stock_threshold",
+          "is_low_stock",
+          "is_out_of_stock",
+          "out_of_stock_warning"
+        ],
+        "title": "AISuggestedPartPayload",
+        "description": "Thẻ linh kiện tương thích có thật trong kho PostgreSQL để gắn nhanh suggested_part_id."
+      },
+      "ApiResponse_AIDiagnoseResponsePayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AIDiagnoseResponsePayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[AIDiagnoseResponsePayload]"
+      },
       "ApiResponse_ApprovePartsPayload_": {
         "properties": {
           "success": {
@@ -8446,6 +8955,47 @@
         ],
         "title": "ErrorResponse",
         "description": "JSON Envelope chuẩn 4 trường cho phản hồi lỗi theo Bảng 3.7."
+      },
+      "FailedCriterionInput": {
+        "properties": {
+          "criteria_id": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 2,
+            "title": "Criteria Id",
+            "description": "Mã tiêu chí kiểm định BM-02 (ví dụ: CK04, CK08, CK10)."
+          },
+          "result_status": {
+            "type": "string",
+            "enum": [
+              "DEGRADED",
+              "FAIL_REPLACE"
+            ],
+            "title": "Result Status",
+            "description": "Mức độ lỗi của tiêu chí (DEGRADED hoặc FAIL_REPLACE).",
+            "default": "FAIL_REPLACE"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 250
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Ghi chú triệu chứng ngắn tại hạng mục kiểm định."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "criteria_id"
+        ],
+        "title": "FailedCriterionInput",
+        "description": "Hạng mục BM-02 đang ghi nhận lỗi do kỹ thuật viên gửi kèm khi kiểm định."
       },
       "HealthPayload": {
         "properties": {

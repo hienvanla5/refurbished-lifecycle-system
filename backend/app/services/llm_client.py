@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import threading
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
@@ -22,8 +23,37 @@ from app.schemas.ai import (
     LLMTurnResult,
 )
 
+DEFAULT_LLM_TIMEOUT_SECONDS = 5.0
 MAX_LLM_TIMEOUT_SECONDS = 5.0
+MAX_DEV_GATEWAY_TIMEOUT_SECONDS = 30.0
 MIN_REMAINING_BUDGET_SECONDS = 0.05
+
+_SHARED_OPENAI_CLIENTS_LOCK = threading.Lock()
+_SHARED_OPENAI_CLIENTS: dict[tuple[str, str | None], OpenAI] = {}
+
+
+def _get_shared_openai_client(api_key: str, base_url: str | None) -> OpenAI:
+    """Tái sử dụng pool kết nối TCP/TLS keep-alive của OpenAI SDK giữa các request."""
+    cache_key = (api_key, base_url)
+    with _SHARED_OPENAI_CLIENTS_LOCK:
+        client = _SHARED_OPENAI_CLIENTS.get(cache_key)
+        if client is None:
+            client = OpenAI(
+                api_key=api_key,
+                timeout=MAX_DEV_GATEWAY_TIMEOUT_SECONDS,
+                max_retries=0,
+                base_url=base_url,
+            )
+            _SHARED_OPENAI_CLIENTS[cache_key] = client
+        return client
+
+
+def clear_shared_llm_clients() -> None:
+    """Đóng toàn bộ pool kết nối dùng chung (dùng cho shutdown hoặc cleanup test)."""
+    with _SHARED_OPENAI_CLIENTS_LOCK:
+        for client in _SHARED_OPENAI_CLIENTS.values():
+            client.close()
+        _SHARED_OPENAI_CLIENTS.clear()
 
 
 class LLMClientError(Exception):
@@ -56,11 +86,11 @@ class LLMMissingApiKeyError(LLMClientError):
 
 
 class LLMTimeoutError(LLMClientError):
-    """Vượt ngưỡng thời gian xử lý cứng <= 5.0 giây theo NFR-07."""
+    """Vượt ngưỡng thời gian chờ phản hồi LLM (mặc định 5.0s theo NFR-07, tối đa 30.0s)."""
 
     def __init__(self, provider: str, detail: str = "") -> None:
         super().__init__(
-            "Quá thời gian chờ phản hồi từ dịch vụ LLM (giới hạn 5.0 giây)",
+            "Quá thời gian chờ phản hồi từ dịch vụ LLM",
             provider=provider,
             reason_code="timeout_fallback",
             detail=detail,
@@ -110,12 +140,18 @@ class LLMInvalidResponseError(LLMClientError):
 
 
 class MonotonicDeadline:
-    """Quản lý ngân sách thời gian tổng <= 5.0s bằng đồng hồ đơn điệu time.monotonic()."""
+    """Quản lý ngân sách thời gian tổng bằng đồng hồ đơn điệu time.monotonic()."""
 
-    def __init__(self, timeout_seconds: float = MAX_LLM_TIMEOUT_SECONDS) -> None:
+    def __init__(
+        self,
+        timeout_seconds: float = DEFAULT_LLM_TIMEOUT_SECONDS,
+        *,
+        max_timeout_seconds: float = MAX_LLM_TIMEOUT_SECONDS,
+    ) -> None:
         if timeout_seconds <= 0.0:
             raise ValueError("timeout_seconds phải lớn hơn 0")
-        self.timeout_seconds = min(float(timeout_seconds), MAX_LLM_TIMEOUT_SECONDS)
+        ceiling = min(float(max_timeout_seconds), MAX_DEV_GATEWAY_TIMEOUT_SECONDS)
+        self.timeout_seconds = min(float(timeout_seconds), ceiling)
         self._started_at = time.monotonic()
         self._deadline_at = self._started_at + self.timeout_seconds
 
@@ -150,23 +186,33 @@ class BaseLLMClient(ABC):
         *,
         api_key: str,
         model: str,
-        timeout_seconds: float = MAX_LLM_TIMEOUT_SECONDS,
+        timeout_seconds: float = DEFAULT_LLM_TIMEOUT_SECONDS,
         max_output_tokens: int = 260,
         temperature: float = 0.2,
+        allow_extended_timeout: bool = False,
     ) -> None:
-        if timeout_seconds <= 0.0 or timeout_seconds > MAX_LLM_TIMEOUT_SECONDS:
+        max_allowed = (
+            MAX_DEV_GATEWAY_TIMEOUT_SECONDS
+            if allow_extended_timeout
+            else MAX_LLM_TIMEOUT_SECONDS
+        )
+        if timeout_seconds <= 0.0 or timeout_seconds > max_allowed:
             raise ValueError(
-                f"timeout_seconds phải nằm trong khoảng (0, {MAX_LLM_TIMEOUT_SECONDS}] giây"
+                f"timeout_seconds phải nằm trong khoảng (0, {max_allowed}] giây"
             )
         self.api_key = api_key.strip()
         self.model = model.strip()
         self.timeout_seconds = float(timeout_seconds)
+        self.max_allowed_timeout_seconds = float(max_allowed)
         self.max_output_tokens = int(max_output_tokens)
         self.temperature = float(temperature)
 
     def start_deadline(self, timeout_seconds: float | None = None) -> MonotonicDeadline:
         effective = self.timeout_seconds if timeout_seconds is None else timeout_seconds
-        return MonotonicDeadline(min(effective, MAX_LLM_TIMEOUT_SECONDS))
+        return MonotonicDeadline(
+            min(effective, self.max_allowed_timeout_seconds),
+            max_timeout_seconds=self.max_allowed_timeout_seconds,
+        )
 
     @abstractmethod
     def generate_turn(
@@ -206,10 +252,11 @@ class GeminiKeepAliveLLMClient(BaseLLMClient):
         *,
         api_key: str,
         model: str = "gemini-3.5-flash-lite",
-        timeout_seconds: float = MAX_LLM_TIMEOUT_SECONDS,
+        timeout_seconds: float = DEFAULT_LLM_TIMEOUT_SECONDS,
         max_output_tokens: int = 260,
         temperature: float = 0.2,
         base_url: str = "https://generativelanguage.googleapis.com",
+        allow_extended_timeout: bool = False,
     ) -> None:
         super().__init__(
             api_key=api_key,
@@ -217,6 +264,7 @@ class GeminiKeepAliveLLMClient(BaseLLMClient):
             timeout_seconds=timeout_seconds,
             max_output_tokens=max_output_tokens,
             temperature=temperature,
+            allow_extended_timeout=allow_extended_timeout,
         )
         parsed = urlparse(base_url)
         self._scheme = parsed.scheme or "https"
@@ -441,7 +489,7 @@ class GeminiKeepAliveLLMClient(BaseLLMClient):
 
 
 class OpenAILLMClient(BaseLLMClient):
-    """OpenAI Chat Completions Client hỗ trợ chuyển đổi linh hoạt qua .env với deadline <= 5.0s."""
+    """OpenAI / OpenAI-compatible Gateway Client (hỗ trợ DeepSeek/Proxy) với deadline <= 5.0s."""
 
     provider: LLMProviderName = "openai"
 
@@ -450,10 +498,13 @@ class OpenAILLMClient(BaseLLMClient):
         *,
         api_key: str,
         model: str = "gpt-4o-mini",
-        timeout_seconds: float = MAX_LLM_TIMEOUT_SECONDS,
+        timeout_seconds: float = DEFAULT_LLM_TIMEOUT_SECONDS,
         max_output_tokens: int = 260,
         temperature: float = 0.2,
         base_url: str | None = None,
+        disable_thinking: bool = True,
+        reuse_connection_pool: bool = False,
+        allow_extended_timeout: bool = False,
     ) -> None:
         super().__init__(
             api_key=api_key,
@@ -461,11 +512,16 @@ class OpenAILLMClient(BaseLLMClient):
             timeout_seconds=timeout_seconds,
             max_output_tokens=max_output_tokens,
             temperature=temperature,
+            allow_extended_timeout=allow_extended_timeout,
         )
-        self._base_url = base_url.strip() if base_url else None
+        self._base_url = base_url.strip() if base_url and base_url.strip() else None
+        self.disable_thinking = bool(disable_thinking)
+        self._reuse_connection_pool = bool(reuse_connection_pool)
         self._client: OpenAI | None = None
 
     def _get_client(self) -> OpenAI:
+        if self._reuse_connection_pool:
+            return _get_shared_openai_client(self.api_key, self._base_url)
         if self._client is None:
             self._client = OpenAI(
                 api_key=self.api_key,
@@ -486,6 +542,8 @@ class OpenAILLMClient(BaseLLMClient):
                 encoded.append({"role": "user", "content": msg.text})
             elif msg.role == "assistant":
                 item: dict[str, Any] = {"role": "assistant", "content": msg.text or ""}
+                if msg.raw_content and msg.raw_content.get("reasoning_content"):
+                    item["reasoning_content"] = msg.raw_content["reasoning_content"]
                 if msg.tool_calls:
                     item["tool_calls"] = [
                         {
@@ -523,6 +581,45 @@ class OpenAILLMClient(BaseLLMClient):
             return "required"
         return "auto"
 
+    def _build_disable_thinking_extra_body(self) -> dict[str, Any] | None:
+        if not self.disable_thinking:
+            return None
+        lower_model = self.model.lower()
+        if "deepseek" in lower_model:
+            return {"thinking": {"type": "disabled"}}
+        if "qwen" in lower_model:
+            return {"enable_thinking": False, "thinking": {"type": "disabled"}}
+        return None
+
+    def _request_completion(
+        self,
+        kwargs: dict[str, Any],
+        active_deadline: MonotonicDeadline,
+    ) -> Any:
+        remaining = active_deadline.require_remaining(self.provider)
+        try:
+            return self._get_client().with_options(
+                timeout=max(MIN_REMAINING_BUDGET_SECONDS, remaining)
+            ).chat.completions.create(**kwargs)
+        except APITimeoutError as exc:
+            raise LLMTimeoutError(self.provider, str(exc)) from exc
+        except APIStatusError as exc:
+            # Nếu gateway trung gian từ chối extra_body/parallel_tool_calls (HTTP 400/422),
+            # tự động thử lại ngay 1 lần với tập tham số OpenAI tối giản trong deadline còn lại.
+            optional_keys = {"extra_body", "parallel_tool_calls"}
+            if (
+                exc.status_code in (400, 422)
+                and any(key in kwargs for key in optional_keys)
+                and active_deadline.remaining_seconds() > MIN_REMAINING_BUDGET_SECONDS
+            ):
+                retry_kwargs = {k: v for k, v in kwargs.items() if k not in optional_keys}
+                return self._request_completion(retry_kwargs, active_deadline)
+            raise LLMUpstreamError(self.provider, exc.status_code, str(exc)) from exc
+        except APIConnectionError as exc:
+            raise LLMNetworkError(self.provider, str(exc)) from exc
+        except TimeoutError as exc:
+            raise LLMTimeoutError(self.provider, str(exc)) from exc
+
     def generate_turn(
         self,
         *,
@@ -536,7 +633,7 @@ class OpenAILLMClient(BaseLLMClient):
             raise LLMMissingApiKeyError(self.provider)
 
         active_deadline = deadline or self.start_deadline()
-        remaining = active_deadline.require_remaining(self.provider)
+        active_deadline.require_remaining(self.provider)
         turn_started = time.monotonic()
 
         kwargs: dict[str, Any] = {
@@ -548,19 +645,13 @@ class OpenAILLMClient(BaseLLMClient):
         if tools:
             kwargs["tools"] = [tool.to_openai_schema() for tool in tools]
             kwargs["tool_choice"] = self._build_tool_choice(tools, tool_mode)
+            if tool_mode == "any":
+                kwargs["parallel_tool_calls"] = False
+        extra_body = self._build_disable_thinking_extra_body()
+        if extra_body is not None:
+            kwargs["extra_body"] = extra_body
 
-        try:
-            completion = self._get_client().with_options(
-                timeout=max(MIN_REMAINING_BUDGET_SECONDS, remaining)
-            ).chat.completions.create(**kwargs)
-        except APITimeoutError as exc:
-            raise LLMTimeoutError(self.provider, str(exc)) from exc
-        except APIStatusError as exc:
-            raise LLMUpstreamError(self.provider, exc.status_code, str(exc)) from exc
-        except APIConnectionError as exc:
-            raise LLMNetworkError(self.provider, str(exc)) from exc
-        except TimeoutError as exc:
-            raise LLMTimeoutError(self.provider, str(exc)) from exc
+        completion = self._request_completion(kwargs, active_deadline)
 
         if not completion.choices:
             raise LLMInvalidResponseError(self.provider, "OpenAI trả về choices rỗng")
@@ -591,6 +682,18 @@ class OpenAILLMClient(BaseLLMClient):
                     )
                 )
 
+        model_extra = getattr(message, "model_extra", None)
+        reasoning_content = (
+            model_extra.get("reasoning_content")
+            if isinstance(model_extra, dict)
+            else None
+        )
+        raw_model_content = (
+            {"reasoning_content": reasoning_content}
+            if isinstance(reasoning_content, str) and reasoning_content
+            else None
+        )
+
         return LLMTurnResult(
             provider=self.provider,
             model=self.model,
@@ -598,6 +701,7 @@ class OpenAILLMClient(BaseLLMClient):
             tool_calls=tool_calls,
             usage=usage,
             latency_ms=round((time.monotonic() - turn_started) * 1000.0, 2),
+            raw_model_content=raw_model_content,
         )
 
     def close(self) -> None:
@@ -616,6 +720,7 @@ def create_llm_client(
     max_output_tokens: int | None = None,
     temperature: float | None = None,
     base_url: str | None = None,
+    disable_thinking: bool | None = None,
 ) -> BaseLLMClient:
     """Khởi tạo LLM Client đúng provider (gemini/openai) từ backend/.env với timeout <= 5.0s."""
     cfg = app_settings or settings
@@ -624,14 +729,22 @@ def create_llm_client(
     resolved_api_key = (
         cfg.resolve_llm_api_key(target_provider) if api_key is None else api_key.strip()
     )
+    allow_extended = (
+        timeout_seconds is None
+        and cfg.APP_ENV != "production"
+        and cfg.LLM_DEV_GATEWAY_TIMEOUT_SECONDS is not None
+    )
     resolved_timeout = (
-        cfg.LLM_TIMEOUT_SECONDS if timeout_seconds is None else float(timeout_seconds)
+        cfg.effective_llm_timeout_seconds if timeout_seconds is None else float(timeout_seconds)
     )
     resolved_max_tokens = (
         cfg.LLM_MAX_OUTPUT_TOKENS if max_output_tokens is None else int(max_output_tokens)
     )
     resolved_temperature = (
         cfg.LLM_TEMPERATURE if temperature is None else float(temperature)
+    )
+    resolved_disable_thinking = (
+        cfg.OPENAI_DISABLE_THINKING if disable_thinking is None else bool(disable_thinking)
     )
 
     if target_provider == "gemini":
@@ -642,6 +755,7 @@ def create_llm_client(
             max_output_tokens=resolved_max_tokens,
             temperature=resolved_temperature,
             base_url=(base_url or cfg.GEMINI_API_BASE_URL).strip(),
+            allow_extended_timeout=allow_extended,
         )
     if target_provider == "openai":
         return OpenAILLMClient(
@@ -651,5 +765,8 @@ def create_llm_client(
             max_output_tokens=resolved_max_tokens,
             temperature=resolved_temperature,
             base_url=base_url if base_url is not None else cfg.OPENAI_API_BASE_URL,
+            disable_thinking=resolved_disable_thinking,
+            reuse_connection_pool=True,
+            allow_extended_timeout=allow_extended,
         )
     raise ValueError(f"LLM provider không được hỗ trợ: {target_provider}")
