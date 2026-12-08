@@ -441,7 +441,7 @@ class GeminiKeepAliveLLMClient(BaseLLMClient):
 
 
 class OpenAILLMClient(BaseLLMClient):
-    """OpenAI Chat Completions Client hỗ trợ chuyển đổi linh hoạt qua .env với deadline <= 5.0s."""
+    """OpenAI / OpenAI-compatible Gateway Client (hỗ trợ DeepSeek/Proxy) với deadline <= 5.0s."""
 
     provider: LLMProviderName = "openai"
 
@@ -454,6 +454,7 @@ class OpenAILLMClient(BaseLLMClient):
         max_output_tokens: int = 260,
         temperature: float = 0.2,
         base_url: str | None = None,
+        disable_thinking: bool = True,
     ) -> None:
         super().__init__(
             api_key=api_key,
@@ -462,7 +463,8 @@ class OpenAILLMClient(BaseLLMClient):
             max_output_tokens=max_output_tokens,
             temperature=temperature,
         )
-        self._base_url = base_url.strip() if base_url else None
+        self._base_url = base_url.strip() if base_url and base_url.strip() else None
+        self.disable_thinking = bool(disable_thinking)
         self._client: OpenAI | None = None
 
     def _get_client(self) -> OpenAI:
@@ -486,6 +488,8 @@ class OpenAILLMClient(BaseLLMClient):
                 encoded.append({"role": "user", "content": msg.text})
             elif msg.role == "assistant":
                 item: dict[str, Any] = {"role": "assistant", "content": msg.text or ""}
+                if msg.raw_content and msg.raw_content.get("reasoning_content"):
+                    item["reasoning_content"] = msg.raw_content["reasoning_content"]
                 if msg.tool_calls:
                     item["tool_calls"] = [
                         {
@@ -523,6 +527,37 @@ class OpenAILLMClient(BaseLLMClient):
             return "required"
         return "auto"
 
+    def _should_send_disable_thinking(self) -> bool:
+        return self.disable_thinking and "deepseek" in self.model.lower()
+
+    def _request_completion(
+        self,
+        kwargs: dict[str, Any],
+        active_deadline: MonotonicDeadline,
+    ) -> Any:
+        remaining = active_deadline.require_remaining(self.provider)
+        try:
+            return self._get_client().with_options(
+                timeout=max(MIN_REMAINING_BUDGET_SECONDS, remaining)
+            ).chat.completions.create(**kwargs)
+        except APITimeoutError as exc:
+            raise LLMTimeoutError(self.provider, str(exc)) from exc
+        except APIStatusError as exc:
+            # Nếu gateway trung gian từ chối trường extra_body.thinking (HTTP 400/422),
+            # tự động thử lại ngay 1 lần không kèm extra_body trong phần deadline còn lại.
+            if (
+                exc.status_code in (400, 422)
+                and "extra_body" in kwargs
+                and active_deadline.remaining_seconds() > MIN_REMAINING_BUDGET_SECONDS
+            ):
+                retry_kwargs = {k: v for k, v in kwargs.items() if k != "extra_body"}
+                return self._request_completion(retry_kwargs, active_deadline)
+            raise LLMUpstreamError(self.provider, exc.status_code, str(exc)) from exc
+        except APIConnectionError as exc:
+            raise LLMNetworkError(self.provider, str(exc)) from exc
+        except TimeoutError as exc:
+            raise LLMTimeoutError(self.provider, str(exc)) from exc
+
     def generate_turn(
         self,
         *,
@@ -536,7 +571,7 @@ class OpenAILLMClient(BaseLLMClient):
             raise LLMMissingApiKeyError(self.provider)
 
         active_deadline = deadline or self.start_deadline()
-        remaining = active_deadline.require_remaining(self.provider)
+        active_deadline.require_remaining(self.provider)
         turn_started = time.monotonic()
 
         kwargs: dict[str, Any] = {
@@ -548,19 +583,10 @@ class OpenAILLMClient(BaseLLMClient):
         if tools:
             kwargs["tools"] = [tool.to_openai_schema() for tool in tools]
             kwargs["tool_choice"] = self._build_tool_choice(tools, tool_mode)
+        if self._should_send_disable_thinking():
+            kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
 
-        try:
-            completion = self._get_client().with_options(
-                timeout=max(MIN_REMAINING_BUDGET_SECONDS, remaining)
-            ).chat.completions.create(**kwargs)
-        except APITimeoutError as exc:
-            raise LLMTimeoutError(self.provider, str(exc)) from exc
-        except APIStatusError as exc:
-            raise LLMUpstreamError(self.provider, exc.status_code, str(exc)) from exc
-        except APIConnectionError as exc:
-            raise LLMNetworkError(self.provider, str(exc)) from exc
-        except TimeoutError as exc:
-            raise LLMTimeoutError(self.provider, str(exc)) from exc
+        completion = self._request_completion(kwargs, active_deadline)
 
         if not completion.choices:
             raise LLMInvalidResponseError(self.provider, "OpenAI trả về choices rỗng")
@@ -591,6 +617,18 @@ class OpenAILLMClient(BaseLLMClient):
                     )
                 )
 
+        model_extra = getattr(message, "model_extra", None)
+        reasoning_content = (
+            model_extra.get("reasoning_content")
+            if isinstance(model_extra, dict)
+            else None
+        )
+        raw_model_content = (
+            {"reasoning_content": reasoning_content}
+            if isinstance(reasoning_content, str) and reasoning_content
+            else None
+        )
+
         return LLMTurnResult(
             provider=self.provider,
             model=self.model,
@@ -598,6 +636,7 @@ class OpenAILLMClient(BaseLLMClient):
             tool_calls=tool_calls,
             usage=usage,
             latency_ms=round((time.monotonic() - turn_started) * 1000.0, 2),
+            raw_model_content=raw_model_content,
         )
 
     def close(self) -> None:
@@ -616,6 +655,7 @@ def create_llm_client(
     max_output_tokens: int | None = None,
     temperature: float | None = None,
     base_url: str | None = None,
+    disable_thinking: bool | None = None,
 ) -> BaseLLMClient:
     """Khởi tạo LLM Client đúng provider (gemini/openai) từ backend/.env với timeout <= 5.0s."""
     cfg = app_settings or settings
@@ -632,6 +672,9 @@ def create_llm_client(
     )
     resolved_temperature = (
         cfg.LLM_TEMPERATURE if temperature is None else float(temperature)
+    )
+    resolved_disable_thinking = (
+        cfg.OPENAI_DISABLE_THINKING if disable_thinking is None else bool(disable_thinking)
     )
 
     if target_provider == "gemini":
@@ -651,5 +694,6 @@ def create_llm_client(
             max_output_tokens=resolved_max_tokens,
             temperature=resolved_temperature,
             base_url=base_url if base_url is not None else cfg.OPENAI_API_BASE_URL,
+            disable_thinking=resolved_disable_thinking,
         )
     raise ValueError(f"LLM provider không được hỗ trợ: {target_provider}")

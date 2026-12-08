@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from alembic import command
 from app.api.v1.ai import get_ai_llm_client_factory
-from app.core.config import BACKEND_DIR, settings
+from app.core.config import BACKEND_DIR, Settings, settings
 from app.db.seed import seed_base_data
 from app.db.seed_inventory import seed_early_inventory_data
 from app.db.session import get_db
@@ -44,6 +44,7 @@ from app.services.ai_tools import (
 from app.services.llm_client import (
     BaseLLMClient,
     GeminiKeepAliveLLMClient,
+    create_llm_client,
 )
 
 FORBIDDEN_PII_KEYS = frozenset(
@@ -804,3 +805,159 @@ def test_ai_010_turn2_failure_keeps_turn1_parts_and_empty_inventory_fallback(
     assert orphan_fallback.suggested_parts == []
     assert orphan_fallback.has_out_of_stock_parts is False
     assert "chưa có linh kiện tương thích" in orphan_fallback.diagnosis_text.lower()
+
+
+def test_ai_009_openai_compatible_gateway_deepseek_v4_1_flash_1017(
+    ai_phase3_context: tuple[TestClient, sessionmaker[Session], Any],
+) -> None:
+    """Chuyển sang OpenAI-compatible Gateway (api.x-apikey.com/v1 + deepseek-v4.1-flash-1017)."""
+    client, session_factory, app = ai_phase3_context
+    s23_device_id = _create_inspecting_device(
+        session_factory,
+        model_id="mdl-samsung-s23u-256",
+        imei_1="358888999000111",
+    )
+    tech_headers = _login_headers(client, "technician", "Tech@123")
+    captured: list[dict[str, Any]] = []
+
+    class _DeepSeekGatewayHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            return
+
+        def do_POST(self) -> None:  # noqa: N802
+            length = int(self.headers.get("Content-Length", "0"))
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            captured.append(
+                {
+                    "path": self.path,
+                    "auth": self.headers.get("Authorization"),
+                    "payload": payload,
+                }
+            )
+
+            # Lần đầu giả lập gateway từ chối trường extra_body.thinking -> trả HTTP 400
+            # để kiểm chứng cơ chế tự động retry sạch không kèm thinking trong deadline.
+            if len(captured) == 1 and "thinking" in payload:
+                err = json.dumps({"error": {"message": "Unknown parameter: thinking"}}).encode()
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(err)))
+                self.end_headers()
+                self.wfile.write(err)
+                return
+
+            has_tool_result = any(m.get("role") == "tool" for m in payload.get("messages", []))
+            if not has_tool_result:
+                resp_obj = {
+                    "id": "chatcmpl-ds-1",
+                    "object": "chat.completions",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "finish_reason": "tool_calls",
+                            "message": {
+                                "role": "assistant",
+                                "content": None,
+                                "reasoning_content": "Kiểm tra kho IC PM8550 của Galaxy S23 Ultra.",
+                                "tool_calls": [
+                                    {
+                                        "id": "call_ds_1",
+                                        "type": "function",
+                                        "function": {
+                                            "name": SEARCH_COMPATIBLE_SPARE_PARTS_TOOL_NAME,
+                                            "arguments": json.dumps(
+                                                {
+                                                    "model_id": "mdl-samsung-s23u-256",
+                                                    "category": "IC_BO_MACH",
+                                                    "keyword": "PM8550",
+                                                }
+                                            ),
+                                        },
+                                    }
+                                ],
+                            },
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 210, "completion_tokens": 30, "total_tokens": 240},
+                }
+            else:
+                resp_obj = {
+                    "id": "chatcmpl-ds-2",
+                    "object": "chat.completions",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "finish_reason": "stop",
+                            "message": {
+                                "role": "assistant",
+                                "content": (
+                                    "Nguyên nhân: Nghi chạm đường áp phụ quanh PM8550. "
+                                    "Đo dòng chờ DC, đo tổng trở tụ lọc VDD và kiểm tra áp cấp RF. "
+                                    "Kho ghi nhận IC-PMIC-PM8550-01 (620,000đ) hiện HẾT HÀNG, "
+                                    "cần báo quản lý nhập bổ sung."
+                                ),
+                            },
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 320, "completion_tokens": 60, "total_tokens": 380},
+                }
+
+            raw = json.dumps(resp_obj).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    with _MockHTTPServer(_DeepSeekGatewayHandler) as server:
+        gateway_cfg = Settings(
+            _env_file=None,
+            LLM_PROVIDER="openai",
+            OPENAI_API_BASE_URL=f"{server.base_url}/v1",
+            OPENAI_MODEL="deepseek-v4.1-flash-1017",
+            LLM_MODEL="deepseek-v4.1-flash-1017",
+            OPENAI_API_KEY="sk-xapikey-abc",
+            OPENAI_DISABLE_THINKING=True,
+            LLM_TIMEOUT_SECONDS=5.0,
+        )
+
+        app.dependency_overrides[get_ai_llm_client_factory] = lambda: (
+            lambda: create_llm_client(gateway_cfg)
+        )
+        try:
+            res = client.post(
+                "/api/v1/ai/diagnose",
+                headers=tech_headers,
+                json={
+                    "device_id": s23_device_id,
+                    "symptom": "Máy mất sóng 5G chập chờn và nóng khu vực IC nguồn PM8550.",
+                    "focus_criteria_id": "CK25",
+                    "preferred_category": "IC_BO_MACH",
+                },
+            )
+        finally:
+            app.dependency_overrides.pop(get_ai_llm_client_factory, None)
+
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert data["is_fallback"] is False
+    assert data["provider"] == "openai"
+    assert data["model"] == "deepseek-v4.1-flash-1017"
+    assert data["tool_calls_count"] == 1
+    assert data["latency_ms"] < 5000.0
+    assert data["prompt_word_count"] <= 160
+    assert [p["part_code"] for p in data["suggested_parts"]] == ["IC-PMIC-PM8550-01"]
+    assert data["has_out_of_stock_parts"] is True
+    assert "HẾT HÀNG" in data["diagnosis_text"]
+
+    # Xác minh gọi đúng /v1/chat/completions với Bearer sk-xapikey-abc, gửi thinking=disabled
+    # ở lần đầu -> tự retry bỏ thinking khi bị 400 -> bảo toàn reasoning_content sang Turn 2.
+    assert captured[0]["path"] == "/v1/chat/completions"
+    assert captured[0]["auth"] == "Bearer sk-xapikey-abc"
+    assert captured[0]["payload"]["model"] == "deepseek-v4.1-flash-1017"
+    assert captured[0]["payload"]["thinking"] == {"type": "disabled"}
+    assert "thinking" not in captured[1]["payload"]
+    assistant_msg = [
+        m for m in captured[-1]["payload"]["messages"] if m.get("role") == "assistant"
+    ][0]
+    assert assistant_msg["reasoning_content"] == "Kiểm tra kho IC PM8550 của Galaxy S23 Ultra."

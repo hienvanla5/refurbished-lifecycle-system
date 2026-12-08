@@ -49,8 +49,17 @@ class Settings(BaseSettings):
     LLM_TEMPERATURE: float = Field(default=0.2, ge=0.0, le=1.0)
     GEMINI_API_BASE_URL: str = "https://generativelanguage.googleapis.com"
     OPENAI_API_BASE_URL: str | None = None
+    OPENAI_DISABLE_THINKING: bool = True
     OPENAI_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
+
+    @field_validator("OPENAI_API_BASE_URL", mode="before")
+    @classmethod
+    def normalize_openai_base_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = str(value).strip()
+        return cleaned or None
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
