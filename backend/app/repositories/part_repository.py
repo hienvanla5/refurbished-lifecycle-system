@@ -144,6 +144,62 @@ class PartRepository:
         parts = list(session.scalars(stmt).unique().all())
         return parts, total
 
+    @classmethod
+    def search_compatible_spare_parts(
+        cls,
+        session: Session,
+        *,
+        model_id: str,
+        category: str | None = None,
+        keyword: str | None = None,
+        limit: int = 10,
+    ) -> list[tuple[SparePart, str | None]]:
+        """Truy vấn linh kiện tương thích dòng máy qua idx_part_compat_model (AI-008).
+
+        JOIN `spare_parts` với `part_compatibilities` theo `model_id`, hỗ trợ lọc
+        `category` và `keyword` (tìm an toàn trên `part_code`, `part_name`, `technical_note`),
+        luôn sắp xếp linh kiện còn hàng (`stock_quantity > 0`) lên đầu.
+        """
+        normalized_model_id = model_id.strip()
+        if not normalized_model_id:
+            return []
+
+        safe_limit = max(1, min(int(limit), 50))
+        stmt = (
+            select(SparePart, PartCompatibility.technical_note)
+            .join(PartCompatibility, PartCompatibility.part_id == SparePart.part_id)
+            .where(PartCompatibility.model_id == normalized_model_id)
+        )
+
+        if category is not None and category.strip():
+            stmt = stmt.where(SparePart.category == category.strip().upper())
+
+        if keyword is not None and keyword.strip():
+            tokens = [token for token in keyword.strip().split() if token][:6]
+            for token in tokens:
+                escaped = cls._escape_like_keyword(token)
+                pattern = f"%{escaped}%"
+                stmt = stmt.where(
+                    or_(
+                        SparePart.part_code.ilike(pattern, escape="\\"),
+                        SparePart.part_name.ilike(pattern, escape="\\"),
+                        PartCompatibility.technical_note.ilike(pattern, escape="\\"),
+                    )
+                )
+
+        in_stock_priority = case((SparePart.stock_quantity > 0, 1), else_=0)
+        stmt = (
+            stmt.order_by(
+                in_stock_priority.desc(),
+                SparePart.stock_quantity.desc(),
+                SparePart.part_code.asc(),
+                SparePart.part_id.asc(),
+            )
+            .limit(safe_limit)
+        )
+        rows = session.execute(stmt).all()
+        return [(part, technical_note) for part, technical_note in rows]
+
     @staticmethod
     def count_stock_alerts(session: Session) -> tuple[int, int]:
         """Đếm số linh kiện dưới/bằng ngưỡng cảnh báo và số linh kiện hết hàng toàn kho."""
