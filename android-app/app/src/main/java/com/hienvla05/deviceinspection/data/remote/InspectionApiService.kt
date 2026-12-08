@@ -2,6 +2,8 @@ package com.hienvla05.deviceinspection.data.remote
 
 import com.hienvla05.deviceinspection.data.remote.dto.ApiResponse
 import com.hienvla05.deviceinspection.data.remote.dto.AuthenticatedUserDto
+import com.hienvla05.deviceinspection.data.remote.dto.CompleteRefurbishPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.CompleteRefurbishRequestDto
 import com.hienvla05.deviceinspection.data.remote.dto.CriteriaListPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceDetailDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceImageUploadPayloadDto
@@ -13,6 +15,9 @@ import com.hienvla05.deviceinspection.data.remote.dto.LoginRequestDto
 import com.hienvla05.deviceinspection.data.remote.dto.LoginTokenPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.SparePartListPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.StartInspectionPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.WarrantyTicketItemDto
+import com.hienvla05.deviceinspection.data.remote.dto.WarrantyTicketListPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.WarrantyTicketStatusUpdateRequestDto
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import retrofit2.Response
@@ -20,6 +25,7 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Headers
 import retrofit2.http.Multipart
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Part
 import retrofit2.http.Path
@@ -92,4 +98,26 @@ interface InspectionApiService {
     suspend fun getInspectionDetail(
         @Path("record_id") recordId: String,
     ): Response<ApiResponse<InspectionRecordPayloadDto>>
+
+    @POST("api/v1/inspections/{record_id}/complete-refurbish")
+    suspend fun completeRefurbish(
+        @Path("record_id") recordId: String,
+        @Body request: CompleteRefurbishRequestDto = CompleteRefurbishRequestDto(),
+    ): Response<ApiResponse<CompleteRefurbishPayloadDto>>
+
+    @GET("api/v1/warranties/tickets")
+    suspend fun listWarrantyTickets(
+        @Query("ticket_status") ticketStatus: String? = null,
+        @Query("open_only") openOnly: Boolean = false,
+        @Query("mine_or_unassigned") mineOrUnassigned: Boolean = true,
+        @Query("search") search: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("page_size") pageSize: Int = 20,
+    ): Response<ApiResponse<WarrantyTicketListPayloadDto>>
+
+    @PATCH("api/v1/warranties/tickets/{ticket_id}/status")
+    suspend fun updateWarrantyTicketStatus(
+        @Path("ticket_id") ticketId: String,
+        @Body request: WarrantyTicketStatusUpdateRequestDto,
+    ): Response<ApiResponse<WarrantyTicketItemDto>>
 }

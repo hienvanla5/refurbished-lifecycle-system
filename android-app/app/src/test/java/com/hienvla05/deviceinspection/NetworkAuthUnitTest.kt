@@ -8,6 +8,8 @@ import com.hienvla05.deviceinspection.data.remote.InspectionApiService
 import com.hienvla05.deviceinspection.data.remote.RetrofitClientFactory
 import com.hienvla05.deviceinspection.data.remote.dto.ApiResponse
 import com.hienvla05.deviceinspection.data.remote.dto.AuthenticatedUserDto
+import com.hienvla05.deviceinspection.data.remote.dto.CompleteRefurbishPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.CompleteRefurbishRequestDto
 import com.hienvla05.deviceinspection.data.remote.dto.CriteriaListPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceDetailDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceImageUploadPayloadDto
@@ -19,6 +21,9 @@ import com.hienvla05.deviceinspection.data.remote.dto.LoginRequestDto
 import com.hienvla05.deviceinspection.data.remote.dto.LoginTokenPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.SparePartListPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.StartInspectionPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.WarrantyTicketItemDto
+import com.hienvla05.deviceinspection.data.remote.dto.WarrantyTicketListPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.WarrantyTicketStatusUpdateRequestDto
 import com.hienvla05.deviceinspection.data.repository.AuthRepository
 import com.hienvla05.deviceinspection.data.repository.SessionRestoreResult
 import kotlinx.coroutines.flow.Flow
@@ -104,6 +109,31 @@ private open class StubInspectionApiService : InspectionApiService {
     override suspend fun getInspectionDetail(
         recordId: String,
     ): Response<ApiResponse<InspectionRecordPayloadDto>> {
+        throw UnsupportedOperationException()
+    }
+
+    override suspend fun completeRefurbish(
+        recordId: String,
+        request: CompleteRefurbishRequestDto,
+    ): Response<ApiResponse<CompleteRefurbishPayloadDto>> {
+        throw UnsupportedOperationException()
+    }
+
+    override suspend fun listWarrantyTickets(
+        ticketStatus: String?,
+        openOnly: Boolean,
+        mineOrUnassigned: Boolean,
+        search: String?,
+        page: Int,
+        pageSize: Int,
+    ): Response<ApiResponse<WarrantyTicketListPayloadDto>> {
+        throw UnsupportedOperationException()
+    }
+
+    override suspend fun updateWarrantyTicketStatus(
+        ticketId: String,
+        request: WarrantyTicketStatusUpdateRequestDto,
+    ): Response<ApiResponse<WarrantyTicketItemDto>> {
         throw UnsupportedOperationException()
     }
 }

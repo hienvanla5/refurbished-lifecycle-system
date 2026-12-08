@@ -76,6 +76,24 @@ class DeviceRepository(
         }
     }
 
+    suspend fun getRefurbishingDevices(
+        search: String? = null,
+        page: Int = 1,
+        pageSize: Int = 20,
+    ): Result<DeviceListPayloadDto> {
+        val cleanedSearch = search?.trim()?.ifEmpty { null }
+        return networkExecutor.execute { api ->
+            val response = api.listDevices(
+                status = STATUS_REFURBISHING,
+                search = cleanedSearch,
+                readyForInspectionQueue = false,
+                page = page,
+                pageSize = pageSize,
+            )
+            EnvelopeParser.unwrapSuccess(response, gson)
+        }
+    }
+
     suspend fun getDeviceDetail(deviceId: String): Result<DeviceDetailDto> {
         return networkExecutor.execute { api ->
             val response = api.getDeviceDetail(deviceId = deviceId)
@@ -112,6 +130,7 @@ class DeviceRepository(
     companion object {
         const val STATUS_PENDING_INSPECTION = "PENDING_INSPECTION"
         const val STATUS_INSPECTING = "INSPECTING"
+        const val STATUS_REFURBISHING = "REFURBISHING"
         const val STATUS_SOLD = "SOLD"
         const val STATUS_RETURNED_TO_SELLER = "RETURNED_TO_SELLER"
 

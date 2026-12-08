@@ -1,7 +1,6 @@
 package com.hienvla05.deviceinspection.ui.session
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,36 +21,44 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.CheckCircleOutline
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.ImageNotSupported
-import androidx.compose.material.icons.outlined.LockClock
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.SubcomposeAsyncImage
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceDetailDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceImageItemDto
 import com.hienvla05.deviceinspection.data.repository.DeviceRepository
 import com.hienvla05.deviceinspection.ui.common.DeviceUiFormatters
+import com.hienvla05.deviceinspection.ui.common.KeyValueMetaRow
+import com.hienvla05.deviceinspection.ui.common.NetworkPhotoBox
+import com.hienvla05.deviceinspection.ui.common.SemanticStatusPill
+import com.hienvla05.deviceinspection.ui.common.SemanticTone
+import com.hienvla05.deviceinspection.ui.common.ZoomableImageDialog
+import java.math.BigDecimal
 
 private val FOUR_ANGLE_ORDER = listOf("FRONT", "BACK", "LEFT_EDGE", "RIGHT_EDGE")
 
@@ -61,8 +69,35 @@ fun InspectionSessionScreen(
     onNavigateBack: () -> Unit,
     onOpenChecklist: (String) -> Unit,
     onRetry: () -> Unit,
+    onRefresh: () -> Unit = onRetry,
+    onJustLockedNoticeConsumed: () -> Unit = {},
 ) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    var copiedNotice by remember { mutableStateOf<String?>(null) }
+    var previewPhoto by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    LaunchedEffect(uiState.justLockedNow) {
+        if (uiState.justLockedNow) {
+            onJustLockedNoticeConsumed()
+            snackbarHostState.showSnackbar("Đã nhận máy kiểm định")
+        }
+    }
+
+    LaunchedEffect(copiedNotice) {
+        val msg = copiedNotice
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            copiedNotice = null
+        }
+    }
+
+    val detail = uiState.detail
+    val canStartChecklist = detail != null &&
+        detail.latestInspection == null &&
+        detail.status == DeviceRepository.STATUS_INSPECTING
+
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -82,33 +117,56 @@ fun InspectionSessionScreen(
                 },
                 title = {
                     Text(
-                        text = uiState.detail?.receiptCode ?: "Hồ sơ đang kiểm định",
+                        text = detail?.receiptCode ?: "Hồ sơ đang kiểm định",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
-                actions = {
-                    IconButton(
-                        onClick = onRetry,
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Refresh,
-                            contentDescription = "Tải lại hồ sơ",
-                        )
-                    }
-                },
             )
         },
+        bottomBar = {
+            if (canStartChecklist) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                    shadowElevation = 6.dp,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        Button(
+                            onClick = { onOpenChecklist(detail.deviceId) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.FactCheck,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Bắt đầu chấm 25 hạng mục")
+                        }
+                    }
+                }
+            }
+        },
     ) { innerPadding ->
-        Box(
+        PullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = onRefresh,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding),
         ) {
             when {
-                uiState.isLoading && uiState.detail == null -> {
+                uiState.isLoading && detail == null -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
@@ -116,7 +174,7 @@ fun InspectionSessionScreen(
                         CircularProgressIndicator()
                     }
                 }
-                uiState.errorMessage != null && uiState.detail == null -> {
+                uiState.errorMessage != null && detail == null -> {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -145,17 +203,24 @@ fun InspectionSessionScreen(
                         }
                     }
                 }
-                uiState.detail != null -> {
+                detail != null -> {
                     SessionDetailBody(
-                        detail = uiState.detail,
+                        detail = detail,
                         apiBaseUrl = uiState.apiBaseUrl,
-                        justLockedNow = uiState.justLockedNow,
-                        onOpenChecklist = { onOpenChecklist(uiState.detail.deviceId) },
-                        onNavigateBack = onNavigateBack,
+                        onCopied = { copiedNotice = it },
+                        onPreviewPhoto = { url, title -> previewPhoto = url to title },
                     )
                 }
             }
         }
+    }
+
+    previewPhoto?.let { (url, title) ->
+        ZoomableImageDialog(
+            imageUrl = url,
+            title = title,
+            onDismiss = { previewPhoto = null },
+        )
     }
 }
 
@@ -163,9 +228,8 @@ fun InspectionSessionScreen(
 private fun SessionDetailBody(
     detail: DeviceDetailDto,
     apiBaseUrl: String,
-    justLockedNow: Boolean,
-    onOpenChecklist: () -> Unit,
-    onNavigateBack: () -> Unit,
+    onCopied: (String) -> Unit,
+    onPreviewPhoto: (String, String) -> Unit,
 ) {
     val modelHeadline = DeviceUiFormatters.formatModelHeadline(
         brand = detail.deviceModel.brand,
@@ -175,53 +239,15 @@ private fun SessionDetailBody(
     val cornerImages = FOUR_ANGLE_ORDER.mapNotNull { angle ->
         detail.images.firstOrNull { it.imageType == angle }
     }
+    val localizedColor = DeviceUiFormatters.localizeColorName(detail.color)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(
-                    imageVector = if (justLockedNow) {
-                        Icons.Outlined.CheckCircleOutline
-                    } else {
-                        Icons.Outlined.LockClock
-                    },
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(26.dp),
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = if (justLockedNow) {
-                            "Đã khóa nhận kiểm định thành công"
-                        } else {
-                            "Thiết bị đang trong phiên kiểm định"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    Text(
-                        text = "Trạng thái hiện tại: ${DeviceUiFormatters.statusLabel(detail.status)} · Máy đã được giữ riêng để tránh kiểm trùng.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f),
-                    )
-                }
-            }
-        }
-
         Surface(
             color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(16.dp),
@@ -230,30 +256,89 @@ private fun SessionDetailBody(
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = modelHeadline,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Text(
+                        text = modelHeadline,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    SemanticStatusPill(
+                        text = DeviceUiFormatters.statusLabel(detail.status),
+                        tone = when (detail.status) {
+                            DeviceRepository.STATUS_INSPECTING -> SemanticTone.INFO
+                            DeviceRepository.STATUS_RETURNED_TO_SELLER -> SemanticTone.ERROR
+                            else -> SemanticTone.SUCCESS
+                        },
+                    )
+                }
+
+                HorizontalDivider()
+
+                KeyValueMetaRow(
+                    label = "Mã phiếu",
+                    value = detail.receiptCode,
+                    isMono = true,
+                    copyValue = detail.receiptCode,
+                    copyLabel = "mã phiếu",
+                    onCopied = onCopied,
                 )
-                InfoRow(label = "Mã phiếu tiếp nhận", value = detail.receiptCode, isMono = true)
-                InfoRow(label = "Loại thiết bị", value = DeviceUiFormatters.deviceTypeLabel(detail.deviceModel.deviceType))
-                InfoRow(label = "IMEI 1", value = detail.imei1, isMono = true)
-                detail.imei2?.takeIf { it.isNotBlank() }?.let {
-                    InfoRow(label = "IMEI 2", value = it, isMono = true)
+                KeyValueMetaRow(
+                    label = "Loại thiết bị",
+                    value = DeviceUiFormatters.deviceTypeLabel(detail.deviceModel.deviceType),
+                )
+                KeyValueMetaRow(
+                    label = "IMEI 1",
+                    value = detail.imei1,
+                    isMono = true,
+                    copyValue = detail.imei1,
+                    copyLabel = "IMEI 1",
+                    onCopied = onCopied,
+                )
+                detail.imei2?.takeIf { it.isNotBlank() }?.let { imei2 ->
+                    KeyValueMetaRow(
+                        label = "IMEI 2",
+                        value = imei2,
+                        isMono = true,
+                        copyValue = imei2,
+                        copyLabel = "IMEI 2",
+                        onCopied = onCopied,
+                    )
                 }
-                detail.serialNumber?.takeIf { it.isNotBlank() }?.let {
-                    InfoRow(label = "Số Serial", value = it, isMono = true)
+                detail.serialNumber?.takeIf { it.isNotBlank() }?.let { serial ->
+                    KeyValueMetaRow(
+                        label = "Số Serial",
+                        value = serial,
+                        isMono = true,
+                        copyValue = serial,
+                        copyLabel = "Số Serial",
+                        onCopied = onCopied,
+                    )
                 }
-                detail.color?.takeIf { it.isNotBlank() }?.let {
-                    InfoRow(label = "Màu sắc", value = it)
+                if (localizedColor.isNotEmpty()) {
+                    KeyValueMetaRow(
+                        label = "Màu sắc",
+                        value = localizedColor,
+                    )
                 }
-                detail.accessoriesNote?.takeIf { it.isNotBlank() }?.let {
-                    InfoRow(label = "Phụ kiện đi kèm", value = it)
+                detail.accessoriesNote?.takeIf { it.isNotBlank() }?.let { acc ->
+                    KeyValueMetaRow(
+                        label = "Phụ kiện đi kèm",
+                        value = acc,
+                    )
                 }
-                detail.initialConditionNote?.takeIf { it.isNotBlank() }?.let {
-                    InfoRow(label = "Ngoại quan lúc tiếp nhận", value = it)
+                detail.initialConditionNote?.takeIf { it.isNotBlank() }?.let { cond ->
+                    KeyValueMetaRow(
+                        label = "Ngoại quan tiếp nhận",
+                        value = cond,
+                    )
                 }
             }
         }
@@ -284,6 +369,7 @@ private fun SessionDetailBody(
                                 CornerPhotoTile(
                                     image = image,
                                     apiBaseUrl = apiBaseUrl,
+                                    onClickZoom = onPreviewPhoto,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -296,86 +382,62 @@ private fun SessionDetailBody(
             }
         }
 
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+        val submitted = detail.latestInspection
+        if (submitted != null) {
+            val hasReplacements = detail.replacements.isNotEmpty() ||
+                runCatching { BigDecimal(submitted.totalReplacementCost) > BigDecimal.ZERO }
+                    .getOrDefault(false)
+            val gradeCapHint = DeviceUiFormatters.gradeCapExplanationVi(
+                score = submitted.overallScore,
+                grade = submitted.overallGrade,
+                hasReplacements = hasReplacements,
+            )
+
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                val submitted = detail.latestInspection
-                if (submitted != null) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     Text(
                         text = "Kết quả kiểm định đã nộp",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    InfoRow(
+                    KeyValueMetaRow(
                         label = "Điểm & Phân hạng",
                         value = "${submitted.overallScore}/100 · ${DeviceUiFormatters.gradeLabel(submitted.overallGrade)}",
                     )
+                    if (gradeCapHint != null) {
+                        Text(
+                            text = gradeCapHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     submitted.suggestedPrice?.let { price ->
-                        InfoRow(
+                        KeyValueMetaRow(
                             label = "Giá thu mua đề xuất",
                             value = DeviceUiFormatters.formatVnd(price),
                         )
                     }
-                    InfoRow(
+                    KeyValueMetaRow(
                         label = "Chi phí linh kiện dự kiến",
                         value = DeviceUiFormatters.formatVnd(submitted.totalReplacementCost),
                     )
                     Text(
                         text = if (submitted.overallGrade.equals("REJECTED", ignoreCase = true)) {
-                            "Thiết bị không đạt chuẩn thu mua và đã chuyển sang trạng thái hoàn trả khách."
+                            "Thiết bị không đạt chuẩn thu mua và đã chuyển sang hoàn trả khách."
                         } else {
-                            "Phiếu kiểm định đã lưu lên hệ thống, đang chờ nhân viên quầy thỏa thuận giá với khách."
+                            "Phiếu kiểm định đã lưu trên hệ thống, đang chờ nhân viên quầy thỏa thuận giá với khách."
                         },
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Button(
-                        onClick = onNavigateBack,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text("Quay lại hàng đợi kiểm định")
-                    }
-                } else {
-                    Text(
-                        text = "Bước tiếp theo: Chấm 25 hạng mục phần cứng",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "Đánh giá chi tiết 25 hạng mục kỹ thuật, chụp ảnh lỗi và chọn linh kiện kho tương thích ngay trên điện thoại.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (detail.status == DeviceRepository.STATUS_INSPECTING) {
-                        Button(
-                            onClick = onOpenChecklist,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            Text("Bắt đầu chấm 25 hạng mục")
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text("Quay lại hàng đợi kiểm định")
-                    }
                 }
             }
         }
@@ -383,36 +445,10 @@ private fun SessionDetailBody(
 }
 
 @Composable
-private fun InfoRow(
-    label: String,
-    value: String,
-    isMono: Boolean = false,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = value,
-            style = if (isMono) {
-                MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
-            } else {
-                MaterialTheme.typography.bodyMedium
-            },
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-    }
-}
-
-@Composable
 private fun CornerPhotoTile(
     image: DeviceImageItemDto,
     apiBaseUrl: String,
+    onClickZoom: (String, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val label = DeviceUiFormatters.imageAngleLabel(image.imageType)
@@ -422,39 +458,15 @@ private fun CornerPhotoTile(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(
+        NetworkPhotoBox(
+            imageUrl = fullUrl,
+            contentDescription = "Ảnh $label",
+            emptyMessage = "Chưa có ảnh $label",
+            onClickZoom = { validUrl -> onClickZoom(validUrl, "Ảnh $label") },
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(4f / 3f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center,
-        ) {
-            SubcomposeAsyncImage(
-                model = fullUrl,
-                contentDescription = "Ảnh $label",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                loading = {
-                    Box(contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    }
-                },
-                error = {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.ImageNotSupported,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                },
-            )
-        }
+                .aspectRatio(4f / 3f),
+        )
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,

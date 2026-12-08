@@ -125,6 +125,11 @@ data class InspectionRecordPayloadDto(
     @SerializedName("created_at") val createdAt: String = "",
     @SerializedName("is_rejected") val isRejected: Boolean = false,
     @SerializedName("requires_refurbish") val requiresRefurbish: Boolean = false,
+    @SerializedName("total_replacements") val totalReplacements: Int = 0,
+    @SerializedName("completed_replacements") val completedReplacements: Int = 0,
+    @SerializedName("pending_replacements") val pendingReplacements: Int = 0,
+    @SerializedName("is_refurbish_completed") val isRefurbishCompleted: Boolean = false,
+    @SerializedName("ready_for_lock") val readyForLock: Boolean = false,
     @SerializedName("recommended_warranty_months") val recommendedWarrantyMonths: Int? = null,
     @SerializedName("rejected_reasons") val rejectedReasons: List<String> = emptyList(),
     @SerializedName("is_idempotent_replay") val isIdempotentReplay: Boolean = false,
@@ -141,5 +146,74 @@ data class DeviceInspectionSummaryDto(
     @SerializedName("suggested_price") val suggestedPrice: String? = null,
     @SerializedName("seller_agreed") val sellerAgreed: Boolean? = null,
     @SerializedName("is_locked") val isLocked: Boolean = false,
-    @SerializedName("created_at") val createdAt: String = "",
+    @SerializedName("created_at") val createdAt: String? = null,
+)
+
+data class DeviceReplacementSummaryDto(
+    @SerializedName("replacement_id") val replacementId: String,
+    @SerializedName("record_id") val recordId: String,
+    @SerializedName("part_id") val partId: String,
+    @SerializedName("part_code") val partCode: String,
+    @SerializedName("part_name") val partName: String,
+    @SerializedName("criteria_id") val criteriaId: String? = null,
+    @SerializedName("quantity") val quantity: Int = 1,
+    @SerializedName("unit_cost_snapshot") val unitCostSnapshot: String? = "0.00",
+    @SerializedName("approved_by") val approvedBy: String? = null,
+    @SerializedName("approved_by_name") val approvedByName: String? = null,
+    @SerializedName("replaced_by") val replacedBy: String? = null,
+    @SerializedName("replaced_by_name") val replacedByName: String? = null,
+    @SerializedName("replaced_at") val replacedAt: String? = null,
+) {
+    val isCompleted: Boolean get() = !replacedBy.isNullOrBlank()
+}
+
+data class CompleteRefurbishRequestDto(
+    @SerializedName("replacement_ids") val replacementIds: List<String>? = null,
+    @SerializedName("note") val note: String? = null,
+)
+
+data class RefurbishedReplacementItemDto(
+    @SerializedName("replacement_id") val replacementId: String,
+    @SerializedName("criteria_id") val criteriaId: String? = null,
+    @SerializedName("part_id") val partId: String,
+    @SerializedName("part_code") val partCode: String,
+    @SerializedName("part_name") val partName: String,
+    @SerializedName("category") val category: String? = null,
+    @SerializedName("quantity") val quantity: Int = 1,
+    @SerializedName("unit_cost_snapshot") val unitCostSnapshot: String? = "0.00",
+    @SerializedName("approved_by") val approvedBy: String? = null,
+    @SerializedName("approved_by_name") val approvedByName: String? = null,
+    @SerializedName("replaced_by") val replacedBy: String? = null,
+    @SerializedName("replaced_by_name") val replacedByName: String? = null,
+    @SerializedName("replaced_at") val replacedAt: String? = null,
+    @SerializedName("is_completed") val isCompleted: Boolean = false,
+    @SerializedName("completed_in_this_request") val completedInThisRequest: Boolean = false,
+)
+
+data class CompleteRefurbishPayloadDto(
+    @SerializedName("record_id") val recordId: String,
+    @SerializedName("device_id") val deviceId: String,
+    @SerializedName("receipt_code") val receiptCode: String,
+    @SerializedName("imei_1") val imei1: String,
+    @SerializedName("device_status") val deviceStatus: String,
+    @SerializedName("previous_overall_score") val previousOverallScore: Int,
+    @SerializedName("overall_score") val overallScore: Int,
+    @SerializedName("restored_points") val restoredPoints: Int,
+    @SerializedName("previous_overall_grade") val previousOverallGrade: String,
+    @SerializedName("overall_grade") val overallGrade: String,
+    @SerializedName("has_major_module_replacement") val hasMajorModuleReplacement: Boolean = false,
+    @SerializedName("recommended_warranty_months") val recommendedWarrantyMonths: Int? = null,
+    @SerializedName("total_replacement_cost") val totalReplacementCost: String? = "0.00",
+    @SerializedName("suggested_price") val suggestedPrice: String? = null,
+    @SerializedName("completed_by") val completedBy: String? = null,
+    @SerializedName("completed_by_name") val completedByName: String? = null,
+    @SerializedName("completed_at") val completedAt: String? = null,
+    @SerializedName("total_replacements") val totalReplacements: Int = 0,
+    @SerializedName("completed_replacements") val completedReplacements: Int = 0,
+    @SerializedName("pending_replacements") val pendingReplacements: Int = 0,
+    @SerializedName("is_refurbish_completed") val isRefurbishCompleted: Boolean = false,
+    @SerializedName("ready_for_lock") val readyForLock: Boolean = false,
+    @SerializedName("restored_criteria_ids") val restoredCriteriaIds: List<String> = emptyList(),
+    @SerializedName("items") val items: List<RefurbishedReplacementItemDto> = emptyList(),
+    @SerializedName("next_step_hint") val nextStepHint: String? = null,
 )

@@ -11,37 +11,87 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
+import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.hienvla05.deviceinspection.data.local.db.InMemoryInspectionDraftStore
+import com.hienvla05.deviceinspection.data.local.db.InspectionDraftStore
 import com.hienvla05.deviceinspection.data.repository.DeviceRepository
 import com.hienvla05.deviceinspection.data.repository.InspectionRepository
+import com.hienvla05.deviceinspection.data.repository.WarrantyRepository
+import com.hienvla05.deviceinspection.data.sync.InspectionSyncScheduler
+import com.hienvla05.deviceinspection.data.sync.NoOpInspectionSyncScheduler
+import com.hienvla05.deviceinspection.data.sync.OfflineInspectionSyncEngine
 import com.hienvla05.deviceinspection.ui.auth.AuthViewModel
 import com.hienvla05.deviceinspection.ui.auth.LoginScreen
 import com.hienvla05.deviceinspection.ui.checklist.InspectionChecklistScreen
 import com.hienvla05.deviceinspection.ui.checklist.InspectionChecklistViewModel
 import com.hienvla05.deviceinspection.ui.home.TechnicianHomeScreen
 import com.hienvla05.deviceinspection.ui.queue.InspectionQueueViewModel
+import com.hienvla05.deviceinspection.ui.refurbish.RefurbishDetailScreen
+import com.hienvla05.deviceinspection.ui.refurbish.RefurbishViewModel
 import com.hienvla05.deviceinspection.ui.scanner.ImeiScannerScreen
 import com.hienvla05.deviceinspection.ui.scanner.ImeiScannerViewModel
 import com.hienvla05.deviceinspection.ui.session.InspectionSessionScreen
 import com.hienvla05.deviceinspection.ui.session.InspectionSessionViewModel
+import com.hienvla05.deviceinspection.ui.warranty.WarrantyTicketDetailScreen
+import com.hienvla05.deviceinspection.ui.warranty.WarrantyViewModel
+
+private fun NavHostController.navigateIfResumed(
+    route: String,
+    builder: NavOptionsBuilder.() -> Unit = {},
+) {
+    val currentState = currentBackStackEntry?.lifecycle?.currentState
+    if (currentState != null && currentState != Lifecycle.State.RESUMED) {
+        return
+    }
+    navigate(route) {
+        launchSingleTop = true
+        builder()
+    }
+}
 
 @Composable
 fun InspectionNavHost(
     authViewModel: AuthViewModel,
     deviceRepository: DeviceRepository,
     inspectionRepository: InspectionRepository,
+    warrantyRepository: WarrantyRepository,
+    draftStore: InspectionDraftStore = InMemoryInspectionDraftStore(),
+    syncScheduler: InspectionSyncScheduler = NoOpInspectionSyncScheduler,
+    offlineSyncEngine: OfflineInspectionSyncEngine? = null,
 ) {
     val uiState by authViewModel.uiState.collectAsState()
     val navController = rememberNavController()
     val queueViewModel: InspectionQueueViewModel = viewModel(
-        factory = InspectionQueueViewModel.Factory(deviceRepository),
+        factory = InspectionQueueViewModel.Factory(
+            deviceRepository = deviceRepository,
+            draftStore = draftStore,
+            syncScheduler = syncScheduler,
+            offlineSyncEngine = offlineSyncEngine,
+        ),
     )
+    val refurbishViewModel: RefurbishViewModel = viewModel(
+        factory = RefurbishViewModel.Factory(
+            deviceRepository = deviceRepository,
+            inspectionRepository = inspectionRepository,
+        ),
+    )
+    val warrantyViewModel: WarrantyViewModel = viewModel(
+        factory = WarrantyViewModel.Factory(
+            warrantyRepository = warrantyRepository,
+        ),
+    )
+
     val queueUiState by queueViewModel.uiState.collectAsState()
+    val refurbishUiState by refurbishViewModel.uiState.collectAsState()
+    val warrantyUiState by warrantyViewModel.uiState.collectAsState()
 
     if (uiState.isBootstrapping) {
         Surface(
@@ -61,6 +111,8 @@ fun InspectionNavHost(
         val currentRoute = navController.currentBackStackEntry?.destination?.route
         if (isAuthenticated) {
             queueViewModel.ensureLoaded()
+            refurbishViewModel.ensureLoaded()
+            warrantyViewModel.ensureLoaded()
             if (currentRoute == null || currentRoute == AppRoutes.LOGIN) {
                 navController.navigate(AppRoutes.TECHNICIAN_HOME) {
                     popUpTo(0) { inclusive = true }
@@ -68,6 +120,8 @@ fun InspectionNavHost(
             }
         } else {
             queueViewModel.resetForLogout()
+            refurbishViewModel.resetForLogout()
+            warrantyViewModel.resetForLogout()
             inspectionRepository.clearCatalogCache()
             if (currentRoute != AppRoutes.LOGIN) {
                 navController.navigate(AppRoutes.LOGIN) {
@@ -105,9 +159,18 @@ fun InspectionNavHost(
             TechnicianHomeScreen(
                 uiState = uiState,
                 queueUiState = queueUiState,
+                refurbishUiState = refurbishUiState,
+                warrantyUiState = warrantyUiState,
                 onRefreshHealth = authViewModel::refreshHealth,
                 onLogout = authViewModel::logout,
                 onSnackbarShown = authViewModel::consumeSnackbar,
+                onTabSelected = { tabIndex ->
+                    when (tabIndex) {
+                        0 -> queueViewModel.ensureLoaded()
+                        1 -> refurbishViewModel.ensureLoaded()
+                        else -> warrantyViewModel.ensureLoaded()
+                    }
+                },
                 onSelectQueueSegment = queueViewModel::selectSegment,
                 onQueueSearchChange = queueViewModel::onSearchQueryChange,
                 onQueueSubmitSearch = queueViewModel::submitSearch,
@@ -116,14 +179,52 @@ fun InspectionNavHost(
                 onQueueLoadMore = queueViewModel::loadNextPage,
                 onStartInspection = queueViewModel::startInspection,
                 onOpenInspectingDevice = { device ->
-                    navController.navigate(
+                    navController.navigateIfResumed(
                         AppRoutes.inspectionSession(deviceId = device.deviceId, lockedNow = false),
                     )
                 },
+                onOpenOfflineDraft = { draftDeviceId ->
+                    navController.navigateIfResumed(AppRoutes.inspectionChecklist(draftDeviceId))
+                },
+                onSyncPendingDrafts = queueViewModel::syncPendingDraftsNow,
                 onOpenScanner = {
-                    navController.navigate(AppRoutes.IMEI_SCANNER)
+                    navController.navigateIfResumed(AppRoutes.IMEI_SCANNER)
                 },
                 onQueueSnackbarShown = queueViewModel::consumeSnackbar,
+                onRefurbishSearchChange = refurbishViewModel::onSearchQueryChange,
+                onRefurbishSubmitSearch = refurbishViewModel::submitSearch,
+                onRefurbishClearSearch = refurbishViewModel::clearSearch,
+                onRefurbishRefresh = refurbishViewModel::refresh,
+                onRefurbishLoadMore = refurbishViewModel::loadNextPage,
+                onOpenRefurbishDevice = { device ->
+                    refurbishViewModel.openDeviceSheet(device)
+                    navController.navigateIfResumed(AppRoutes.refurbishDetail(device.deviceId))
+                },
+                onDismissRefurbishSheet = refurbishViewModel::dismissDeviceSheet,
+                onRetryRefurbishDetail = refurbishViewModel::retryLoadActiveDetail,
+                onToggleRefurbishReplacement = refurbishViewModel::toggleReplacementSelection,
+                onRefurbishNoteChange = refurbishViewModel::onCompletionNoteChange,
+                onRequestConfirmRefurbish = refurbishViewModel::requestConfirmComplete,
+                onDismissRefurbishConfirmDialog = refurbishViewModel::dismissConfirmCompleteDialog,
+                onConfirmRefurbishComplete = refurbishViewModel::submitCompleteRefurbish,
+                onRefurbishSnackbarShown = refurbishViewModel::consumeSnackbar,
+                onSelectWarrantyFilter = warrantyViewModel::selectFilter,
+                onWarrantySearchChange = warrantyViewModel::onSearchQueryChange,
+                onWarrantySubmitSearch = warrantyViewModel::submitSearch,
+                onWarrantyClearSearch = warrantyViewModel::clearSearch,
+                onWarrantyRefresh = warrantyViewModel::refresh,
+                onWarrantyLoadMore = warrantyViewModel::loadNextPage,
+                onOpenWarrantyTicket = { ticket ->
+                    warrantyViewModel.openTicketSheet(ticket)
+                    navController.navigateIfResumed(AppRoutes.warrantyDetail(ticket.ticketId))
+                },
+                onDismissWarrantySheet = warrantyViewModel::dismissTicketSheet,
+                onSelectWarrantyTargetStatus = warrantyViewModel::selectTargetStatus,
+                onWarrantyResolutionNoteChange = warrantyViewModel::onResolutionNoteChange,
+                onRequestSubmitWarrantyStatus = warrantyViewModel::requestSubmitStatusUpdate,
+                onDismissWarrantyCloseDialog = warrantyViewModel::dismissCloseConfirmDialog,
+                onConfirmCloseWarrantyTicket = warrantyViewModel::confirmCloseTicket,
+                onWarrantySnackbarShown = warrantyViewModel::consumeSnackbar,
             )
         }
 
@@ -202,9 +303,11 @@ fun InspectionNavHost(
                     navController.popBackStack()
                 },
                 onOpenChecklist = { targetDeviceId ->
-                    navController.navigate(AppRoutes.inspectionChecklist(targetDeviceId))
+                    navController.navigateIfResumed(AppRoutes.inspectionChecklist(targetDeviceId))
                 },
-                onRetry = sessionViewModel::loadDetail,
+                onRetry = { sessionViewModel.loadDetail(isRefresh = false) },
+                onRefresh = sessionViewModel::refresh,
+                onJustLockedNoticeConsumed = sessionViewModel::consumeJustLockedNotice,
             )
         }
 
@@ -221,6 +324,8 @@ fun InspectionNavHost(
                     deviceId = deviceId,
                     deviceRepository = deviceRepository,
                     inspectionRepository = inspectionRepository,
+                    draftStore = draftStore,
+                    syncScheduler = syncScheduler,
                 ),
             )
             val checklistUiState by checklistViewModel.uiState.collectAsState()
@@ -257,6 +362,64 @@ fun InspectionNavHost(
                 onScrollHandled = checklistViewModel::consumeScrollRequest,
                 onSnackbarShown = checklistViewModel::consumeSnackbar,
                 onTransientMessage = checklistViewModel::showTransientMessage,
+            )
+        }
+
+        composable(
+            route = AppRoutes.REFURBISH_DETAIL,
+            arguments = listOf(
+                navArgument(AppRoutes.ARG_DEVICE_ID) { type = NavType.StringType },
+            ),
+        ) { backStackEntry ->
+            val deviceId = backStackEntry.arguments?.getString(AppRoutes.ARG_DEVICE_ID).orEmpty()
+            LaunchedEffect(deviceId) {
+                if (deviceId.isNotBlank()) {
+                    refurbishViewModel.openDeviceById(deviceId)
+                }
+            }
+
+            RefurbishDetailScreen(
+                uiState = refurbishUiState,
+                onNavigateBack = {
+                    refurbishViewModel.dismissDeviceSheet()
+                    navController.popBackStack()
+                },
+                onRetry = refurbishViewModel::retryLoadActiveDetail,
+                onToggleReplacement = refurbishViewModel::toggleReplacementSelection,
+                onCompletionNoteChange = refurbishViewModel::onCompletionNoteChange,
+                onRequestConfirmComplete = refurbishViewModel::requestConfirmComplete,
+                onDismissConfirmDialog = refurbishViewModel::dismissConfirmCompleteDialog,
+                onConfirmComplete = refurbishViewModel::submitCompleteRefurbish,
+                onSnackbarShown = refurbishViewModel::consumeSnackbar,
+            )
+        }
+
+        composable(
+            route = AppRoutes.WARRANTY_DETAIL,
+            arguments = listOf(
+                navArgument(AppRoutes.ARG_TICKET_ID) { type = NavType.StringType },
+            ),
+        ) { backStackEntry ->
+            val ticketId = backStackEntry.arguments?.getString(AppRoutes.ARG_TICKET_ID).orEmpty()
+            LaunchedEffect(ticketId) {
+                if (ticketId.isNotBlank()) {
+                    warrantyViewModel.openTicketById(ticketId)
+                }
+            }
+
+            WarrantyTicketDetailScreen(
+                uiState = warrantyUiState,
+                currentUserId = uiState.authenticatedUser?.userId,
+                onNavigateBack = {
+                    warrantyViewModel.dismissTicketSheet()
+                    navController.popBackStack()
+                },
+                onSelectTargetStatus = warrantyViewModel::selectTargetStatus,
+                onResolutionNoteChange = warrantyViewModel::onResolutionNoteChange,
+                onRequestSubmitStatus = warrantyViewModel::requestSubmitStatusUpdate,
+                onDismissCloseDialog = warrantyViewModel::dismissCloseConfirmDialog,
+                onConfirmCloseTicket = warrantyViewModel::confirmCloseTicket,
+                onSnackbarShown = warrantyViewModel::consumeSnackbar,
             )
         }
     }

@@ -41,12 +41,17 @@ import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CheckCircleOutline
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -92,6 +97,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import coil.compose.SubcomposeAsyncImage
+import com.hienvla05.deviceinspection.data.local.db.DraftSyncStatus
 import com.hienvla05.deviceinspection.data.media.DefectPhotoCompressor
 import com.hienvla05.deviceinspection.data.remote.dto.InspectionRecordPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.SparePartItemDto
@@ -273,7 +279,7 @@ fun InspectionChecklistScreen(
     }
 
     val handleTopBack: () -> Unit = {
-        if (uiState.submittedRecord != null) {
+        if (uiState.submittedRecord != null || uiState.queuedOfflineSync) {
             onFinishToQueue()
         } else if (uiState.hasUnsavedProgress) {
             showExitConfirmDialog = true
@@ -356,7 +362,9 @@ fun InspectionChecklistScreen(
             )
         },
         bottomBar = {
-            if (uiState.submittedRecord == null && uiState.items.isNotEmpty() && uiState.liveScoring != null) {
+            if (uiState.submittedRecord == null && !uiState.queuedOfflineSync &&
+                uiState.items.isNotEmpty() && uiState.liveScoring != null
+            ) {
                 LiveScoreBottomBar(
                     scoring = uiState.liveScoring,
                     assessedCount = uiState.assessedCount,
@@ -378,6 +386,16 @@ fun InspectionChecklistScreen(
                 uiState.submittedRecord != null -> {
                     InspectionSubmittedResultContent(
                         record = uiState.submittedRecord,
+                        onFinishToQueue = onFinishToQueue,
+                    )
+                }
+                uiState.queuedOfflineSync && uiState.liveScoring != null -> {
+                    InspectionQueuedOfflineContent(
+                        modelHeadline = modelHeadline,
+                        receiptCode = uiState.device?.receiptCode.orEmpty(),
+                        scoring = uiState.liveScoring,
+                        pendingPhotoCount = uiState.pendingOfflinePhotoCount,
+                        onRetrySubmitNow = onConfirmSubmit,
                         onFinishToQueue = onFinishToQueue,
                     )
                 }
@@ -442,6 +460,16 @@ fun InspectionChecklistScreen(
                                 .fillMaxWidth()
                                 .height(4.dp),
                         )
+
+                        if (uiState.isOfflineDraftMode || uiState.draftSyncStatus != null) {
+                            ChecklistDraftSyncStrip(
+                                isOfflineDraftMode = uiState.isOfflineDraftMode,
+                                draftSyncStatus = uiState.draftSyncStatus,
+                                draftSyncError = uiState.draftSyncError,
+                                assessedCount = uiState.assessedCount,
+                                totalCount = uiState.totalCount,
+                            )
+                        }
 
                         ChecklistFilterBar(
                             uiState = uiState,
@@ -613,10 +641,10 @@ fun InspectionChecklistScreen(
     if (showExitConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showExitConfirmDialog = false },
-            title = { Text("Rời khỏi phiếu đang chấm?") },
+            title = { Text("Tạm rời khỏi phiếu kiểm định?") },
             text = {
                 Text(
-                    "Bạn đã chấm ${uiState.assessedCount}/${uiState.totalCount} hạng mục nhưng chưa gửi lên hệ thống. Thoát ngay sẽ mất tiến độ vừa nhập.",
+                    "Tiến độ ${uiState.assessedCount}/${uiState.totalCount} hạng mục đã được tự động lưu nháp trên máy. Bạn có thể mở lại để kiểm tra tiếp kể cả khi mất mạng.",
                 )
             },
             confirmButton = {
@@ -625,13 +653,9 @@ fun InspectionChecklistScreen(
                         showExitConfirmDialog = false
                         onNavigateBack()
                     },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Text("Thoát phiếu")
+                    Text("Lưu nháp & thoát")
                 }
             },
             dismissButton = {
@@ -1404,6 +1428,25 @@ private fun DefectPhotoEvidenceSection(
                                     Text("Tải lại ảnh")
                                 }
                             }
+                            uploadedImageUrl.isNullOrBlank() -> {
+                                val semanticColors = LocalSemanticColors.current
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CloudUpload,
+                                        contentDescription = null,
+                                        tint = semanticColors.warningAccent,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = "Đã lưu trên máy · chờ mạng tải lên",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = semanticColors.onWarningContainer,
+                                    )
+                                }
+                            }
                             else -> {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1842,5 +1885,189 @@ private fun ResultKeyValueRow(
             textAlign = TextAlign.End,
             color = MaterialTheme.colorScheme.onSurface,
         )
+    }
+}
+
+@Composable
+private fun ChecklistDraftSyncStrip(
+    isOfflineDraftMode: Boolean,
+    draftSyncStatus: String?,
+    draftSyncError: String?,
+    assessedCount: Int,
+    totalCount: Int,
+) {
+    val semanticColors = LocalSemanticColors.current
+    val (bgColor, fgColor, icon, label) = when {
+        draftSyncStatus == DraftSyncStatus.SYNC_FAILED -> QuadStrip(
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer,
+            Icons.Outlined.ErrorOutline,
+            draftSyncError?.takeIf { it.isNotBlank() } ?: "Đồng bộ phiếu chưa thành công — hãy kiểm tra lại.",
+        )
+        draftSyncStatus == DraftSyncStatus.SYNCING -> QuadStrip(
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.onPrimaryContainer,
+            Icons.Outlined.Sync,
+            "Đang đồng bộ phiếu kiểm định lên máy chủ...",
+        )
+        draftSyncStatus == DraftSyncStatus.PENDING_SYNC -> QuadStrip(
+            semanticColors.warningContainer,
+            semanticColors.onWarningContainer,
+            Icons.Outlined.CloudUpload,
+            "Chờ có mạng để tự đồng bộ phiếu ($assessedCount/$totalCount mục).",
+        )
+        isOfflineDraftMode -> QuadStrip(
+            semanticColors.warningContainer,
+            semanticColors.onWarningContainer,
+            Icons.Outlined.CloudOff,
+            "Chế độ ngoại tuyến · Tự động lưu nháp trên máy.",
+        )
+        assessedCount > 0 -> QuadStrip(
+            MaterialTheme.colorScheme.surfaceContainerLow,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            Icons.Outlined.Save,
+            "Đã tự động lưu nháp trên máy",
+        )
+        else -> return
+    }
+
+    Surface(
+        color = bgColor,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = fgColor,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = fgColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+private data class QuadStrip<A, B, C, D>(
+    val first: A,
+    val second: B,
+    val third: C,
+    val fourth: D,
+)
+
+@Composable
+private fun InspectionQueuedOfflineContent(
+    modelHeadline: String,
+    receiptCode: String,
+    scoring: InspectionScoringResult,
+    pendingPhotoCount: Int,
+    onRetrySubmitNow: () -> Unit,
+    onFinishToQueue: () -> Unit,
+) {
+    val semanticColors = LocalSemanticColors.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Surface(
+            color = semanticColors.warningContainer,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CloudDone,
+                    contentDescription = null,
+                    tint = semanticColors.onWarningContainer,
+                    modifier = Modifier.size(30.dp),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = "Đã lưu phiếu chờ đồng bộ tự động",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = semanticColors.onWarningContainer,
+                    )
+                    Text(
+                        text = "Thiết bị hiện chưa kết nối máy chủ. Ứng dụng sẽ tự động tải ảnh lỗi và gửi phiếu một lần duy nhất ngay khi có mạng trở lại.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = semanticColors.onWarningContainer,
+                    )
+                }
+            }
+        }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = modelHeadline,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (receiptCode.isNotBlank()) {
+                    ResultKeyValueRow("Mã phiếu tiếp nhận", receiptCode, isMono = true)
+                }
+                ResultKeyValueRow("Điểm tạm tính", "${scoring.overallScore}/100")
+                ResultKeyValueRow("Phân hạng dự kiến", DeviceUiFormatters.gradeLabel(scoring.overallGrade.apiValue))
+                ResultKeyValueRow("Giá đề xuất", DeviceUiFormatters.formatVnd(scoring.suggestedPrice))
+                if (pendingPhotoCount > 0) {
+                    ResultKeyValueRow("Ảnh lỗi chờ tải lên", "$pendingPhotoCount ảnh")
+                }
+                ResultKeyValueRow("Trạng thái đồng bộ", "Chờ có mạng")
+            }
+        }
+
+        Button(
+            onClick = onFinishToQueue,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+        ) {
+            Text("Quay lại hàng đợi kiểm định")
+        }
+
+        OutlinedButton(
+            onClick = onRetrySubmitNow,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Sync,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Thử đồng bộ ngay")
+        }
     }
 }
