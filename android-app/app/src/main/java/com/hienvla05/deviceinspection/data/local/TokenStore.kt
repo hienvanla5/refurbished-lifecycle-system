@@ -26,7 +26,7 @@ interface TokenStorage {
     suspend fun getStoredUser(): AuthenticatedUserDto?
     suspend fun getBaseUrl(): String
     suspend fun saveSession(token: String, user: AuthenticatedUserDto)
-    suspend fun saveBaseUrl(baseUrl: String)
+    suspend fun saveBaseUrl(baseUrl: String, isCustomOverride: Boolean = false)
     suspend fun clearSession()
 }
 
@@ -43,13 +43,11 @@ class DataStoreTokenStorage(
 
     override val baseUrlFlow: Flow<String> =
         context.authDataStore.data.map { prefs ->
-            val fallback = resolveDefaultBaseUrl(isPhysicalDeviceProvider())
-            val saved = prefs[KEY_BASE_URL]
-            when {
-                saved.isNullOrBlank() -> fallback
-                isPhysicalDeviceProvider() && normalizeBaseUrl(saved, fallback) == EMULATOR_LOOPBACK_URL -> fallback
-                else -> normalizeBaseUrl(saved, fallback)
-            }
+            resolveEffectiveBaseUrl(
+                savedUrl = prefs[KEY_BASE_URL],
+                isUserCustomUrl = prefs[KEY_USER_CUSTOM_BASE_URL] ?: false,
+                isPhysicalDevice = isPhysicalDeviceProvider(),
+            )
         }
 
     override suspend fun getAccessToken(): String? = accessTokenFlow.first()
@@ -69,10 +67,14 @@ class DataStoreTokenStorage(
         }
     }
 
-    override suspend fun saveBaseUrl(baseUrl: String) {
+    override suspend fun saveBaseUrl(baseUrl: String, isCustomOverride: Boolean) {
         val fallback = resolveDefaultBaseUrl(isPhysicalDeviceProvider())
+        val normalized = normalizeBaseUrl(baseUrl, fallback)
+        val currentAutoLan = buildDevLanUrl()
+        val markAsCustom = isCustomOverride && normalized != currentAutoLan
         context.authDataStore.edit { prefs ->
-            prefs[KEY_BASE_URL] = normalizeBaseUrl(baseUrl, fallback)
+            prefs[KEY_BASE_URL] = normalized
+            prefs[KEY_USER_CUSTOM_BASE_URL] = markAsCustom
         }
     }
 
@@ -111,6 +113,7 @@ class DataStoreTokenStorage(
         private val KEY_ROLE = stringPreferencesKey("role")
         private val KEY_IS_ACTIVE = booleanPreferencesKey("is_active")
         private val KEY_BASE_URL = stringPreferencesKey("api_base_url")
+        private val KEY_USER_CUSTOM_BASE_URL = booleanPreferencesKey("user_custom_base_url")
 
         fun buildDevLanUrl(): String {
             val raw = BuildConfig.DEV_LAN_URL.trim()
@@ -124,6 +127,62 @@ class DataStoreTokenStorage(
             }
             // Máy thật qua Wireless Debugging ưu tiên IP LAN PC vừa build (không lo rớt adb reverse)
             return buildDevLanUrl().ifEmpty { PHYSICAL_ADB_REVERSE_URL }
+        }
+
+        fun resolveEffectiveBaseUrl(
+            savedUrl: String?,
+            isUserCustomUrl: Boolean,
+            isPhysicalDevice: Boolean,
+            isDebugBuild: Boolean = BuildConfig.DEBUG,
+            currentAutoLanUrl: String = buildDevLanUrl(),
+            fallbackUrl: String = resolveDefaultBaseUrl(isPhysicalDevice),
+        ): String {
+            val savedNormalized = savedUrl
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { normalizeBaseUrl(it, fallbackUrl) }
+                ?: return fallbackUrl
+
+            if (isPhysicalDevice && savedNormalized == EMULATOR_LOOPBACK_URL) {
+                return fallbackUrl
+            }
+
+            val normalizedCurrentAuto = currentAutoLanUrl
+                .trim()
+                .takeIf { it.isNotEmpty() }
+                ?.let { normalizeBaseUrl(it, "") }
+
+            if (
+                isPhysicalDevice &&
+                isDebugBuild &&
+                !isUserCustomUrl &&
+                !normalizedCurrentAuto.isNullOrBlank() &&
+                isLocalDevServerUrl(savedNormalized) &&
+                savedNormalized != normalizedCurrentAuto
+            ) {
+                return normalizedCurrentAuto
+            }
+
+            return savedNormalized
+        }
+
+        fun isLocalDevServerUrl(rawUrl: String): Boolean {
+            val trimmed = rawUrl.trim()
+            if (trimmed.isEmpty()) return false
+            val normalized = normalizeBaseUrl(trimmed, "")
+            val uri = runCatching { java.net.URI(normalized) }.getOrNull() ?: return false
+            if (!uri.scheme.equals("http", ignoreCase = true)) return false
+            val host = uri.host?.lowercase()?.trim().orEmpty()
+            if (host.isEmpty()) return false
+            if (host == "127.0.0.1" || host == "localhost" || host == "10.0.2.2") return true
+            val parts = host.split('.')
+            if (parts.size != 4) return false
+            val octets = parts.map { it.toIntOrNull() ?: return false }
+            if (octets.any { it !in 0..255 }) return false
+            val (first, second) = octets
+            return first == 10 ||
+                (first == 192 && second == 168) ||
+                (first == 172 && second in 16..31)
         }
 
         fun normalizeBaseUrl(

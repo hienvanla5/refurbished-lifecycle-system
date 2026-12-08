@@ -438,7 +438,7 @@ class InspectionQueueAndScannerTest {
             userState.value = user
         }
 
-        override suspend fun saveBaseUrl(baseUrl: String) {
+        override suspend fun saveBaseUrl(baseUrl: String, isCustomOverride: Boolean) {
             baseUrlState.value = baseUrl
         }
 

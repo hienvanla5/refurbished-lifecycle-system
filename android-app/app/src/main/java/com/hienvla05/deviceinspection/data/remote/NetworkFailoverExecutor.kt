@@ -99,7 +99,11 @@ class NetworkFailoverExecutor(
             add(DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL)
             if (devLan.isNotBlank()) add(devLan)
         }
-        if (normalizedPrimary !in autoKnownUrls) {
+        val allowDebugLocalLanFailover = isDebugBuildProvider() &&
+            isPhysicalDeviceProvider() &&
+            DataStoreTokenStorage.isLocalDevServerUrl(normalizedPrimary)
+
+        if (normalizedPrimary !in autoKnownUrls && !allowDebugLocalLanFailover) {
             return listOf(normalizedPrimary)
         }
 
@@ -116,6 +120,10 @@ class NetworkFailoverExecutor(
                     add(devLan)
                 }
             }
+        }
+
+        if (!isDebugBuildProvider()) {
+            return listOf(normalizedPrimary)
         }
 
         return buildList {
@@ -167,7 +175,7 @@ class NetworkFailoverExecutor(
             exc is UnknownHostException ->
                 "Không tìm thấy địa chỉ máy chủ: $lastAttemptedUrl. Kiểm tra lại IP và kết nối Wi-Fi."
             exc is ConnectException && usesLoopback ->
-                "Không kết nối được tới $triedSummary. Hãy đảm bảo máy chủ chạy '--host 0.0.0.0 --port 8000' hoặc chọn IP LAN Wi-Fi của máy tính."
+                "Không kết nối được tới $triedSummary. Hãy đảm bảo máy chủ chạy '--host 0.0.0.0 --port 8000' trên PC (hoặc chạy 'make adb-reverse' nếu kết nối qua 127.0.0.1:8000)."
             exc is ConnectException ->
                 "Kết nối tới $triedSummary bị từ chối. Hãy kiểm tra máy chủ đã bật '--host 0.0.0.0 --port 8000' và tường lửa chưa chặn cổng 8000."
             exc is SocketTimeoutException ->

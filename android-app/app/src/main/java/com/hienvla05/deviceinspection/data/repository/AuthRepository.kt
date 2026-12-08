@@ -57,7 +57,10 @@ class AuthRepository(
     suspend fun currentBaseUrl(): String = tokenStorage.getBaseUrl()
 
     suspend fun updateBaseUrl(newBaseUrl: String): String {
-        tokenStorage.saveBaseUrl(newBaseUrl)
+        val normalized = DataStoreTokenStorage.normalizeBaseUrl(newBaseUrl)
+        val autoLan = devLanUrl()
+        val isCustomOverride = autoLan.isBlank() || normalized != autoLan
+        tokenStorage.saveBaseUrl(normalized, isCustomOverride = isCustomOverride)
         return tokenStorage.getBaseUrl()
     }
 
