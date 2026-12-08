@@ -23,7 +23,9 @@ from app.schemas.ai import (
     LLMTurnResult,
 )
 
+DEFAULT_LLM_TIMEOUT_SECONDS = 5.0
 MAX_LLM_TIMEOUT_SECONDS = 5.0
+MAX_DEV_GATEWAY_TIMEOUT_SECONDS = 30.0
 MIN_REMAINING_BUDGET_SECONDS = 0.05
 
 _SHARED_OPENAI_CLIENTS_LOCK = threading.Lock()
@@ -38,7 +40,7 @@ def _get_shared_openai_client(api_key: str, base_url: str | None) -> OpenAI:
         if client is None:
             client = OpenAI(
                 api_key=api_key,
-                timeout=MAX_LLM_TIMEOUT_SECONDS,
+                timeout=MAX_DEV_GATEWAY_TIMEOUT_SECONDS,
                 max_retries=0,
                 base_url=base_url,
             )
@@ -84,11 +86,11 @@ class LLMMissingApiKeyError(LLMClientError):
 
 
 class LLMTimeoutError(LLMClientError):
-    """Vượt ngưỡng thời gian xử lý cứng <= 5.0 giây theo NFR-07."""
+    """Vượt ngưỡng thời gian chờ phản hồi LLM (mặc định 5.0s theo NFR-07, tối đa 30.0s)."""
 
     def __init__(self, provider: str, detail: str = "") -> None:
         super().__init__(
-            "Quá thời gian chờ phản hồi từ dịch vụ LLM (giới hạn 5.0 giây)",
+            "Quá thời gian chờ phản hồi từ dịch vụ LLM",
             provider=provider,
             reason_code="timeout_fallback",
             detail=detail,
@@ -138,12 +140,18 @@ class LLMInvalidResponseError(LLMClientError):
 
 
 class MonotonicDeadline:
-    """Quản lý ngân sách thời gian tổng <= 5.0s bằng đồng hồ đơn điệu time.monotonic()."""
+    """Quản lý ngân sách thời gian tổng bằng đồng hồ đơn điệu time.monotonic()."""
 
-    def __init__(self, timeout_seconds: float = MAX_LLM_TIMEOUT_SECONDS) -> None:
+    def __init__(
+        self,
+        timeout_seconds: float = DEFAULT_LLM_TIMEOUT_SECONDS,
+        *,
+        max_timeout_seconds: float = MAX_LLM_TIMEOUT_SECONDS,
+    ) -> None:
         if timeout_seconds <= 0.0:
             raise ValueError("timeout_seconds phải lớn hơn 0")
-        self.timeout_seconds = min(float(timeout_seconds), MAX_LLM_TIMEOUT_SECONDS)
+        ceiling = min(float(max_timeout_seconds), MAX_DEV_GATEWAY_TIMEOUT_SECONDS)
+        self.timeout_seconds = min(float(timeout_seconds), ceiling)
         self._started_at = time.monotonic()
         self._deadline_at = self._started_at + self.timeout_seconds
 
@@ -178,23 +186,33 @@ class BaseLLMClient(ABC):
         *,
         api_key: str,
         model: str,
-        timeout_seconds: float = MAX_LLM_TIMEOUT_SECONDS,
+        timeout_seconds: float = DEFAULT_LLM_TIMEOUT_SECONDS,
         max_output_tokens: int = 260,
         temperature: float = 0.2,
+        allow_extended_timeout: bool = False,
     ) -> None:
-        if timeout_seconds <= 0.0 or timeout_seconds > MAX_LLM_TIMEOUT_SECONDS:
+        max_allowed = (
+            MAX_DEV_GATEWAY_TIMEOUT_SECONDS
+            if allow_extended_timeout
+            else MAX_LLM_TIMEOUT_SECONDS
+        )
+        if timeout_seconds <= 0.0 or timeout_seconds > max_allowed:
             raise ValueError(
-                f"timeout_seconds phải nằm trong khoảng (0, {MAX_LLM_TIMEOUT_SECONDS}] giây"
+                f"timeout_seconds phải nằm trong khoảng (0, {max_allowed}] giây"
             )
         self.api_key = api_key.strip()
         self.model = model.strip()
         self.timeout_seconds = float(timeout_seconds)
+        self.max_allowed_timeout_seconds = float(max_allowed)
         self.max_output_tokens = int(max_output_tokens)
         self.temperature = float(temperature)
 
     def start_deadline(self, timeout_seconds: float | None = None) -> MonotonicDeadline:
         effective = self.timeout_seconds if timeout_seconds is None else timeout_seconds
-        return MonotonicDeadline(min(effective, MAX_LLM_TIMEOUT_SECONDS))
+        return MonotonicDeadline(
+            min(effective, self.max_allowed_timeout_seconds),
+            max_timeout_seconds=self.max_allowed_timeout_seconds,
+        )
 
     @abstractmethod
     def generate_turn(
@@ -234,10 +252,11 @@ class GeminiKeepAliveLLMClient(BaseLLMClient):
         *,
         api_key: str,
         model: str = "gemini-3.5-flash-lite",
-        timeout_seconds: float = MAX_LLM_TIMEOUT_SECONDS,
+        timeout_seconds: float = DEFAULT_LLM_TIMEOUT_SECONDS,
         max_output_tokens: int = 260,
         temperature: float = 0.2,
         base_url: str = "https://generativelanguage.googleapis.com",
+        allow_extended_timeout: bool = False,
     ) -> None:
         super().__init__(
             api_key=api_key,
@@ -245,6 +264,7 @@ class GeminiKeepAliveLLMClient(BaseLLMClient):
             timeout_seconds=timeout_seconds,
             max_output_tokens=max_output_tokens,
             temperature=temperature,
+            allow_extended_timeout=allow_extended_timeout,
         )
         parsed = urlparse(base_url)
         self._scheme = parsed.scheme or "https"
@@ -478,12 +498,13 @@ class OpenAILLMClient(BaseLLMClient):
         *,
         api_key: str,
         model: str = "gpt-4o-mini",
-        timeout_seconds: float = MAX_LLM_TIMEOUT_SECONDS,
+        timeout_seconds: float = DEFAULT_LLM_TIMEOUT_SECONDS,
         max_output_tokens: int = 260,
         temperature: float = 0.2,
         base_url: str | None = None,
         disable_thinking: bool = True,
         reuse_connection_pool: bool = False,
+        allow_extended_timeout: bool = False,
     ) -> None:
         super().__init__(
             api_key=api_key,
@@ -491,6 +512,7 @@ class OpenAILLMClient(BaseLLMClient):
             timeout_seconds=timeout_seconds,
             max_output_tokens=max_output_tokens,
             temperature=temperature,
+            allow_extended_timeout=allow_extended_timeout,
         )
         self._base_url = base_url.strip() if base_url and base_url.strip() else None
         self.disable_thinking = bool(disable_thinking)
@@ -707,8 +729,13 @@ def create_llm_client(
     resolved_api_key = (
         cfg.resolve_llm_api_key(target_provider) if api_key is None else api_key.strip()
     )
+    allow_extended = (
+        timeout_seconds is None
+        and cfg.APP_ENV != "production"
+        and cfg.LLM_DEV_GATEWAY_TIMEOUT_SECONDS is not None
+    )
     resolved_timeout = (
-        cfg.LLM_TIMEOUT_SECONDS if timeout_seconds is None else float(timeout_seconds)
+        cfg.effective_llm_timeout_seconds if timeout_seconds is None else float(timeout_seconds)
     )
     resolved_max_tokens = (
         cfg.LLM_MAX_OUTPUT_TOKENS if max_output_tokens is None else int(max_output_tokens)
@@ -728,6 +755,7 @@ def create_llm_client(
             max_output_tokens=resolved_max_tokens,
             temperature=resolved_temperature,
             base_url=(base_url or cfg.GEMINI_API_BASE_URL).strip(),
+            allow_extended_timeout=allow_extended,
         )
     if target_provider == "openai":
         return OpenAILLMClient(
@@ -739,5 +767,6 @@ def create_llm_client(
             base_url=base_url if base_url is not None else cfg.OPENAI_API_BASE_URL,
             disable_thinking=resolved_disable_thinking,
             reuse_connection_pool=True,
+            allow_extended_timeout=allow_extended,
         )
     raise ValueError(f"LLM provider không được hỗ trợ: {target_provider}")

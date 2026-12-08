@@ -914,6 +914,7 @@ def test_ai_009_openai_compatible_gateway_deepseek_v4_1_flash_1017(
     with _MockHTTPServer(_DeepSeekGatewayHandler) as server:
         gateway_cfg = Settings(
             _env_file=None,
+            APP_ENV="development",
             LLM_PROVIDER="openai",
             OPENAI_API_BASE_URL=f"{server.base_url}/v1",
             OPENAI_MODEL="deepseek-v4.1-flash-1017",
@@ -921,7 +922,18 @@ def test_ai_009_openai_compatible_gateway_deepseek_v4_1_flash_1017(
             OPENAI_API_KEY="sk-xapikey-abc",
             OPENAI_DISABLE_THINKING=True,
             LLM_TIMEOUT_SECONDS=5.0,
+            LLM_DEV_GATEWAY_TIMEOUT_SECONDS=20.0,
         )
+        assert gateway_cfg.effective_llm_timeout_seconds == 20.0
+        assert "sk-xapikey-abc" not in repr(gateway_cfg)
+
+        prod_cfg = Settings(
+            _env_file=None,
+            APP_ENV="production",
+            LLM_TIMEOUT_SECONDS=5.0,
+            LLM_DEV_GATEWAY_TIMEOUT_SECONDS=20.0,
+        )
+        assert prod_cfg.effective_llm_timeout_seconds == 5.0
 
         c1 = create_llm_client(gateway_cfg)
         c2 = create_llm_client(gateway_cfg)

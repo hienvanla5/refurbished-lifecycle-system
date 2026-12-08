@@ -33,6 +33,7 @@ from app.services.ai_tools import (
     get_ai_tool_specs,
 )
 from app.services.llm_client import (
+    MAX_DEV_GATEWAY_TIMEOUT_SECONDS,
     MAX_LLM_TIMEOUT_SECONDS,
     BaseLLMClient,
     LLMClientError,
@@ -337,11 +338,28 @@ class AIAssistantService:
         prompt_word_count = count_words(system_prompt)
         user_text = _build_user_message_text(payload, context)
 
-        effective_timeout = min(
-            float(cfg.LLM_TIMEOUT_SECONDS if timeout_seconds is None else timeout_seconds),
-            MAX_LLM_TIMEOUT_SECONDS,
+        allow_extended_timeout = (
+            timeout_seconds is None
+            and cfg.APP_ENV != "production"
+            and cfg.LLM_DEV_GATEWAY_TIMEOUT_SECONDS is not None
         )
-        deadline = MonotonicDeadline(effective_timeout)
+        max_timeout_ceiling = (
+            MAX_DEV_GATEWAY_TIMEOUT_SECONDS
+            if allow_extended_timeout
+            else MAX_LLM_TIMEOUT_SECONDS
+        )
+        effective_timeout = min(
+            float(
+                cfg.effective_llm_timeout_seconds
+                if timeout_seconds is None
+                else timeout_seconds
+            ),
+            max_timeout_ceiling,
+        )
+        deadline = MonotonicDeadline(
+            effective_timeout,
+            max_timeout_seconds=max_timeout_ceiling,
+        )
         tools = get_ai_tool_specs()
 
         queried_records: list[CompatibleSparePartRecord] = []
@@ -351,7 +369,10 @@ class AIAssistantService:
             client = (
                 llm_client_factory()
                 if llm_client_factory is not None
-                else create_llm_client(app_settings=cfg, timeout_seconds=effective_timeout)
+                else create_llm_client(
+                    app_settings=cfg,
+                    timeout_seconds=None if allow_extended_timeout else effective_timeout,
+                )
             )
 
             with client:

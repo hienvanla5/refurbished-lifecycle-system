@@ -30,7 +30,10 @@ class Settings(BaseSettings):
         "postgresql+psycopg2://admin:adminpassword@localhost:5432/device_lifecycle_db"
     )
 
-    JWT_SECRET_KEY: str = "change-me-generate-a-random-64-char-hex-secret"
+    JWT_SECRET_KEY: str = Field(
+        default="change-me-generate-a-random-64-char-hex-secret",
+        repr=False,
+    )
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=480, ge=5)
 
@@ -45,13 +48,23 @@ class Settings(BaseSettings):
     OPENAI_MODEL: str = "gpt-4o-mini"
     LLM_MODEL: str = ""
     LLM_TIMEOUT_SECONDS: float = Field(default=5.0, gt=0.0, le=5.0)
+    LLM_DEV_GATEWAY_TIMEOUT_SECONDS: float | None = Field(default=None, gt=0.0, le=30.0)
     LLM_MAX_OUTPUT_TOKENS: int = Field(default=260, ge=64, le=1024)
     LLM_TEMPERATURE: float = Field(default=0.2, ge=0.0, le=1.0)
     GEMINI_API_BASE_URL: str = "https://generativelanguage.googleapis.com"
     OPENAI_API_BASE_URL: str | None = None
     OPENAI_DISABLE_THINKING: bool = True
-    OPENAI_API_KEY: str = ""
-    GEMINI_API_KEY: str = ""
+    OPENAI_API_KEY: str = Field(default="", repr=False)
+    GEMINI_API_KEY: str = Field(default="", repr=False)
+
+    @field_validator("LLM_DEV_GATEWAY_TIMEOUT_SECONDS", mode="before")
+    @classmethod
+    def normalize_dev_gateway_timeout(cls, value: str | float | None) -> float | None:
+        if value is None:
+            return None
+        if isinstance(value, str) and not value.strip():
+            return None
+        return float(value)
 
     @field_validator("OPENAI_API_BASE_URL", mode="before")
     @classmethod
@@ -104,6 +117,16 @@ class Settings(BaseSettings):
     @property
     def active_llm_api_key(self) -> str:
         return self.resolve_llm_api_key(self.LLM_PROVIDER)
+
+    @property
+    def effective_llm_timeout_seconds(self) -> float:
+        """Timeout hiệu lực: luôn <= 5.0s ở production; cho phép nới khi dev/demo gateway."""
+        if (
+            self.APP_ENV != "production"
+            and self.LLM_DEV_GATEWAY_TIMEOUT_SECONDS is not None
+        ):
+            return float(self.LLM_DEV_GATEWAY_TIMEOUT_SECONDS)
+        return float(self.LLM_TIMEOUT_SECONDS)
 
 
 @lru_cache
