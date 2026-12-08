@@ -224,3 +224,159 @@ class SearchCompatibleSparePartsOutput(BaseModel):
             "parts": [part.to_tool_dict() for part in self.parts],
             "notice": notice,
         }
+
+
+class AIDiagnoseRequest(BaseModel):
+    """Payload yêu cầu chẩn đoán phần cứng & gợi ý linh kiện kho (POST /api/v1/ai/diagnose)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    device_id: str = Field(
+        min_length=1,
+        max_length=36,
+        examples=["dev-41f82c10-89ab-4d12-9011-77e812094501"],
+        description="UUID của thiết bị đang kiểm định trong bảng devices.",
+    )
+    symptom: str = Field(
+        min_length=3,
+        max_length=1000,
+        examples=[
+            "Máy ăn dòng chờ 0.12A khi cấp nguồn, sạc chập chờn và nóng khu vực IC U2."
+        ],
+        description="Triệu chứng lỗi phần cứng hoặc mã lỗi IC/Mainboard mà kỹ thuật viên ghi nhận.",
+    )
+    failed_criteria: list[FailedCriterionInput] | None = Field(
+        default=None,
+        max_length=25,
+        description=(
+            "Danh sách hạng mục BM-02 đang chấm DEGRADED/FAIL_REPLACE trên checklist Android "
+            "(tùy chọn; Backend tự động hợp nhất với phiếu kiểm định gần nhất trong DB nếu có)."
+        ),
+    )
+    focus_criteria_id: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=10,
+        examples=["CK10"],
+        description=(
+            "Mã tiêu chí BM-02 đang mở khung chat (ví dụ CK08, CK10) giúp ưu tiên nhóm "
+            "linh kiện tương ứng và hỗ trợ gắn nhanh suggested_part_id."
+        ),
+    )
+    preferred_category: AIPartCategory | None = Field(
+        default=None,
+        description=(
+            "Tùy chọn lọc nhóm linh kiện mục tiêu "
+            "(PIN, MAN_HINH, CAMERA, IC_BO_MACH, CONG_SAC, AM_THANH)."
+        ),
+    )
+
+    @field_validator("device_id", mode="before")
+    @classmethod
+    def normalize_device_id(cls, value: Any) -> str:
+        cleaned = str(value).strip() if value is not None else ""
+        if not cleaned:
+            raise ValueError("Mã thiết bị (device_id) không được để trống")
+        return cleaned
+
+    @field_validator("symptom", mode="before")
+    @classmethod
+    def normalize_symptom(cls, value: Any) -> str:
+        cleaned = " ".join(str(value).split()).strip() if value is not None else ""
+        if len(cleaned) < 3:
+            raise ValueError("Mô tả triệu chứng phải có ít nhất 3 ký tự")
+        return cleaned
+
+    @field_validator("focus_criteria_id", mode="before")
+    @classmethod
+    def normalize_focus_criteria_id(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        cleaned = str(value).strip().upper()
+        return cleaned or None
+
+    @field_validator("preferred_category", mode="before")
+    @classmethod
+    def normalize_preferred_category(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            cleaned = "_".join(value.replace("-", " ").split()).strip().upper()
+            return cleaned or None
+        return value
+
+
+class AIDiagnoseDeviceSummaryPayload(BaseModel):
+    """Ngữ cảnh kỹ thuật thiết bị đã dùng để chẩn đoán (tuyệt đối 0 PII)."""
+
+    device_id: str
+    receipt_code: str
+    model_id: str
+    full_model_name: str
+    failed_criteria_ids: list[str] = Field(default_factory=list)
+
+
+class AISuggestedPartPayload(BaseModel):
+    """Thẻ linh kiện tương thích có thật trong kho PostgreSQL để gắn nhanh suggested_part_id."""
+
+    part_id: str
+    part_code: str
+    part_name: str
+    category: str
+    unit_price: Decimal = Field(ge=Decimal("0"))
+    stock_quantity: int = Field(ge=0)
+    min_stock_threshold: int = Field(ge=0)
+    is_low_stock: bool
+    is_out_of_stock: bool
+    out_of_stock_warning: bool
+    stock_warning_message: str | None = None
+    technical_note: str | None = None
+
+
+class AIDiagnoseResponsePayload(BaseModel):
+    """Phản hồi chẩn đoán phần cứng & thẻ linh kiện kho thực tế (POST /api/v1/ai/diagnose)."""
+
+    device: AIDiagnoseDeviceSummaryPayload
+    diagnosis_text: str = Field(
+        description=(
+            "Hướng dẫn đo kiểm kỹ thuật tiếng Việt (<= 250 từ) hoặc tóm tắt dự phòng "
+            "khi kích hoạt Fallback."
+        )
+    )
+    suggested_parts: list[AISuggestedPartPayload] = Field(
+        default_factory=list,
+        description="Danh sách linh kiện tương thích từ PostgreSQL (ưu tiên stock_quantity > 0).",
+    )
+    is_fallback: bool = Field(
+        default=False,
+        description=(
+            "True khi LLM timeout (> 5.0s) hoặc lỗi mạng/429/503 và đã chuyển sang Fallback."
+        ),
+    )
+    fallback_message: str | None = Field(
+        default=None,
+        description="Thông báo dự phòng chuẩn khi is_fallback = true.",
+    )
+    fallback_reason: str | None = Field(
+        default=None,
+        description="Mã nguyên nhân kích hoạt Fallback phục vụ chẩn đoán vận hành.",
+    )
+    has_out_of_stock_parts: bool = Field(
+        default=False,
+        description="True nếu có ít nhất 1 linh kiện gợi ý đang hết hàng (stock_quantity = 0).",
+    )
+    out_of_stock_part_codes: list[str] = Field(
+        default_factory=list,
+        description="Danh sách mã linh kiện hết hàng trong suggested_parts.",
+    )
+    provider: Literal["gemini", "openai", "fallback_db"]
+    model: str
+    tool_calls_count: int = Field(default=0, ge=0)
+    latency_ms: float = Field(default=0.0, ge=0.0)
+    prompt_word_count: int = Field(default=0, ge=0)
+    response_word_count: int = Field(default=0, ge=0)
+    unverified_codes_stripped: list[str] = Field(
+        default_factory=list,
+        description="Các mã part_code ngoài CSDL đã bị lớp hậu kiểm loại bỏ khỏi diagnosis_text.",
+    )
+    focus_criteria_id: str | None = None

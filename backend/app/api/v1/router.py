@@ -1,6 +1,7 @@
 from fastapi import APIRouter, status
 
 from app.api.v1 import (
+    ai,
     auth,
     criteria,
     device_models,
@@ -37,6 +38,7 @@ api_router.include_router(devices.router)
 api_router.include_router(device_models.router)
 api_router.include_router(criteria.router)
 api_router.include_router(inspections.router)
+api_router.include_router(ai.router)
 api_router.include_router(parts.router)
 api_router.include_router(sales.router)
 api_router.include_router(warranties.router)

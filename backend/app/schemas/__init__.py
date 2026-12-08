@@ -1,3 +1,11 @@
+from app.schemas.ai import (
+    AIDiagnoseDeviceSummaryPayload,
+    AIDiagnoseRequest,
+    AIDiagnoseResponsePayload,
+    AISuggestedPartPayload,
+    CompatibleSparePartRecord,
+    FailedCriterionInput,
+)
 from app.schemas.auth import (
     AuthenticatedUserPayload,
     ClientPlatform,
@@ -98,6 +106,10 @@ from app.schemas.warranty import (
 )
 
 __all__ = [
+    "AIDiagnoseDeviceSummaryPayload",
+    "AIDiagnoseRequest",
+    "AIDiagnoseResponsePayload",
+    "AISuggestedPartPayload",
     "ApiResponse",
     "ApprovePartItemOverride",
     "ApprovePartsPayload",
@@ -106,6 +118,7 @@ __all__ = [
     "AuthenticatedUserPayload",
     "BuyerReceiveInput",
     "ClientPlatform",
+    "CompatibleSparePartRecord",
     "CompleteRefurbishPayload",
     "CompleteRefurbishRequest",
     "CriteriaListPayload",
@@ -129,6 +142,7 @@ __all__ = [
     "DeviceWarrantySummaryPayload",
     "ErrorDetail",
     "ErrorResponse",
+    "FailedCriterionInput",
     "HealthPayload",
     "InspectionCriterionPayload",
     "InspectionDetailItemPayload",
