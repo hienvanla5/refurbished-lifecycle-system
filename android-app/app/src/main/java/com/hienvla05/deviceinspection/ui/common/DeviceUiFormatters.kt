@@ -5,6 +5,7 @@ import java.math.RoundingMode
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -15,6 +16,7 @@ object DeviceUiFormatters {
 
     private val vietnamLocale = Locale.forLanguageTag("vi-VN")
     private val shortDateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm · dd/MM", vietnamLocale)
+    private val shortDateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy", vietnamLocale)
 
     fun statusLabel(status: String?): String = when (status) {
         "PENDING_INSPECTION" -> "Chờ kiểm định"
@@ -60,6 +62,24 @@ object DeviceUiFormatters {
         "DEGRADED" -> "Hao mòn"
         "FAIL_REPLACE" -> "Cần thay"
         else -> "Chưa chấm"
+    }
+
+    fun warrantyTicketStatusLabel(ticketStatus: String?): String = when (ticketStatus?.uppercase()) {
+        "RECEIVED" -> "Chờ tiếp nhận"
+        "DIAGNOSING" -> "Đang kiểm tra"
+        "REPAIRING" -> "Đang sửa chữa"
+        "COMPLETED" -> "Hoàn tất trả máy"
+        "REJECTED" -> "Từ chối bảo hành"
+        else -> "Đang xử lý"
+    }
+
+    fun draftSyncStatusLabel(syncStatus: String?): String = when (syncStatus?.uppercase()) {
+        "DRAFT" -> "Đã lưu nháp ngoại tuyến"
+        "PENDING_SYNC" -> "Chờ có mạng để đồng bộ"
+        "SYNCING" -> "Đang đồng bộ phiếu..."
+        "SYNC_FAILED" -> "Đồng bộ chưa thành công"
+        "SYNCED" -> "Đã đồng bộ máy chủ"
+        else -> "Đang lưu nháp"
     }
 
     fun deviceTypeLabel(deviceType: String?): String = when (deviceType) {
@@ -131,5 +151,13 @@ object DeviceUiFormatters {
                 .getOrThrow()
             instant.atZone(ZoneId.systemDefault()).format(shortDateTimeFormatter)
         }.getOrElse { "" }
+    }
+
+    fun formatIsoDate(isoDate: String?): String {
+        val raw = isoDate?.trim().orEmpty()
+        if (raw.isEmpty()) return ""
+        return runCatching {
+            LocalDate.parse(raw.take(10)).format(shortDateFormatter)
+        }.getOrElse { raw }
     }
 }

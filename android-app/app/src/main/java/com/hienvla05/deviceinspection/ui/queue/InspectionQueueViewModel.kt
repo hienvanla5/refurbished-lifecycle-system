@@ -4,10 +4,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.hienvla05.deviceinspection.BuildConfig
+import com.hienvla05.deviceinspection.data.local.db.DraftSyncStatus
+import com.hienvla05.deviceinspection.data.local.db.InMemoryInspectionDraftStore
+import com.hienvla05.deviceinspection.data.local.db.InspectionDraftStore
+import com.hienvla05.deviceinspection.data.local.db.InspectionDraftSummary
 import com.hienvla05.deviceinspection.data.remote.ApiException
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceListItemDto
 import com.hienvla05.deviceinspection.data.remote.dto.StartInspectionPayloadDto
 import com.hienvla05.deviceinspection.data.repository.DeviceRepository
+import com.hienvla05.deviceinspection.data.sync.InspectionSyncScheduler
+import com.hienvla05.deviceinspection.data.sync.NoOpInspectionSyncScheduler
+import com.hienvla05.deviceinspection.data.sync.OfflineInspectionSyncEngine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,10 +46,22 @@ data class InspectionQueueUiState(
     val apiBaseUrl: String = BuildConfig.API_BASE_URL,
     val startedSession: StartInspectionPayloadDto? = null,
     val knownQueueCodes: Set<String> = emptySet(),
-)
+    val activeDrafts: List<InspectionDraftSummary> = emptyList(),
+    val isSyncingDrafts: Boolean = false,
+) {
+    val pendingSyncDraftCount: Int
+        get() = activeDrafts.count {
+            it.syncStatus == DraftSyncStatus.PENDING_SYNC ||
+                it.syncStatus == DraftSyncStatus.SYNCING ||
+                it.syncStatus == DraftSyncStatus.SYNC_FAILED
+        }
+}
 
 class InspectionQueueViewModel(
     private val deviceRepository: DeviceRepository,
+    private val draftStore: InspectionDraftStore = InMemoryInspectionDraftStore(),
+    private val syncScheduler: InspectionSyncScheduler = NoOpInspectionSyncScheduler,
+    private val offlineSyncEngine: OfflineInspectionSyncEngine? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(InspectionQueueUiState())
@@ -51,11 +70,66 @@ class InspectionQueueViewModel(
     private var searchDebounceJob: Job? = null
     private var loadJob: Job? = null
 
+    init {
+        observeLocalDrafts()
+    }
+
+    private fun observeLocalDrafts() {
+        viewModelScope.launch {
+            draftStore.observeActiveDrafts().collect { drafts ->
+                _uiState.update { it.copy(activeDrafts = drafts) }
+            }
+        }
+    }
+
     fun ensureLoaded() {
         val current = _uiState.value
+        if (current.pendingSyncDraftCount > 0) {
+            syncScheduler.enqueuePendingSync()
+        }
         if (current.isLoading || current.isRefreshing) return
         if (current.devices.isEmpty() && current.pendingTotalCount == null && current.inspectingTotalCount == null) {
             loadQueue(isRefresh = false)
+        }
+    }
+
+    fun syncPendingDraftsNow() {
+        if (_uiState.value.isSyncingDrafts) return
+        val engine = offlineSyncEngine
+        if (engine == null) {
+            syncScheduler.enqueuePendingSync()
+            _uiState.update {
+                it.copy(snackbarMessage = "Đã xếp lịch đồng bộ các phiếu chờ khi có mạng.")
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSyncingDrafts = true) }
+            val summary = engine.syncPendingDrafts()
+            if (summary.shouldRetryWorker) {
+                syncScheduler.enqueuePendingSync()
+            }
+            val notice = when {
+                summary.syncedCount > 0 && summary.retryNeededCount == 0 && summary.permanentFailureCount == 0 ->
+                    "Đã đồng bộ thành công ${summary.syncedCount} phiếu kiểm định."
+                summary.syncedCount > 0 ->
+                    "Đã đồng bộ ${summary.syncedCount} phiếu; còn phiếu đang chờ xử lý."
+                summary.retryNeededCount > 0 ->
+                    "Chưa kết nối được máy chủ. Ứng dụng sẽ tự đồng bộ lại khi có mạng."
+                summary.permanentFailureCount > 0 ->
+                    "Một số phiếu đồng bộ chưa thành công. Mở phiếu nháp để kiểm tra lại."
+                else -> "Không có phiếu kiểm định nào đang chờ đồng bộ."
+            }
+            _uiState.update {
+                it.copy(
+                    isSyncingDrafts = false,
+                    snackbarMessage = notice,
+                )
+            }
+            if (summary.syncedCount > 0) {
+                loadQueue(isRefresh = true)
+            }
         }
     }
 
@@ -328,7 +402,7 @@ class InspectionQueueViewModel(
     fun resetForLogout() {
         searchDebounceJob?.cancel()
         loadJob?.cancel()
-        _uiState.value = InspectionQueueUiState()
+        _uiState.value = InspectionQueueUiState(activeDrafts = _uiState.value.activeDrafts)
     }
 
     private fun extractKnownCodes(items: List<DeviceListItemDto>): Set<String> = buildSet {
@@ -341,10 +415,18 @@ class InspectionQueueViewModel(
 
     class Factory(
         private val deviceRepository: DeviceRepository,
+        private val draftStore: InspectionDraftStore = InMemoryInspectionDraftStore(),
+        private val syncScheduler: InspectionSyncScheduler = NoOpInspectionSyncScheduler,
+        private val offlineSyncEngine: OfflineInspectionSyncEngine? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return InspectionQueueViewModel(deviceRepository) as T
+            return InspectionQueueViewModel(
+                deviceRepository = deviceRepository,
+                draftStore = draftStore,
+                syncScheduler = syncScheduler,
+                offlineSyncEngine = offlineSyncEngine,
+            ) as T
         }
     }
 

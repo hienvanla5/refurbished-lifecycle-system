@@ -26,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.TabletAndroid
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -48,6 +51,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -60,9 +64,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
+import com.hienvla05.deviceinspection.data.local.db.DraftSyncStatus
+import com.hienvla05.deviceinspection.data.local.db.InspectionDraftSummary
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceListItemDto
 import com.hienvla05.deviceinspection.data.repository.DeviceRepository
 import com.hienvla05.deviceinspection.ui.common.DeviceUiFormatters
+import com.hienvla05.deviceinspection.ui.theme.LocalSemanticColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,6 +85,8 @@ fun InspectionQueueContent(
     onOpenScanner: () -> Unit,
     onStartInspection: (DeviceListItemDto) -> Unit,
     onOpenInspectingDevice: (DeviceListItemDto) -> Unit,
+    onOpenOfflineDraft: (String) -> Unit = {},
+    onSyncPendingDrafts: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -230,7 +239,7 @@ fun InspectionQueueContent(
                         }
                     }
                 }
-                uiState.errorMessage != null && uiState.devices.isEmpty() -> {
+                uiState.errorMessage != null && uiState.devices.isEmpty() && uiState.activeDrafts.isEmpty() -> {
                     QueueStatePlaceholder(
                         icon = Icons.Outlined.ErrorOutline,
                         title = "Không thể tải danh sách",
@@ -240,7 +249,7 @@ fun InspectionQueueContent(
                         isError = true,
                     )
                 }
-                uiState.devices.isEmpty() -> {
+                uiState.devices.isEmpty() && uiState.activeDrafts.isEmpty() -> {
                     val hasSearch = uiState.searchQuery.isNotBlank()
                     val emptyTitle = when {
                         hasSearch -> "Không tìm thấy thiết bị phù hợp"
@@ -273,6 +282,18 @@ fun InspectionQueueContent(
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        if (uiState.activeDrafts.isNotEmpty()) {
+                            item(key = "offline_drafts_panel") {
+                                OfflineDraftsCardSection(
+                                    drafts = uiState.activeDrafts,
+                                    isSyncing = uiState.isSyncingDrafts,
+                                    pendingSyncCount = uiState.pendingSyncDraftCount,
+                                    onOpenDraft = onOpenOfflineDraft,
+                                    onSyncNow = onSyncPendingDrafts,
+                                )
+                            }
+                        }
+
                         if (uiState.errorMessage != null) {
                             item(key = "queue_inline_error") {
                                 Surface(
@@ -677,6 +698,185 @@ private fun QueueStatePlaceholder(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(primaryLabel)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfflineDraftsCardSection(
+    drafts: List<InspectionDraftSummary>,
+    isSyncing: Boolean,
+    pendingSyncCount: Int,
+    onOpenDraft: (String) -> Unit,
+    onSyncNow: () -> Unit,
+) {
+    val semanticColors = LocalSemanticColors.current
+
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = if (pendingSyncCount > 0) {
+                            Icons.Outlined.CloudUpload
+                        } else {
+                            Icons.Outlined.EditNote
+                        },
+                        contentDescription = null,
+                        tint = if (pendingSyncCount > 0) {
+                            semanticColors.warningAccent
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = "Phiếu đang lưu trên máy (${drafts.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (pendingSyncCount > 0) {
+                    TextButton(
+                        onClick = onSyncNow,
+                        enabled = !isSyncing,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        if (isSyncing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Đang đồng bộ")
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.Sync,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Đồng bộ ngay")
+                        }
+                    }
+                }
+            }
+
+            drafts.forEach { draft ->
+                val (badgeBg, badgeFg, statusText) = when (draft.syncStatus) {
+                    DraftSyncStatus.SYNC_FAILED -> Triple(
+                        MaterialTheme.colorScheme.errorContainer,
+                        MaterialTheme.colorScheme.onErrorContainer,
+                        "Đồng bộ lỗi",
+                    )
+                    DraftSyncStatus.PENDING_SYNC, DraftSyncStatus.SYNCING -> Triple(
+                        semanticColors.warningContainer,
+                        semanticColors.onWarningContainer,
+                        if (draft.syncStatus == DraftSyncStatus.SYNCING) "Đang đồng bộ" else "Chờ có mạng",
+                    )
+                    else -> Triple(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialTheme.colorScheme.onPrimaryContainer,
+                        "Nháp ngoại tuyến",
+                    )
+                }
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = draft.modelHeadline,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "IMEI: ${draft.imei1} · ${draft.assessedCount}/${draft.totalCount} mục",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                color = badgeBg,
+                                shape = RoundedCornerShape(8.dp),
+                            ) {
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = badgeFg,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+
+                        if (!draft.syncErrorMessage.isNullOrBlank() && draft.syncStatus == DraftSyncStatus.SYNC_FAILED) {
+                            Text(
+                                text = draft.syncErrorMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        FilledTonalButton(
+                            onClick = { onOpenDraft(draft.deviceId) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                text = if (draft.syncStatus == DraftSyncStatus.DRAFT) {
+                                    "Mở tiếp tục chấm"
+                                } else {
+                                    "Xem & kiểm tra phiếu"
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }

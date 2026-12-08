@@ -12,7 +12,7 @@ import com.hienvla05.deviceinspection.ui.theme.DeviceInspectionTheme
 
 class MainActivity : ComponentActivity() {
 
-    private val appContainer by lazy { AppContainer(applicationContext) }
+    private val appContainer by lazy { AppContainer.getInstance(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,6 +26,10 @@ class MainActivity : ComponentActivity() {
                     authViewModel = authViewModel,
                     deviceRepository = appContainer.deviceRepository,
                     inspectionRepository = appContainer.inspectionRepository,
+                    warrantyRepository = appContainer.warrantyRepository,
+                    draftStore = appContainer.draftStore,
+                    syncScheduler = appContainer.syncScheduler,
+                    offlineSyncEngine = appContainer.offlineSyncEngine,
                 )
             }
         }

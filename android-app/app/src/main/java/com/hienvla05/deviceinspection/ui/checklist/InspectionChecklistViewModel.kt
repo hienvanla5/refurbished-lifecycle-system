@@ -3,6 +3,12 @@ package com.hienvla05.deviceinspection.ui.checklist
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.hienvla05.deviceinspection.data.local.db.DraftSyncStatus
+import com.hienvla05.deviceinspection.data.local.db.InMemoryInspectionDraftStore
+import com.hienvla05.deviceinspection.data.local.db.InspectionDraftStore
+import com.hienvla05.deviceinspection.data.local.db.InspectionDraftSummary
+import com.hienvla05.deviceinspection.data.local.db.SavedDraftDetail
+import com.hienvla05.deviceinspection.data.local.db.SavedInspectionDraft
 import com.hienvla05.deviceinspection.data.remote.ApiException
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceDetailDto
 import com.hienvla05.deviceinspection.data.remote.dto.InspectionCriterionDto
@@ -12,12 +18,17 @@ import com.hienvla05.deviceinspection.data.remote.dto.InspectionSubmitRequestDto
 import com.hienvla05.deviceinspection.data.remote.dto.SparePartItemDto
 import com.hienvla05.deviceinspection.data.repository.DeviceRepository
 import com.hienvla05.deviceinspection.data.repository.InspectionRepository
+import com.hienvla05.deviceinspection.data.sync.InspectionSyncScheduler
+import com.hienvla05.deviceinspection.data.sync.NoOpInspectionSyncScheduler
 import com.hienvla05.deviceinspection.domain.scoring.CriterionRuleBound
 import com.hienvla05.deviceinspection.domain.scoring.InspectionResultStatus
 import com.hienvla05.deviceinspection.domain.scoring.InspectionScoringEngine
 import com.hienvla05.deviceinspection.domain.scoring.InspectionScoringResult
 import com.hienvla05.deviceinspection.domain.scoring.ScoringItemInput
+import com.hienvla05.deviceinspection.ui.common.DeviceUiFormatters
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -93,6 +104,11 @@ data class InspectionChecklistUiState(
     val showFillRemainingPassDialog: Boolean = false,
     val isSubmitting: Boolean = false,
     val submittedRecord: InspectionRecordPayloadDto? = null,
+    val queuedOfflineSync: Boolean = false,
+    val isOfflineDraftMode: Boolean = false,
+    val draftSyncStatus: String? = null,
+    val draftSyncError: String? = null,
+    val restoredDraftCount: Int = 0,
     val snackbarMessage: String? = null,
     val clientOfflineId: String = "and-${UUID.randomUUID()}",
 ) {
@@ -107,8 +123,12 @@ data class InspectionChecklistUiState(
             it.resultStatus == InspectionResultStatus.FAIL_REPLACE && it.suggestedPart == null
         }
     val uploadingPhotoCount: Int get() = items.count { it.isUploadingPhoto }
+    val pendingOfflinePhotoCount: Int
+        get() = items.count {
+            !it.localPhotoPath.isNullOrBlank() && it.uploadedImageUrl.isNullOrBlank() && !it.isUploadingPhoto
+        }
     val hasUnsavedProgress: Boolean
-        get() = submittedRecord == null && items.any { it.isAssessed }
+        get() = submittedRecord == null && !queuedOfflineSync && items.any { it.isAssessed }
     val orderedGroups: List<String>
         get() = items.map { it.criterion.groupName }.distinct()
 
@@ -122,13 +142,37 @@ class InspectionChecklistViewModel(
     private val deviceId: String,
     private val deviceRepository: DeviceRepository,
     private val inspectionRepository: InspectionRepository,
+    private val draftStore: InspectionDraftStore = InMemoryInspectionDraftStore(),
+    private val syncScheduler: InspectionSyncScheduler = NoOpInspectionSyncScheduler,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(InspectionChecklistUiState(deviceId = deviceId))
     val uiState: StateFlow<InspectionChecklistUiState> = _uiState.asStateFlow()
 
+    private var noteSaveJob: Job? = null
+
     init {
+        observeDraftSummary()
         loadInitialData()
+    }
+
+    private fun observeDraftSummary() {
+        viewModelScope.launch {
+            draftStore.observeDraftSummary(deviceId).collect { summary ->
+                if (summary != null) {
+                    _uiState.update { state ->
+                        if (state.submittedRecord != null) {
+                            state
+                        } else {
+                            state.copy(
+                                draftSyncStatus = summary.syncStatus,
+                                draftSyncError = summary.syncErrorMessage,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 
     fun loadInitialData(forceRefresh: Boolean = false) {
@@ -142,13 +186,16 @@ class InspectionChecklistViewModel(
                 )
             }
 
+            val savedDraft = draftStore.getDraft(deviceId)
             val deviceDeferred = async { deviceRepository.getDeviceDetail(deviceId) }
             val criteriaDeferred = async { inspectionRepository.getCriteria(forceRefresh = forceRefresh) }
 
             val deviceResult = deviceDeferred.await()
             val criteriaResult = criteriaDeferred.await()
 
-            val device = deviceResult.getOrNull()
+            val remoteDevice = deviceResult.getOrNull()
+            val device = remoteDevice ?: savedDraft?.deviceSnapshot
+            val isOfflineRestore = remoteDevice == null && savedDraft?.deviceSnapshot != null
             val criteria = criteriaResult.getOrNull()
 
             if (device == null) {
@@ -174,13 +221,31 @@ class InspectionChecklistViewModel(
             }
 
             val existingById = _uiState.value.items.associateBy { it.criterion.criteriaId }
+            val draftById = savedDraft?.details?.associateBy { it.criteriaId }.orEmpty()
             val nextItems = criteria
                 .sortedBy { it.displayOrder }
                 .map { criterion ->
-                    existingById[criterion.criteriaId]?.copy(criterion = criterion)
-                        ?: CriterionAssessmentState(criterion = criterion)
+                    val inMemory = existingById[criterion.criteriaId]
+                    val savedDetail = draftById[criterion.criteriaId]
+                    when {
+                        inMemory != null -> inMemory.copy(criterion = criterion)
+                        savedDetail != null -> CriterionAssessmentState(
+                            criterion = criterion,
+                            resultStatus = savedDetail.resultStatus?.let { parseResultStatus(it) },
+                            deductedPoints = savedDetail.deductedPoints,
+                            suggestedPart = savedDetail.suggestedPart,
+                            note = savedDetail.note,
+                            localPhotoPath = savedDetail.localPhotoPath,
+                            uploadedImageUrl = savedDetail.uploadedImageUrl,
+                        )
+                        else -> CriterionAssessmentState(criterion = criterion)
+                    }
                 }
 
+            val restoredCount = nextItems.count { it.isAssessed }
+            val resolvedClientOfflineId = savedDraft?.summary?.clientOfflineId
+                ?.takeIf { it.isNotBlank() }
+                ?: _uiState.value.clientOfflineId
             val scoring = computeLiveScoring(device = device, items = nextItems)
             _uiState.update {
                 it.copy(
@@ -189,7 +254,26 @@ class InspectionChecklistViewModel(
                     liveScoring = scoring,
                     isLoading = false,
                     errorMessage = null,
+                    clientOfflineId = resolvedClientOfflineId,
+                    isOfflineDraftMode = isOfflineRestore,
+                    draftSyncStatus = savedDraft?.summary?.syncStatus,
+                    draftSyncError = savedDraft?.summary?.syncErrorMessage,
+                    restoredDraftCount = if (savedDraft != null) restoredCount else 0,
+                    snackbarMessage = if (savedDraft != null && restoredCount > 0 && it.items.isEmpty()) {
+                        if (isOfflineRestore) {
+                            "Đã khôi phục bản nháp ngoại tuyến ($restoredCount/${nextItems.size} mục)."
+                        } else {
+                            "Đã khôi phục tiến độ lưu nháp ($restoredCount/${nextItems.size} mục)."
+                        }
+                    } else {
+                        it.snackbarMessage
+                    },
                 )
+            }
+
+            // Lưu snapshot thiết bị nếu chưa có bản nháp để sẵn sàng tiếp tục khi mất mạng đột ngột
+            if (savedDraft == null) {
+                persistCurrentDraft(syncStatusOverride = DraftSyncStatus.DRAFT)
             }
 
             loadCompatibleParts(modelId = device.modelId, forceRefresh = forceRefresh)
@@ -312,6 +396,11 @@ class InspectionChecklistViewModel(
                     }
                 },
             )
+        }
+        noteSaveJob?.cancel()
+        noteSaveJob = viewModelScope.launch {
+            delay(250L)
+            persistCurrentDraft()
         }
     }
 
@@ -439,6 +528,7 @@ class InspectionChecklistViewModel(
         }
 
         viewModelScope.launch {
+            persistCurrentDraft()
             val result = inspectionRepository.uploadDefectPhoto(
                 deviceId = deviceId,
                 imageFile = compressedFile,
@@ -461,9 +551,12 @@ class InspectionChecklistViewModel(
                             snackbarMessage = "Đã tải ảnh minh chứng lỗi thành công.",
                         )
                     }
+                    persistCurrentDraft()
                 }
                 .onFailure { error ->
-                    val message = (error as? ApiException)?.message
+                    val apiError = error as? ApiException
+                    val isOffline = apiError?.isNetworkError == true || apiError?.statusCode == 0
+                    val message = apiError?.message
                         ?: error.message
                         ?: "Không thể tải ảnh lỗi lên máy chủ."
                     _uiState.update { state ->
@@ -472,15 +565,21 @@ class InspectionChecklistViewModel(
                                 if (item.criterion.criteriaId == criteriaId) {
                                     item.copy(
                                         isUploadingPhoto = false,
-                                        photoUploadError = message,
+                                        // Khi ngoại tuyến giữ ảnh cục bộ không báo lỗi chặn gửi; SyncWorker sẽ tự upload sau
+                                        photoUploadError = if (isOffline) null else message,
                                     )
                                 } else {
                                     item
                                 }
                             },
-                            snackbarMessage = message,
+                            snackbarMessage = if (isOffline) {
+                                "Đã lưu ảnh lỗi trên máy — sẽ tự tải lên khi có mạng."
+                            } else {
+                                message
+                            },
                         )
                     }
+                    persistCurrentDraft()
                 }
         }
     }
@@ -518,6 +617,7 @@ class InspectionChecklistViewModel(
                 },
             )
         }
+        viewModelScope.launch { persistCurrentDraft() }
     }
 
     fun openFillRemainingPassDialog() {
@@ -625,58 +725,155 @@ class InspectionChecklistViewModel(
             return
         }
 
-        val details = state.items.map { item ->
-            val status = item.resultStatus ?: InspectionResultStatus.PASS
-            InspectionDetailSubmitDto(
-                criteriaId = item.criterion.criteriaId,
-                resultStatus = status.apiValue,
-                deductedPoints = if (status == InspectionResultStatus.PASS) 0 else item.deductedPoints,
-                suggestedPartId = if (status == InspectionResultStatus.FAIL_REPLACE) {
-                    item.suggestedPart?.partId
-                } else {
-                    null
-                },
-                note = item.note.trim().ifEmpty { null },
-                evidenceImageUrl = item.uploadedImageUrl,
-            )
-        }
-
-        val request = InspectionSubmitRequestDto(
-            deviceId = deviceId,
-            clientOfflineId = state.clientOfflineId,
-            details = details,
-        )
-
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isSubmitting = true,
                     showConfirmSubmitDialog = false,
+                    queuedOfflineSync = false,
                 )
             }
+
+            // Lưu nháp trạng thái PENDING_SYNC trước khi gọi mạng để không bao giờ mất dữ liệu
+            persistCurrentDraft(syncStatusOverride = DraftSyncStatus.PENDING_SYNC, syncError = null)
+
+            // Nếu có ảnh lỗi lưu cục bộ khi ngoại tuyến -> ưu tiên upload trước khi nộp phiếu
+            var workingItems = _uiState.value.items
+            for (item in workingItems) {
+                val localPath = item.localPhotoPath?.takeIf { it.isNotBlank() }
+                if (localPath != null && item.uploadedImageUrl.isNullOrBlank()) {
+                    val file = File(localPath)
+                    if (file.isFile) {
+                        val uploadRes = inspectionRepository.uploadDefectPhoto(deviceId, file)
+                        val uploaded = uploadRes.getOrNull()
+                        if (uploaded != null) {
+                            val remoteUrl = uploaded.image.imageUrl
+                            draftStore.updateDetailUploadedImageUrl(
+                                deviceId = deviceId,
+                                criteriaId = item.criterion.criteriaId,
+                                uploadedImageUrl = remoteUrl,
+                            )
+                            workingItems = workingItems.map { current ->
+                                if (current.criterion.criteriaId == item.criterion.criteriaId) {
+                                    current.copy(uploadedImageUrl = remoteUrl, photoUploadError = null)
+                                } else {
+                                    current
+                                }
+                            }
+                            _uiState.update { it.copy(items = workingItems) }
+                        } else {
+                            val uploadErr = uploadRes.exceptionOrNull()
+                            if (isTransientNetworkError(uploadErr)) {
+                                queueOfflineSyncAfterNetworkError()
+                                return@launch
+                            }
+                            val errMsg = (uploadErr as? ApiException)?.message
+                                ?: uploadErr?.message
+                                ?: "Không thể tải ảnh lỗi lên máy chủ."
+                            draftStore.updateSyncState(
+                                deviceId = deviceId,
+                                syncStatus = DraftSyncStatus.SYNC_FAILED,
+                                syncErrorMessage = errMsg,
+                            )
+                            _uiState.update {
+                                it.copy(
+                                    isSubmitting = false,
+                                    draftSyncStatus = DraftSyncStatus.SYNC_FAILED,
+                                    draftSyncError = errMsg,
+                                    snackbarMessage = errMsg,
+                                )
+                            }
+                            return@launch
+                        }
+                    }
+                }
+            }
+
+            val details = workingItems.map { item ->
+                val status = item.resultStatus ?: InspectionResultStatus.PASS
+                InspectionDetailSubmitDto(
+                    criteriaId = item.criterion.criteriaId,
+                    resultStatus = status.apiValue,
+                    deductedPoints = if (status == InspectionResultStatus.PASS) 0 else item.deductedPoints,
+                    suggestedPartId = if (status == InspectionResultStatus.FAIL_REPLACE) {
+                        item.suggestedPart?.partId
+                    } else {
+                        null
+                    },
+                    note = item.note.trim().ifEmpty { null },
+                    evidenceImageUrl = item.uploadedImageUrl,
+                )
+            }
+
+            val request = InspectionSubmitRequestDto(
+                deviceId = deviceId,
+                clientOfflineId = _uiState.value.clientOfflineId,
+                details = details,
+            )
+
             val result = inspectionRepository.submitInspection(request)
             result
                 .onSuccess { record ->
+                    draftStore.deleteDraft(deviceId)
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
                             submittedRecord = record,
+                            queuedOfflineSync = false,
+                            draftSyncStatus = DraftSyncStatus.SYNCED,
+                            draftSyncError = null,
                             snackbarMessage = "Đã gửi phiếu kiểm định thành công.",
                         )
                     }
                 }
                 .onFailure { error ->
-                    val message = (error as? ApiException)?.message
-                        ?: error.message
-                        ?: "Không thể gửi phiếu kiểm định. Vui lòng thử lại."
-                    _uiState.update {
-                        it.copy(
-                            isSubmitting = false,
-                            snackbarMessage = message,
+                    if (isTransientNetworkError(error)) {
+                        queueOfflineSyncAfterNetworkError()
+                    } else {
+                        val message = (error as? ApiException)?.message
+                            ?: error.message
+                            ?: "Không thể gửi phiếu kiểm định. Vui lòng thử lại."
+                        draftStore.updateSyncState(
+                            deviceId = deviceId,
+                            syncStatus = DraftSyncStatus.SYNC_FAILED,
+                            syncErrorMessage = message,
                         )
+                        _uiState.update {
+                            it.copy(
+                                isSubmitting = false,
+                                draftSyncStatus = DraftSyncStatus.SYNC_FAILED,
+                                draftSyncError = message,
+                                snackbarMessage = message,
+                            )
+                        }
                     }
                 }
         }
+    }
+
+    private suspend fun queueOfflineSyncAfterNetworkError() {
+        val notice = "Đang mất mạng — Phiếu đã lưu an toàn và sẽ tự đồng bộ khi có mạng trở lại."
+        persistCurrentDraft(
+            syncStatusOverride = DraftSyncStatus.PENDING_SYNC,
+            syncError = notice,
+        )
+        syncScheduler.enqueuePendingSync(deviceId)
+        _uiState.update {
+            it.copy(
+                isSubmitting = false,
+                queuedOfflineSync = true,
+                draftSyncStatus = DraftSyncStatus.PENDING_SYNC,
+                draftSyncError = notice,
+                snackbarMessage = "Đã lưu hàng đợi đồng bộ tự động.",
+            )
+        }
+    }
+
+    private fun isTransientNetworkError(error: Throwable?): Boolean {
+        val apiError = error as? ApiException ?: return true
+        if (apiError.isNetworkError) return true
+        return apiError.statusCode == 0 || apiError.statusCode == 408 ||
+            apiError.statusCode == 429 || apiError.statusCode >= 500
     }
 
     fun consumeScrollRequest() {
@@ -702,9 +899,70 @@ class InspectionChecklistViewModel(
                 items = nextItems,
                 liveScoring = nextScoring,
                 highlightMissing = if (nextItems.all { it.isAssessed }) false else state.highlightMissing,
+                draftSyncStatus = DraftSyncStatus.DRAFT,
+                draftSyncError = null,
             )
             extraUpdate(updated)
         }
+        viewModelScope.launch {
+            persistCurrentDraft(syncStatusOverride = DraftSyncStatus.DRAFT, syncError = null)
+        }
+    }
+
+    private suspend fun persistCurrentDraft(
+        syncStatusOverride: String? = null,
+        syncError: String? = _uiState.value.draftSyncError,
+    ) {
+        val state = _uiState.value
+        val device = state.device ?: return
+        if (state.submittedRecord != null || state.items.isEmpty()) return
+
+        val statusToSave = syncStatusOverride
+            ?: state.draftSyncStatus?.takeIf { it != DraftSyncStatus.SYNCED }
+            ?: DraftSyncStatus.DRAFT
+        val headline = DeviceUiFormatters.formatModelHeadline(
+            brand = device.deviceModel.brand,
+            modelName = device.deviceModel.modelName,
+            storageCapacity = device.deviceModel.storageCapacity,
+        )
+        val draft = SavedInspectionDraft(
+            summary = InspectionDraftSummary(
+                deviceId = deviceId,
+                clientOfflineId = state.clientOfflineId,
+                receiptCode = device.receiptCode,
+                imei1 = device.imei1,
+                modelHeadline = headline,
+                syncStatus = statusToSave,
+                syncErrorMessage = syncError,
+                syncedRecordId = null,
+                syncedScore = null,
+                syncedGrade = null,
+                assessedCount = state.assessedCount,
+                totalCount = state.totalCount,
+                updatedAtMs = System.currentTimeMillis(),
+            ),
+            deviceSnapshot = device,
+            details = state.items.map { item ->
+                SavedDraftDetail(
+                    criteriaId = item.criterion.criteriaId,
+                    resultStatus = item.resultStatus?.apiValue,
+                    deductedPoints = item.deductedPoints,
+                    suggestedPartId = item.suggestedPart?.partId,
+                    suggestedPart = item.suggestedPart,
+                    note = item.note,
+                    localPhotoPath = item.localPhotoPath,
+                    uploadedImageUrl = item.uploadedImageUrl,
+                )
+            },
+        )
+        draftStore.saveDraft(draft)
+    }
+
+    private fun parseResultStatus(raw: String): InspectionResultStatus? = when (raw.uppercase()) {
+        "PASS" -> InspectionResultStatus.PASS
+        "DEGRADED" -> InspectionResultStatus.DEGRADED
+        "FAIL_REPLACE" -> InspectionResultStatus.FAIL_REPLACE
+        else -> null
     }
 
     private fun computeLiveScoring(
@@ -773,6 +1031,8 @@ class InspectionChecklistViewModel(
         private val deviceId: String,
         private val deviceRepository: DeviceRepository,
         private val inspectionRepository: InspectionRepository,
+        private val draftStore: InspectionDraftStore = InMemoryInspectionDraftStore(),
+        private val syncScheduler: InspectionSyncScheduler = NoOpInspectionSyncScheduler,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -780,6 +1040,8 @@ class InspectionChecklistViewModel(
                 deviceId = deviceId,
                 deviceRepository = deviceRepository,
                 inspectionRepository = inspectionRepository,
+                draftStore = draftStore,
+                syncScheduler = syncScheduler,
             ) as T
         }
     }

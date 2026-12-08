@@ -9,6 +9,8 @@ import com.hienvla05.deviceinspection.data.remote.EnvelopeParser
 import com.hienvla05.deviceinspection.data.remote.InspectionApiService
 import com.hienvla05.deviceinspection.data.remote.NetworkFailoverExecutor
 import com.hienvla05.deviceinspection.data.remote.RetrofitClientFactory
+import com.hienvla05.deviceinspection.data.remote.dto.CompleteRefurbishPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.CompleteRefurbishRequestDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceImageUploadPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.InspectionCriterionDto
 import com.hienvla05.deviceinspection.data.remote.dto.InspectionRecordPayloadDto
@@ -22,14 +24,14 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Kho lưu trữ tạm danh mục tiêu chí và linh kiện theo dòng máy (sẽ mở rộng bằng Room DB ở AND-012).
+ * Bộ nhớ đệm danh mục 25 tiêu chí và linh kiện tương thích theo dòng máy (Room DB ở AND-012).
  */
 interface InspectionCatalogCache {
-    fun getCriteria(): List<InspectionCriterionDto>?
-    fun saveCriteria(items: List<InspectionCriterionDto>)
-    fun getCompatibleParts(modelId: String): List<SparePartItemDto>?
-    fun saveCompatibleParts(modelId: String, items: List<SparePartItemDto>)
-    fun clear()
+    suspend fun getCriteria(): List<InspectionCriterionDto>?
+    suspend fun saveCriteria(items: List<InspectionCriterionDto>)
+    suspend fun getCompatibleParts(modelId: String): List<SparePartItemDto>?
+    suspend fun saveCompatibleParts(modelId: String, items: List<SparePartItemDto>)
+    suspend fun clear()
 }
 
 class InMemoryInspectionCatalogCache : InspectionCatalogCache {
@@ -37,19 +39,19 @@ class InMemoryInspectionCatalogCache : InspectionCatalogCache {
     private var cachedCriteria: List<InspectionCriterionDto>? = null
     private val partsByModel = ConcurrentHashMap<String, List<SparePartItemDto>>()
 
-    override fun getCriteria(): List<InspectionCriterionDto>? = cachedCriteria
+    override suspend fun getCriteria(): List<InspectionCriterionDto>? = cachedCriteria
 
-    override fun saveCriteria(items: List<InspectionCriterionDto>) {
+    override suspend fun saveCriteria(items: List<InspectionCriterionDto>) {
         cachedCriteria = items
     }
 
-    override fun getCompatibleParts(modelId: String): List<SparePartItemDto>? = partsByModel[modelId]
+    override suspend fun getCompatibleParts(modelId: String): List<SparePartItemDto>? = partsByModel[modelId]
 
-    override fun saveCompatibleParts(modelId: String, items: List<SparePartItemDto>) {
+    override suspend fun saveCompatibleParts(modelId: String, items: List<SparePartItemDto>) {
         partsByModel[modelId] = items
     }
 
-    override fun clear() {
+    override suspend fun clear() {
         cachedCriteria = null
         partsByModel.clear()
     }
@@ -75,18 +77,21 @@ class InspectionRepository(
     suspend fun currentBaseUrl(): String = tokenStorage.getBaseUrl()
 
     suspend fun getCriteria(forceRefresh: Boolean = false): Result<List<InspectionCriterionDto>> {
-        if (!forceRefresh) {
-            catalogCache.getCriteria()?.takeIf { it.isNotEmpty() }?.let { cached ->
-                return Result.success(cached)
-            }
+        val cached = catalogCache.getCriteria()?.takeIf { it.isNotEmpty() }
+        if (!forceRefresh && cached != null) {
+            return Result.success(cached)
         }
-        return networkExecutor.execute { api ->
+        val remoteResult = networkExecutor.execute { api ->
             val response = api.listCriteria()
             val payload = EnvelopeParser.unwrapSuccess(response, gson)
             val sorted = payload.items.sortedBy { it.displayOrder }
             catalogCache.saveCriteria(sorted)
             sorted
         }
+        if (remoteResult.isFailure && cached != null) {
+            return Result.success(cached)
+        }
+        return remoteResult
     }
 
     suspend fun getCompatibleParts(
@@ -94,12 +99,15 @@ class InspectionRepository(
         forceRefresh: Boolean = false,
     ): Result<List<SparePartItemDto>> {
         val cleanedModelId = modelId.trim()
-        if (!forceRefresh && cleanedModelId.isNotEmpty()) {
-            catalogCache.getCompatibleParts(cleanedModelId)?.let { cached ->
-                return Result.success(cached)
-            }
+        val cached = if (cleanedModelId.isNotEmpty()) {
+            catalogCache.getCompatibleParts(cleanedModelId)
+        } else {
+            null
         }
-        return networkExecutor.execute { api ->
+        if (!forceRefresh && cached != null) {
+            return Result.success(cached)
+        }
+        val remoteResult = networkExecutor.execute { api ->
             val response = api.listParts(
                 modelId = cleanedModelId.ifEmpty { null },
                 category = null,
@@ -119,6 +127,10 @@ class InspectionRepository(
             }
             sorted
         }
+        if (remoteResult.isFailure && cached != null) {
+            return Result.success(cached)
+        }
+        return remoteResult
     }
 
     suspend fun uploadDefectPhoto(
@@ -160,7 +172,26 @@ class InspectionRepository(
         }
     }
 
-    fun clearCatalogCache() {
+    suspend fun completeRefurbish(
+        recordId: String,
+        replacementIds: List<String>? = null,
+        note: String? = null,
+    ): Result<CompleteRefurbishPayloadDto> {
+        val cleanedIds = replacementIds?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() }
+        val cleanedNote = note?.trim()?.takeIf { it.isNotEmpty() }
+        return networkExecutor.execute { api ->
+            val response = api.completeRefurbish(
+                recordId = recordId,
+                request = CompleteRefurbishRequestDto(
+                    replacementIds = cleanedIds,
+                    note = cleanedNote,
+                ),
+            )
+            EnvelopeParser.unwrapSuccess(response, gson)
+        }
+    }
+
+    suspend fun clearCatalogCache() {
         catalogCache.clear()
     }
 

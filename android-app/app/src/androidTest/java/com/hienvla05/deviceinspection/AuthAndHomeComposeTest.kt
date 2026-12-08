@@ -18,6 +18,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hienvla05.deviceinspection.data.local.db.DraftSyncStatus
+import com.hienvla05.deviceinspection.data.local.db.InspectionDraftSummary
 import com.hienvla05.deviceinspection.data.remote.dto.AuthenticatedUserDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceDetailDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceImageItemDto
@@ -25,7 +27,9 @@ import com.hienvla05.deviceinspection.data.remote.dto.DeviceListItemDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceModelSummaryDto
 import com.hienvla05.deviceinspection.data.remote.dto.HealthPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.InspectionCriterionDto
+import com.hienvla05.deviceinspection.data.remote.dto.MaskedSellerDto
 import com.hienvla05.deviceinspection.data.remote.dto.SparePartItemDto
+import com.hienvla05.deviceinspection.data.remote.dto.WarrantyTicketItemDto
 import com.hienvla05.deviceinspection.data.repository.AuthRepository
 import com.hienvla05.deviceinspection.domain.scoring.InspectionResultStatus
 import com.hienvla05.deviceinspection.domain.scoring.InspectionScoringEngine
@@ -37,9 +41,11 @@ import com.hienvla05.deviceinspection.ui.checklist.InspectionChecklistScreen
 import com.hienvla05.deviceinspection.ui.checklist.InspectionChecklistUiState
 import com.hienvla05.deviceinspection.ui.home.TechnicianHomeScreen
 import com.hienvla05.deviceinspection.ui.queue.InspectionQueueUiState
+import com.hienvla05.deviceinspection.ui.refurbish.RefurbishUiState
 import com.hienvla05.deviceinspection.ui.session.InspectionSessionScreen
 import com.hienvla05.deviceinspection.ui.session.InspectionSessionUiState
 import com.hienvla05.deviceinspection.ui.theme.DeviceInspectionTheme
+import com.hienvla05.deviceinspection.ui.warranty.WarrantyUiState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -59,12 +65,19 @@ class AuthAndHomeComposeTest {
         "PENDING_INSPECTION",
         "INSPECTING",
         "REFURBISHING",
+        "IN_WARRANTY",
+        "RECEIVED",
+        "DIAGNOSING",
+        "REPAIRING",
+        "COMPLETED",
         "FAIL_REPLACE",
         "DEGRADED",
         "REJECTED",
         "OUT_OF_STOCK",
         "LOW_STOCK",
         "suggested_part_id",
+        "client_offline_id",
+        "replaced_by",
         "CK01",
         "CK08",
         "CK25",
@@ -208,6 +221,56 @@ class AuthAndHomeComposeTest {
                 baseMarketPrice = "25000000.00",
             ),
         )
+        val worstCaseRefurbish = worstCaseDevice.copy(
+            deviceId = "dev-ref-worst-01",
+            receiptCode = "REC-20261208-0888",
+            status = "REFURBISHING",
+            latestGrade = "B",
+            latestScore = 88,
+            replacementCount = 2,
+        )
+        val worstCaseWarranty = WarrantyTicketItemDto(
+            ticketId = "wt-worst-01",
+            ticketCode = "WAR-20261208-0099",
+            deviceId = "dev-war-worst-01",
+            receiptCode = "REC-20261208-0777",
+            imei1 = "353912345678999",
+            deviceStatus = "IN_WARRANTY",
+            deviceModel = worstCaseDevice.deviceModel,
+            invoiceId = "inv-worst-01",
+            invoiceCode = "INV-20261208-0099",
+            warrantyMonths = 6,
+            warrantyStartDate = "2026-12-08",
+            warrantyEndDate = "2027-06-08",
+            isWithinWarranty = true,
+            buyer = MaskedSellerDto(
+                customerId = "cus-worst-01",
+                fullName = "Nguyễn Trần Hoàng Minh Quân",
+                customerType = "BUYER",
+                maskedPhoneNumber = "******8910",
+            ),
+            receivedBy = "usr-sales-01",
+            technicianId = null,
+            issueDescription = "Loa ngoài rè khi tăng âm lượng tối đa và cổng sạc lỏng sau 2 tuần sử dụng",
+            ticketStatus = "RECEIVED",
+            createdAt = "2026-12-08T08:00:00Z",
+            allowedNextStatuses = listOf("DIAGNOSING", "REJECTED"),
+        )
+        val offlineDraft = InspectionDraftSummary(
+            deviceId = "dev-draft-01",
+            clientOfflineId = "and-offline-01",
+            receiptCode = "REC-20261208-0555",
+            imei1 = "353912345678555",
+            modelHeadline = "Apple iPhone 15 Pro Max (512GB)",
+            syncStatus = DraftSyncStatus.PENDING_SYNC,
+            syncErrorMessage = null,
+            syncedRecordId = null,
+            syncedScore = null,
+            syncedGrade = null,
+            assessedCount = 25,
+            totalCount = 25,
+            updatedAtMs = 1_796_700_000_000L,
+        )
         var scannerOpened = false
         var startedId: String? = null
 
@@ -236,6 +299,22 @@ class AuthAndHomeComposeTest {
                             totalCount = 1,
                             currentPage = 1,
                             totalPages = 1,
+                            activeDrafts = listOf(offlineDraft),
+                        ),
+                        refurbishUiState = RefurbishUiState(
+                            devices = listOf(worstCaseRefurbish),
+                            totalCount = 1,
+                            currentPage = 1,
+                            totalPages = 1,
+                        ),
+                        warrantyUiState = WarrantyUiState(
+                            tickets = listOf(worstCaseWarranty),
+                            openCount = 1,
+                            unassignedCount = 1,
+                            allTotal = 1,
+                            totalCount = 1,
+                            currentPage = 1,
+                            totalPages = 1,
                         ),
                         onRefreshHealth = {},
                         onLogout = {},
@@ -247,6 +326,7 @@ class AuthAndHomeComposeTest {
             }
         }
 
+        composeRule.onNodeWithText("Phiếu đang lưu trên máy (1)").assertIsDisplayed()
         composeRule.onNodeWithText("IMEI: 353912345678901").assertIsDisplayed()
         composeRule.onNodeWithText("Đủ 4 ảnh góc").assertIsDisplayed()
         composeRule.onNodeWithText("Nhận kiểm định").performClick()
@@ -258,11 +338,13 @@ class AuthAndHomeComposeTest {
 
         composeRule.onNodeWithText("Thay linh kiện").performClick()
         composeRule.onNodeWithText("Thay thế linh kiện").assertIsDisplayed()
-        composeRule.onNodeWithText("Kết nối ổn định", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Xem linh kiện & xác nhận thay").assertIsDisplayed()
         assertNoInternalCodesVisible()
 
         composeRule.onNodeWithText("Bảo hành").performClick()
         composeRule.onNodeWithText("Xử lý bảo hành").assertIsDisplayed()
+        composeRule.onNodeWithText("WAR-20261208-0099").assertIsDisplayed()
+        composeRule.onNodeWithText("Nhận kiểm tra & xử lý").assertIsDisplayed()
         assertNoInternalCodesVisible()
     }
 

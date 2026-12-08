@@ -36,6 +36,7 @@ data class DeviceListItemDto(
     @SerializedName("thumbnail_url") val thumbnailUrl: String? = null,
     @SerializedName("latest_grade") val latestGrade: String? = null,
     @SerializedName("latest_score") val latestScore: Int? = null,
+    @SerializedName("replacement_count") val replacementCount: Int = 0,
     @SerializedName("created_at") val createdAt: String,
     @SerializedName("updated_at") val updatedAt: String,
     @SerializedName("device_model") val deviceModel: DeviceModelSummaryDto,
@@ -81,6 +82,7 @@ data class DeviceDetailDto(
     @SerializedName("device_model") val deviceModel: DeviceModelSummaryDto,
     @SerializedName("images") val images: List<DeviceImageItemDto> = emptyList(),
     @SerializedName("latest_inspection") val latestInspection: DeviceInspectionSummaryDto? = null,
+    @SerializedName("replacements") val replacements: List<DeviceReplacementSummaryDto> = emptyList(),
 )
 
 data class StartInspectionPayloadDto(
