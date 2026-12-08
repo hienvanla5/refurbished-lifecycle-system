@@ -128,7 +128,7 @@ private class InMemoryTokenStorage(
         userState.value = user
     }
 
-    override suspend fun saveBaseUrl(baseUrl: String) {
+    override suspend fun saveBaseUrl(baseUrl: String, isCustomOverride: Boolean) {
         baseUrlState.value = DataStoreTokenStorage.normalizeBaseUrl(baseUrl)
     }
 
@@ -736,5 +736,133 @@ class NetworkAuthUnitTest {
         val health = emulatorRepo.checkBackendHealth()
         assertTrue(health.isSuccess)
         assertEquals(DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL, storage.getBaseUrl())
+    }
+
+    @Test
+    fun test_stale_saved_lan_ip_fails_over_to_current_dev_lan_and_heals_storage() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    {
+                      "success": true,
+                      "code": 200,
+                      "message": "Đăng nhập thành công",
+                      "data": {
+                        "access_token": "jwt.tech.healed",
+                        "token_type": "bearer",
+                        "expires_in": 28800,
+                        "user": {
+                          "user_id": "usr-seed-tech-01",
+                          "username": "technician",
+                          "full_name": "Kỹ thuật viên Kiểm định",
+                          "role": "TECHNICIAN",
+                          "is_active": true
+                        }
+                      }
+                    }
+                    """.trimIndent(),
+                ),
+        )
+
+        val staleLanUrl = "http://192.168.1.8:8000/"
+        val freshLanUrl = "http://192.168.1.127:8000/"
+        val attemptedUrls = mutableListOf<String>()
+        val storage = InMemoryTokenStorage(initialBaseUrl = staleLanUrl)
+        val repo = AuthRepository(
+            tokenStorage = storage,
+            apiServiceFactory = { targetUrl ->
+                attemptedUrls += targetUrl
+                if (targetUrl == staleLanUrl) {
+                    object : StubInspectionApiService() {
+                        override suspend fun login(
+                            request: LoginRequestDto,
+                        ): Response<ApiResponse<LoginTokenPayloadDto>> {
+                            throw ConnectException("Failed to connect to /192.168.1.8:8000")
+                        }
+                    }
+                } else {
+                    RetrofitClientFactory.createApiService(
+                        baseUrl = server.url("/").toString(),
+                        tokenProvider = { storage.getAccessToken() },
+                        enableLogging = false,
+                    )
+                }
+            },
+            isPhysicalDeviceProvider = { true },
+            devLanUrlProvider = { freshLanUrl },
+            isDebugBuildProvider = { true },
+        )
+
+        val loginResult = repo.login("technician", "Tech@123")
+        assertTrue(loginResult.isSuccess)
+        assertEquals(listOf(staleLanUrl, freshLanUrl), attemptedUrls)
+        assertEquals(freshLanUrl, storage.getBaseUrl())
+        assertEquals("jwt.tech.healed", storage.getAccessToken())
+    }
+
+    @Test
+    fun test_non_local_custom_url_does_not_fail_over_to_dev_lan() = runTest {
+        val customUrl = "https://api.example.com/"
+        val attemptedUrls = mutableListOf<String>()
+        val storage = InMemoryTokenStorage(initialBaseUrl = customUrl)
+        val repo = AuthRepository(
+            tokenStorage = storage,
+            apiServiceFactory = { targetUrl ->
+                attemptedUrls += targetUrl
+                object : StubInspectionApiService() {
+                    override suspend fun login(
+                        request: LoginRequestDto,
+                    ): Response<ApiResponse<LoginTokenPayloadDto>> {
+                        throw ConnectException("Failed to connect to api.example.com")
+                    }
+                }
+            },
+            isPhysicalDeviceProvider = { true },
+            devLanUrlProvider = { "http://192.168.1.127:8000/" },
+            isDebugBuildProvider = { true },
+        )
+
+        val loginResult = repo.login("technician", "Tech@123")
+        assertTrue(loginResult.isFailure)
+        assertEquals(listOf(customUrl), attemptedUrls)
+        assertEquals(customUrl, storage.getBaseUrl())
+    }
+
+    @Test
+    fun test_resolve_effective_base_url_upgrades_stale_auto_lan_and_checks_private_ips() {
+        // Khi IP LAN cũ bị lưu tự động (hoặc từ phiên bản trước) và bản build mới phát hiện IP mới -> tự nâng cấp ngay
+        assertEquals(
+            "http://192.168.1.127:8000/",
+            DataStoreTokenStorage.resolveEffectiveBaseUrl(
+                savedUrl = "http://192.168.1.8:8000/",
+                isUserCustomUrl = false,
+                isPhysicalDevice = true,
+                isDebugBuild = true,
+                currentAutoLanUrl = "http://192.168.1.127:8000/",
+                fallbackUrl = "http://192.168.1.127:8000/",
+            ),
+        )
+        // Khi người dùng nhập tay một IP tùy chỉnh (isUserCustomUrl = true) -> tôn trọng địa chỉ đã lưu
+        assertEquals(
+            "http://192.168.1.200:8000/",
+            DataStoreTokenStorage.resolveEffectiveBaseUrl(
+                savedUrl = "http://192.168.1.200:8000/",
+                isUserCustomUrl = true,
+                isPhysicalDevice = true,
+                isDebugBuild = true,
+                currentAutoLanUrl = "http://192.168.1.127:8000/",
+                fallbackUrl = "http://192.168.1.127:8000/",
+            ),
+        )
+        // Kiểm tra bộ lọc URL dev nội bộ (RFC1918 + loopback, chỉ HTTP)
+        assertTrue(DataStoreTokenStorage.isLocalDevServerUrl("http://192.168.1.8:8000/"))
+        assertTrue(DataStoreTokenStorage.isLocalDevServerUrl("http://10.0.5.12:8000/"))
+        assertTrue(DataStoreTokenStorage.isLocalDevServerUrl("http://172.16.0.9:8000/"))
+        assertTrue(DataStoreTokenStorage.isLocalDevServerUrl("http://127.0.0.1:8000/"))
+        assertTrue(!DataStoreTokenStorage.isLocalDevServerUrl("http://172.32.0.1:8000/"))
+        assertTrue(!DataStoreTokenStorage.isLocalDevServerUrl("https://192.168.1.8:8000/"))
+        assertTrue(!DataStoreTokenStorage.isLocalDevServerUrl("https://api.example.com/"))
     }
 }

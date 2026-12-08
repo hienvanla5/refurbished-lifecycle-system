@@ -504,7 +504,7 @@ private class ChecklistFakeTokenStorage(
         tokenState.value = token
         userState.value = user
     }
-    override suspend fun saveBaseUrl(baseUrl: String) {
+    override suspend fun saveBaseUrl(baseUrl: String, isCustomOverride: Boolean) {
         baseUrlState.value = baseUrl
     }
     override suspend fun clearSession() {

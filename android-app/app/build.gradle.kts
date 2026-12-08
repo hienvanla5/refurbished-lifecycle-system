@@ -1,3 +1,5 @@
+import org.gradle.api.provider.ValueSource
+import org.gradle.api.provider.ValueSourceParameters
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Properties
@@ -8,56 +10,66 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-fun detectDevLanApiUrl(): String {
-    val virtualKeywords = listOf(
-        "vmware", "vmnet", "virtual", "vethernet", "hyper-v",
-        "wsl", "docker", "vbox", "loopback", "tap-", "tun", "zerotier", "tailscale",
-    )
-    data class Candidate(val priority: Int, val ipPriority: Int, val ip: String)
-    val candidates = mutableListOf<Candidate>()
+/**
+ * Dùng Gradle ValueSource để IP LAN của máy tính luôn được kiểm tra lại mỗi lần build,
+ * tránh việc Configuration Cache giữ cứng IP cũ khi DHCP đổi địa chỉ Wi-Fi.
+ */
+abstract class DevLanApiUrlValueSource : ValueSource<String, ValueSourceParameters.None> {
+    override fun obtain(): String {
+        val virtualKeywords = listOf(
+            "vmware", "vmnet", "virtual", "vethernet", "hyper-v",
+            "wsl", "docker", "vbox", "loopback", "tap-", "tap ", "tun",
+            "openvpn", "zerotier", "tailscale", "wireguard", "nordlynx",
+            "bluetooth", "radmin", "hamachi",
+        )
+        data class Candidate(val priority: Int, val ipPriority: Int, val ip: String)
+        val candidates = mutableListOf<Candidate>()
 
-    val interfaces = runCatching { NetworkInterface.getNetworkInterfaces() }.getOrNull()
-        ?: return ""
-    while (interfaces.hasMoreElements()) {
-        val nic = interfaces.nextElement()
-        val isUsable = runCatching { nic.isUp && !nic.isLoopback && !nic.isVirtual }.getOrDefault(false)
-        if (!isUsable) continue
-        val label = "${nic.name.orEmpty()} ${nic.displayName.orEmpty()}".lowercase()
-        if (virtualKeywords.any { label.contains(it) }) continue
+        val interfaces = runCatching { NetworkInterface.getNetworkInterfaces() }.getOrNull()
+            ?: return ""
+        while (interfaces.hasMoreElements()) {
+            val nic = interfaces.nextElement()
+            val isUsable = runCatching { nic.isUp && !nic.isLoopback && !nic.isVirtual }.getOrDefault(false)
+            if (!isUsable) continue
+            val label = "${nic.name.orEmpty()} ${nic.displayName.orEmpty()}".lowercase()
+            if (virtualKeywords.any { label.contains(it) }) continue
 
-        val nicPriority = when {
-            label.contains("wlan") || label.contains("wi-fi") || label.contains("wifi") -> 0
-            label.contains("eth") || label.contains("en") || label.contains("ethernet") -> 1
-            else -> 2
-        }
+            val nicPriority = when {
+                label.contains("wlan") || label.contains("wi-fi") || label.contains("wifi") -> 0
+                label.contains("eth") || label.contains("en") || label.contains("ethernet") -> 1
+                else -> 2
+            }
 
-        val addrs = nic.inetAddresses
-        while (addrs.hasMoreElements()) {
-            val addr = addrs.nextElement()
-            if (addr is Inet4Address && !addr.isLoopbackAddress && addr.isSiteLocalAddress) {
-                val host = addr.hostAddress ?: continue
-                val ipPriority = when {
-                    host.startsWith("192.168.") -> 0
-                    host.startsWith("10.") -> 1
-                    else -> 2
+            val addrs = nic.inetAddresses
+            while (addrs.hasMoreElements()) {
+                val addr = addrs.nextElement()
+                if (addr is Inet4Address && !addr.isLoopbackAddress && addr.isSiteLocalAddress) {
+                    val host = addr.hostAddress ?: continue
+                    val ipPriority = when {
+                        host.startsWith("192.168.") -> 0
+                        host.startsWith("10.") -> 1
+                        else -> 2
+                    }
+                    candidates += Candidate(nicPriority, ipPriority, host)
                 }
-                candidates += Candidate(nicPriority, ipPriority, host)
             }
         }
-    }
 
-    val best = candidates.minWithOrNull(compareBy<Candidate> { it.priority }.thenBy { it.ipPriority })
-    return best?.let { "http://${it.ip}:8000/" }.orEmpty()
+        val best = candidates.minWithOrNull(compareBy<Candidate> { it.priority }.thenBy { it.ipPriority })
+        return best?.let { "http://${it.ip}:8000/" }.orEmpty()
+    }
 }
 
 fun resolveConfiguredApiBaseUrl(): String {
-    val localPropertiesFile = rootProject.file("local.properties")
+    val localPropsText = providers.fileContents(
+        rootProject.layout.projectDirectory.file("local.properties"),
+    ).asText.orNull
     val localProps = Properties().apply {
-        if (localPropertiesFile.isFile) {
-            localPropertiesFile.inputStream().use { load(it) }
+        if (!localPropsText.isNullOrBlank()) {
+            load(localPropsText.reader())
         }
     }
-    val raw = (project.findProperty("apiBaseUrl") as String?)
+    val raw = providers.gradleProperty("apiBaseUrl").orNull
         ?: localProps.getProperty("apiBaseUrl")
         ?: "http://10.0.2.2:8000/"
     val trimmed = raw.trim().ifEmpty { "http://10.0.2.2:8000/" }
@@ -93,7 +105,7 @@ android {
 
     buildTypes {
         debug {
-            val detectedLanUrl = detectDevLanApiUrl()
+            val detectedLanUrl = providers.of(DevLanApiUrlValueSource::class) {}.get()
             buildConfigField("String", "DEV_LAN_URL", "\"$detectedLanUrl\"")
         }
         release {
