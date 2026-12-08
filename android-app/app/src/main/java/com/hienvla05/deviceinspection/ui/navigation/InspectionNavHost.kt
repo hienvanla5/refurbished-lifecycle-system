@@ -31,6 +31,7 @@ import com.hienvla05.deviceinspection.ui.checklist.InspectionChecklistScreen
 import com.hienvla05.deviceinspection.ui.checklist.InspectionChecklistViewModel
 import com.hienvla05.deviceinspection.ui.home.TechnicianHomeScreen
 import com.hienvla05.deviceinspection.ui.queue.InspectionQueueViewModel
+import com.hienvla05.deviceinspection.ui.refurbish.RefurbishDetailScreen
 import com.hienvla05.deviceinspection.ui.refurbish.RefurbishViewModel
 import com.hienvla05.deviceinspection.ui.scanner.ImeiScannerScreen
 import com.hienvla05.deviceinspection.ui.scanner.ImeiScannerViewModel
@@ -177,7 +178,10 @@ fun InspectionNavHost(
                 onRefurbishClearSearch = refurbishViewModel::clearSearch,
                 onRefurbishRefresh = refurbishViewModel::refresh,
                 onRefurbishLoadMore = refurbishViewModel::loadNextPage,
-                onOpenRefurbishDevice = refurbishViewModel::openDeviceSheet,
+                onOpenRefurbishDevice = { device ->
+                    refurbishViewModel.openDeviceSheet(device)
+                    navController.navigate(AppRoutes.refurbishDetail(device.deviceId))
+                },
                 onDismissRefurbishSheet = refurbishViewModel::dismissDeviceSheet,
                 onRetryRefurbishDetail = refurbishViewModel::retryLoadActiveDetail,
                 onToggleRefurbishReplacement = refurbishViewModel::toggleReplacementSelection,
@@ -337,6 +341,35 @@ fun InspectionNavHost(
                 onScrollHandled = checklistViewModel::consumeScrollRequest,
                 onSnackbarShown = checklistViewModel::consumeSnackbar,
                 onTransientMessage = checklistViewModel::showTransientMessage,
+            )
+        }
+
+        composable(
+            route = AppRoutes.REFURBISH_DETAIL,
+            arguments = listOf(
+                navArgument(AppRoutes.ARG_DEVICE_ID) { type = NavType.StringType },
+            ),
+        ) { backStackEntry ->
+            val deviceId = backStackEntry.arguments?.getString(AppRoutes.ARG_DEVICE_ID).orEmpty()
+            LaunchedEffect(deviceId) {
+                if (deviceId.isNotBlank()) {
+                    refurbishViewModel.openDeviceById(deviceId)
+                }
+            }
+
+            RefurbishDetailScreen(
+                uiState = refurbishUiState,
+                onNavigateBack = {
+                    refurbishViewModel.dismissDeviceSheet()
+                    navController.popBackStack()
+                },
+                onRetry = refurbishViewModel::retryLoadActiveDetail,
+                onToggleReplacement = refurbishViewModel::toggleReplacementSelection,
+                onCompletionNoteChange = refurbishViewModel::onCompletionNoteChange,
+                onRequestConfirmComplete = refurbishViewModel::requestConfirmComplete,
+                onDismissConfirmDialog = refurbishViewModel::dismissConfirmCompleteDialog,
+                onConfirmComplete = refurbishViewModel::submitCompleteRefurbish,
+                onSnackbarShown = refurbishViewModel::consumeSnackbar,
             )
         }
     }

@@ -337,8 +337,8 @@ class AuthAndHomeComposeTest {
         assertEquals(true, scannerOpened)
 
         composeRule.onNodeWithText("Thay linh kiện").performClick()
-        composeRule.onNodeWithText("Thay thế linh kiện").assertIsDisplayed()
-        composeRule.onNodeWithText("Xem linh kiện & xác nhận thay").assertIsDisplayed()
+        composeRule.onNodeWithText("Cần thay 2 linh kiện").assertIsDisplayed()
+        composeRule.onNodeWithText("Xác nhận thay linh kiện").assertIsDisplayed()
         assertNoInternalCodesVisible()
 
         composeRule.onNodeWithText("Bảo hành").performClick()

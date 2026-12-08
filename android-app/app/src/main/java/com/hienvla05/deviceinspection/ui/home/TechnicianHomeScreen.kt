@@ -340,12 +340,14 @@ fun TechnicianHomeScreen(
                     )
                     1 -> RefurbishTabContent(
                         uiState = refurbishUiState,
+                        isOfflineSession = uiState.isOfflineSession,
                         onSearchQueryChange = onRefurbishSearchChange,
                         onSubmitSearch = onRefurbishSubmitSearch,
                         onClearSearch = onRefurbishClearSearch,
                         onRefresh = onRefurbishRefresh,
                         onLoadMore = onRefurbishLoadMore,
                         onOpenDevice = onOpenRefurbishDevice,
+                        onCopiedNotice = { localNotice = it },
                         onDismissSheet = onDismissRefurbishSheet,
                         onRetryDetail = onRetryRefurbishDetail,
                         onToggleReplacement = onToggleRefurbishReplacement,
@@ -409,7 +411,7 @@ private fun tabBadgeCount(
     warrantyUiState: WarrantyUiState,
 ): Int = when (index) {
     0 -> queueUiState.pendingSyncDraftCount
-    1 -> refurbishUiState.totalCount
+    1 -> refurbishUiState.actionableCount
     else -> warrantyUiState.openCount
 }
 

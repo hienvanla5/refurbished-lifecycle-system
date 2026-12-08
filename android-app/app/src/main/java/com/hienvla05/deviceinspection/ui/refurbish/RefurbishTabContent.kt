@@ -15,84 +15,77 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.TabletAndroid
 import androidx.compose.material.icons.outlined.Verified
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
-import com.hienvla05.deviceinspection.data.remote.dto.CompleteRefurbishPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceListItemDto
-import com.hienvla05.deviceinspection.data.remote.dto.DeviceReplacementSummaryDto
 import com.hienvla05.deviceinspection.data.repository.DeviceRepository
 import com.hienvla05.deviceinspection.ui.common.DeviceUiFormatters
-import com.hienvla05.deviceinspection.ui.theme.LocalSemanticColors
+import com.hienvla05.deviceinspection.ui.common.OfflineBannerStrip
+import com.hienvla05.deviceinspection.ui.common.SemanticStatusPill
+import com.hienvla05.deviceinspection.ui.common.SemanticTone
+import com.hienvla05.deviceinspection.ui.common.copyTextToClipboard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RefurbishTabContent(
     uiState: RefurbishUiState,
+    isOfflineSession: Boolean = false,
     onSearchQueryChange: (String) -> Unit,
     onSubmitSearch: () -> Unit,
     onClearSearch: () -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenDevice: (DeviceListItemDto) -> Unit,
-    onDismissSheet: () -> Unit,
-    onRetryDetail: () -> Unit,
-    onToggleReplacement: (String) -> Unit,
-    onCompletionNoteChange: (String) -> Unit,
-    onRequestConfirmComplete: () -> Unit,
-    onDismissConfirmDialog: () -> Unit,
-    onConfirmComplete: () -> Unit,
+    onCopiedNotice: (String) -> Unit = {},
+    // Giữ tham số mặc định để tương thích ngược với caller cũ
+    onDismissSheet: () -> Unit = {},
+    onRetryDetail: () -> Unit = {},
+    onToggleReplacement: (String) -> Unit = {},
+    onCompletionNoteChange: (String) -> Unit = {},
+    onRequestConfirmComplete: () -> Unit = {},
+    onDismissConfirmDialog: () -> Unit = {},
+    onConfirmComplete: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -101,32 +94,13 @@ fun RefurbishTabContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Thay thế linh kiện",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = if (uiState.totalCount > 0) {
-                            "${uiState.totalCount} thiết bị đã duyệt xuất linh kiện"
-                        } else {
-                            "Xác nhận lắp đặt hoàn tất để tính lại điểm máy"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            if (isOfflineSession) {
+                OfflineBannerStrip(
+                    message = "Đang ngoại tuyến · Kết nối mạng để cập nhật tiến độ thay linh kiện.",
+                )
             }
 
             OutlinedTextField(
@@ -136,7 +110,7 @@ fun RefurbishTabContent(
                 singleLine = true,
                 placeholder = {
                     Text(
-                        text = "Tìm IMEI, Serial hoặc mã phiếu...",
+                        text = "Tìm IMEI, Serial, mã phiếu...",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -187,7 +161,7 @@ fun RefurbishTabContent(
                         ) {
                             CircularProgressIndicator()
                             Text(
-                                text = "Đang tải danh sách máy cần thay linh kiện...",
+                                text = "Đang tải danh sách máy thay linh kiện...",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -237,8 +211,10 @@ fun RefurbishTabContent(
                         items(uiState.devices, key = { it.deviceId }) { device ->
                             RefurbishDeviceCard(
                                 device = device,
+                                progress = uiState.progressByDeviceId[device.deviceId],
                                 apiBaseUrl = uiState.apiBaseUrl,
                                 onOpen = { onOpenDevice(device) },
+                                onCopiedNotice = onCopiedNotice,
                             )
                         }
                         if (uiState.currentPage < uiState.totalPages) {
@@ -269,69 +245,46 @@ fun RefurbishTabContent(
             }
         }
     }
-
-    if (uiState.activeDeviceSummary != null) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = onDismissSheet,
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
-        ) {
-            RefurbishDetailSheetBody(
-                uiState = uiState,
-                onRetry = onRetryDetail,
-                onToggleReplacement = onToggleReplacement,
-                onNoteChange = onCompletionNoteChange,
-                onRequestConfirm = onRequestConfirmComplete,
-                onClose = onDismissSheet,
-            )
-        }
-    }
-
-    if (uiState.showConfirmCompleteDialog) {
-        val selectedCount = uiState.selectedReplacementIds.size
-        AlertDialog(
-            onDismissRequest = onDismissConfirmDialog,
-            title = { Text("Xác nhận đã thay xong linh kiện?") },
-            text = {
-                Text(
-                    "Hệ thống sẽ ghi nhận bạn đã hoàn tất lắp đặt $selectedCount linh kiện và tự động tính lại điểm sức khỏe, phân hạng của thiết bị.",
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = onConfirmComplete,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text("Xác nhận hoàn tất")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = onDismissConfirmDialog,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text("Kiểm tra lại")
-                }
-            },
-        )
-    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RefurbishDeviceCard(
     device: DeviceListItemDto,
+    progress: RefurbishDeviceProgress?,
     apiBaseUrl: String,
     onOpen: () -> Unit,
+    onCopiedNotice: (String) -> Unit,
 ) {
-    val semanticColors = LocalSemanticColors.current
+    val context = LocalContext.current
     val headline = DeviceUiFormatters.formatModelHeadline(
         brand = device.deviceModel.brand,
         modelName = device.deviceModel.modelName,
         storageCapacity = device.deviceModel.storageCapacity,
     )
     val thumbUrl = DeviceRepository.resolveMediaUrl(apiBaseUrl, device.thumbnailUrl)
+    val fallbackIcon = if (device.deviceModel.deviceType.equals("TABLET", ignoreCase = true)) {
+        Icons.Outlined.TabletAndroid
+    } else {
+        Icons.Outlined.Smartphone
+    }
+
+    val localizedColor = DeviceUiFormatters.localizeColorName(device.color)
+    val secondaryMeta = buildList {
+        add(device.receiptCode)
+        if (localizedColor.isNotEmpty()) add(localizedColor)
+    }.joinToString(" · ")
+
+    val isAllCompleted = progress?.isAllCompleted == true
+    val totalParts = progress?.totalReplacements ?: device.replacementCount
+    val pendingParts = progress?.pendingReplacements ?: device.replacementCount
+    val effectiveScore = progress?.latestScore ?: device.latestScore
+    val effectiveGrade = progress?.latestGrade ?: device.latestGrade
+    val gradeCapHint = DeviceUiFormatters.gradeCapExplanationVi(
+        score = effectiveScore,
+        grade = effectiveGrade,
+        hasReplacements = totalParts > 0,
+    )
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -341,7 +294,7 @@ private fun RefurbishDeviceCard(
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -361,14 +314,26 @@ private fun RefurbishDeviceCard(
                             contentDescription = headline,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
+                            loading = {
+                                Icon(
+                                    imageVector = fallbackIcon,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            },
+                            error = {
+                                Icon(
+                                    imageVector = fallbackIcon,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                            },
                         )
                     } else {
                         Icon(
-                            imageVector = if (device.deviceModel.deviceType == "TABLET") {
-                                Icons.Outlined.TabletAndroid
-                            } else {
-                                Icons.Outlined.Smartphone
-                            },
+                            imageVector = fallbackIcon,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(28.dp),
@@ -388,455 +353,120 @@ private fun RefurbishDeviceCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "IMEI: ${device.imei1}",
+                        text = secondaryMeta,
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = FontFamily.Monospace,
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        text = device.receiptCode,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                copyTextToClipboard(context, "IMEI", device.imei1)
+                                onCopiedNotice("Đã sao chép IMEI ${device.imei1}")
+                            }
+                            .padding(vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "IMEI: ${device.imei1}",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.ContentCopy,
+                            contentDescription = "Sao chép IMEI",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
                 }
             }
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Surface(
-                    color = semanticColors.warningContainer,
-                    shape = RoundedCornerShape(8.dp),
-                ) {
-                    Text(
-                        text = if (device.replacementCount > 0) {
-                            "${device.replacementCount} linh kiện đã xuất kho"
-                        } else {
-                            "Đang thay linh kiện"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = semanticColors.onWarningContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
-                }
-                if (device.latestScore != null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(8.dp),
-                    ) {
-                        val gradeText = DeviceUiFormatters.gradeShortLabel(device.latestGrade)
-                        Text(
-                            text = "${device.latestScore}/100 · $gradeText",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        )
-                    }
-                }
-            }
-
-            Button(
-                onClick = onOpen,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Build,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Xem linh kiện & xác nhận thay")
-            }
-        }
-    }
-}
-
-@Composable
-private fun RefurbishDetailSheetBody(
-    uiState: RefurbishUiState,
-    onRetry: () -> Unit,
-    onToggleReplacement: (String) -> Unit,
-    onNoteChange: (String) -> Unit,
-    onRequestConfirm: () -> Unit,
-    onClose: () -> Unit,
-) {
-    val summary = uiState.activeDeviceSummary ?: return
-    val headline = DeviceUiFormatters.formatModelHeadline(
-        brand = summary.deviceModel.brand,
-        modelName = summary.deviceModel.modelName,
-        storageCapacity = summary.deviceModel.storageCapacity,
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .navigationBarsPadding()
-            .imePadding()
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = headline,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = "${summary.receiptCode} · IMEI ${summary.imei1}",
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        uiState.completionResult?.let { result ->
-            RefurbishCompletionResultCard(result = result)
-        }
-
-        when {
-            uiState.isLoadingDetail -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 28.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        CircularProgressIndicator()
-                        Text(
-                            text = "Đang tải danh sách linh kiện đã xuất kho...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            uiState.detailErrorMessage != null -> {
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            text = uiState.detailErrorMessage,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                        OutlinedButton(
-                            onClick = onRetry,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text("Thử lại")
-                        }
-                    }
-                }
-            }
-            else -> {
-                val replacements = uiState.activeReplacements
-                val pending = uiState.pendingReplacements
-                val inspection = uiState.activeDeviceDetail?.latestInspection
-
-                if (inspection != null && uiState.completionResult == null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "Điểm hiện tại",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = "${inspection.overallScore}/100 · ${DeviceUiFormatters.gradeLabel(inspection.overallGrade)}",
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFeatureSettings = "tnum",
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
-
-                Text(
-                    text = "Linh kiện đã duyệt xuất kho (${uiState.completedReplacements.size}/${replacements.size} xong)",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-
-                if (replacements.isEmpty()) {
-                    Text(
-                        text = "Chưa có dòng linh kiện xuất kho nào gắn với hồ sơ này.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (progress != null && progress.isAllCompleted) {
+                    SemanticStatusPill(
+                        text = "Đã lắp xong ${progress.completedReplacements}/${progress.totalReplacements} · Chờ khóa",
+                        tone = SemanticTone.SUCCESS,
+                        icon = Icons.Outlined.Verified,
                     )
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        replacements.forEach { rep ->
-                            ReplacementPartChecklistRow(
-                                item = rep,
-                                isSelected = rep.replacementId in uiState.selectedReplacementIds,
-                                enabled = !rep.isCompleted && !uiState.isSubmittingCompletion,
-                                onToggle = { onToggleReplacement(rep.replacementId) },
-                            )
-                        }
+                    val label = if (pendingParts > 0) {
+                        "Cần thay $pendingParts linh kiện"
+                    } else {
+                        "Đang thay linh kiện"
                     }
-                }
-
-                if (pending.isNotEmpty()) {
-                    HorizontalDivider()
-                    OutlinedTextField(
-                        value = uiState.completionNote,
-                        onValueChange = onNoteChange,
-                        label = { Text("Ghi chú nghiệm thu sau thay (tùy chọn)") },
-                        placeholder = { Text("Ví dụ: Đã thay pin mới, đo sạc ổn định 100%") },
-                        minLines = 2,
-                        maxLines = 4,
-                        enabled = !uiState.isSubmittingCompletion,
-                        modifier = Modifier.fillMaxWidth(),
+                    SemanticStatusPill(
+                        text = label,
+                        tone = SemanticTone.WARNING,
                     )
-
-                    Button(
-                        onClick = onRequestConfirm,
-                        enabled = !uiState.isSubmittingCompletion && uiState.selectedReplacementIds.isNotEmpty(),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp),
-                    ) {
-                        if (uiState.isSubmittingCompletion) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Đang xác nhận hoàn tất...")
-                        } else {
-                            Icon(
-                                imageVector = Icons.Outlined.CheckCircleOutline,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Xác nhận đã thay xong (${uiState.selectedReplacementIds.size})")
-                        }
-                    }
-                } else if (replacements.isNotEmpty() && uiState.completionResult == null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Verified,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                            Text(
-                                text = "Toàn bộ linh kiện đã xác nhận thay xong. Chờ Quản trị viên chốt giá và khóa hồ sơ.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                    }
                 }
 
-                FilledTonalButton(
-                    onClick = onClose,
+                if (effectiveScore != null) {
+                    val gradeText = DeviceUiFormatters.gradeShortLabel(effectiveGrade)
+                    SemanticStatusPill(
+                        text = "$effectiveScore/100 · $gradeText",
+                        tone = SemanticTone.INFO,
+                    )
+                }
+            }
+
+            if (gradeCapHint != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = gradeCapHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (isAllCompleted) {
+                OutlinedButton(
+                    onClick = onOpen,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp),
                 ) {
-                    Text("Đóng")
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-    }
-}
-
-@Composable
-private fun ReplacementPartChecklistRow(
-    item: DeviceReplacementSummaryDto,
-    isSelected: Boolean,
-    enabled: Boolean,
-    onToggle: () -> Unit,
-) {
-    val borderColor = when {
-        item.isCompleted -> MaterialTheme.colorScheme.primary
-        isSelected -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.outlineVariant
-    }
-
-    Surface(
-        color = if (item.isCompleted) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, borderColor),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onToggle),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (item.isCompleted) {
-                Box(
-                    modifier = Modifier.size(48.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.CheckCircle,
-                        contentDescription = "Đã thay xong",
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
+                    Text("Xem chi tiết")
                 }
             } else {
-                Checkbox(
-                    checked = isSelected,
-                    onCheckedChange = { onToggle() },
-                    enabled = enabled,
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = item.partName,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                Button(
+                    onClick = onOpen,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
                 ) {
-                    Text(
-                        text = "${item.partCode} · SL: ${item.quantity}",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Icon(
+                        imageVector = Icons.Outlined.Build,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
                     )
-                    Text(
-                        text = DeviceUiFormatters.formatVnd(item.unitCostSnapshot),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Xác nhận thay linh kiện")
                 }
-                Text(
-                    text = if (item.isCompleted) {
-                        val byName = item.replacedByName?.takeIf { it.isNotBlank() } ?: "Kỹ thuật viên"
-                        "Đã lắp xong · $byName"
-                    } else {
-                        "Chờ xác nhận lắp đặt hoàn tất"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (item.isCompleted) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
             }
-        }
-    }
-}
-
-@Composable
-private fun RefurbishCompletionResultCard(result: CompleteRefurbishPayloadDto) {
-    Surface(
-        color = MaterialTheme.colorScheme.primaryContainer,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Verified,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                Text(
-                    text = if (result.readyForLock) {
-                        "Hoàn tất thay thế — Sẵn sàng khóa hồ sơ"
-                    } else {
-                        "Đã cập nhật tiến độ thay linh kiện"
-                    },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
-            val scoreDelta = if (result.restoredPoints > 0) " (+${result.restoredPoints} điểm)" else ""
-            Text(
-                text = "Điểm sức khỏe: ${result.previousOverallScore} → ${result.overallScore}/100$scoreDelta · ${DeviceUiFormatters.gradeLabel(result.overallGrade)}",
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontFeatureSettings = "tnum",
-                ),
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-            Text(
-                text = if (result.readyForLock) {
-                    "Quản trị viên đã có thể chốt giá bán lẻ và khóa hồ sơ cấp tem QR."
-                } else {
-                    "Đã xác nhận ${result.completedReplacements}/${result.totalReplacements} linh kiện, còn ${result.pendingReplacements} linh kiện đang chờ."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
         }
     }
 }
