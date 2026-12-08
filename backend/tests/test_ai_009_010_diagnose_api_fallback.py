@@ -44,6 +44,8 @@ from app.services.ai_tools import (
 from app.services.llm_client import (
     BaseLLMClient,
     GeminiKeepAliveLLMClient,
+    OpenAILLMClient,
+    clear_shared_llm_clients,
     create_llm_client,
 )
 
@@ -921,6 +923,12 @@ def test_ai_009_openai_compatible_gateway_deepseek_v4_1_flash_1017(
             LLM_TIMEOUT_SECONDS=5.0,
         )
 
+        c1 = create_llm_client(gateway_cfg)
+        c2 = create_llm_client(gateway_cfg)
+        assert isinstance(c1, OpenAILLMClient)
+        assert isinstance(c2, OpenAILLMClient)
+        assert c1._get_client() is c2._get_client()
+
         app.dependency_overrides[get_ai_llm_client_factory] = lambda: (
             lambda: create_llm_client(gateway_cfg)
         )
@@ -937,6 +945,7 @@ def test_ai_009_openai_compatible_gateway_deepseek_v4_1_flash_1017(
             )
         finally:
             app.dependency_overrides.pop(get_ai_llm_client_factory, None)
+            clear_shared_llm_clients()
 
     assert res.status_code == 200
     data = res.json()["data"]
@@ -951,12 +960,14 @@ def test_ai_009_openai_compatible_gateway_deepseek_v4_1_flash_1017(
     assert "HẾT HÀNG" in data["diagnosis_text"]
 
     # Xác minh gọi đúng /v1/chat/completions với Bearer sk-xapikey-abc, gửi thinking=disabled
-    # ở lần đầu -> tự retry bỏ thinking khi bị 400 -> bảo toàn reasoning_content sang Turn 2.
+    # & parallel_tool_calls=False ở lần đầu -> tự retry bỏ khi bị 400 -> giữ reasoning_content.
     assert captured[0]["path"] == "/v1/chat/completions"
     assert captured[0]["auth"] == "Bearer sk-xapikey-abc"
     assert captured[0]["payload"]["model"] == "deepseek-v4.1-flash-1017"
     assert captured[0]["payload"]["thinking"] == {"type": "disabled"}
+    assert captured[0]["payload"]["parallel_tool_calls"] is False
     assert "thinking" not in captured[1]["payload"]
+    assert "parallel_tool_calls" not in captured[1]["payload"]
     assistant_msg = [
         m for m in captured[-1]["payload"]["messages"] if m.get("role") == "assistant"
     ][0]

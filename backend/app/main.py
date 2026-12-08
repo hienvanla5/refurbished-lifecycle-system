@@ -1,3 +1,6 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -8,6 +11,15 @@ from app.core.config import settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import setup_logging
 from app.schemas.common import ApiResponse, HealthPayload, success_response
+from app.services.llm_client import clear_shared_llm_clients
+
+
+@asynccontextmanager
+async def _app_lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    try:
+        yield
+    finally:
+        clear_shared_llm_clients()
 
 
 def create_app() -> FastAPI:
@@ -19,6 +31,7 @@ def create_app() -> FastAPI:
         description="API Hệ thống quản lý kiểm định và truy xuất vòng đời thiết bị điện tử cũ",
         version=settings.APP_VERSION,
         responses=STANDARD_ERROR_RESPONSES,
+        lifespan=_app_lifespan,
     )
 
     application.add_middleware(

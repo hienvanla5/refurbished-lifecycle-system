@@ -170,7 +170,7 @@ class CompatibleSparePartRecord(BaseModel):
 
     def to_tool_dict(self) -> dict[str, Any]:
         """Xuất dict chuẩn JSON (Bảng 3.9) phục vụ trả về cho LLM Function Calling."""
-        return {
+        payload: dict[str, Any] = {
             "part_id": self.part_id,
             "part_code": self.part_code,
             "part_name": self.part_name,
@@ -179,12 +179,12 @@ class CompatibleSparePartRecord(BaseModel):
             "unit_price": float(self.unit_price),
             "technical_note": self.technical_note or "",
             "out_of_stock_warning": self.out_of_stock_warning,
-            "stock_warning": (
-                "HẾT HÀNG (stock_quantity = 0) — cần báo quản lý nhập bổ sung"
-                if self.out_of_stock_warning
-                else None
-            ),
         }
+        if self.out_of_stock_warning:
+            payload["stock_warning"] = (
+                "HẾT HÀNG (stock_quantity = 0) — cần báo quản lý nhập bổ sung"
+            )
+        return payload
 
 
 class SearchCompatibleSparePartsOutput(BaseModel):

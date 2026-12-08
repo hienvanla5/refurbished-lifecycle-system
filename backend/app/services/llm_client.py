@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import threading
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
@@ -24,6 +25,33 @@ from app.schemas.ai import (
 
 MAX_LLM_TIMEOUT_SECONDS = 5.0
 MIN_REMAINING_BUDGET_SECONDS = 0.05
+
+_SHARED_OPENAI_CLIENTS_LOCK = threading.Lock()
+_SHARED_OPENAI_CLIENTS: dict[tuple[str, str | None], OpenAI] = {}
+
+
+def _get_shared_openai_client(api_key: str, base_url: str | None) -> OpenAI:
+    """Tái sử dụng pool kết nối TCP/TLS keep-alive của OpenAI SDK giữa các request."""
+    cache_key = (api_key, base_url)
+    with _SHARED_OPENAI_CLIENTS_LOCK:
+        client = _SHARED_OPENAI_CLIENTS.get(cache_key)
+        if client is None:
+            client = OpenAI(
+                api_key=api_key,
+                timeout=MAX_LLM_TIMEOUT_SECONDS,
+                max_retries=0,
+                base_url=base_url,
+            )
+            _SHARED_OPENAI_CLIENTS[cache_key] = client
+        return client
+
+
+def clear_shared_llm_clients() -> None:
+    """Đóng toàn bộ pool kết nối dùng chung (dùng cho shutdown hoặc cleanup test)."""
+    with _SHARED_OPENAI_CLIENTS_LOCK:
+        for client in _SHARED_OPENAI_CLIENTS.values():
+            client.close()
+        _SHARED_OPENAI_CLIENTS.clear()
 
 
 class LLMClientError(Exception):
@@ -455,6 +483,7 @@ class OpenAILLMClient(BaseLLMClient):
         temperature: float = 0.2,
         base_url: str | None = None,
         disable_thinking: bool = True,
+        reuse_connection_pool: bool = False,
     ) -> None:
         super().__init__(
             api_key=api_key,
@@ -465,9 +494,12 @@ class OpenAILLMClient(BaseLLMClient):
         )
         self._base_url = base_url.strip() if base_url and base_url.strip() else None
         self.disable_thinking = bool(disable_thinking)
+        self._reuse_connection_pool = bool(reuse_connection_pool)
         self._client: OpenAI | None = None
 
     def _get_client(self) -> OpenAI:
+        if self._reuse_connection_pool:
+            return _get_shared_openai_client(self.api_key, self._base_url)
         if self._client is None:
             self._client = OpenAI(
                 api_key=self.api_key,
@@ -527,8 +559,15 @@ class OpenAILLMClient(BaseLLMClient):
             return "required"
         return "auto"
 
-    def _should_send_disable_thinking(self) -> bool:
-        return self.disable_thinking and "deepseek" in self.model.lower()
+    def _build_disable_thinking_extra_body(self) -> dict[str, Any] | None:
+        if not self.disable_thinking:
+            return None
+        lower_model = self.model.lower()
+        if "deepseek" in lower_model:
+            return {"thinking": {"type": "disabled"}}
+        if "qwen" in lower_model:
+            return {"enable_thinking": False, "thinking": {"type": "disabled"}}
+        return None
 
     def _request_completion(
         self,
@@ -543,14 +582,15 @@ class OpenAILLMClient(BaseLLMClient):
         except APITimeoutError as exc:
             raise LLMTimeoutError(self.provider, str(exc)) from exc
         except APIStatusError as exc:
-            # Nếu gateway trung gian từ chối trường extra_body.thinking (HTTP 400/422),
-            # tự động thử lại ngay 1 lần không kèm extra_body trong phần deadline còn lại.
+            # Nếu gateway trung gian từ chối extra_body/parallel_tool_calls (HTTP 400/422),
+            # tự động thử lại ngay 1 lần với tập tham số OpenAI tối giản trong deadline còn lại.
+            optional_keys = {"extra_body", "parallel_tool_calls"}
             if (
                 exc.status_code in (400, 422)
-                and "extra_body" in kwargs
+                and any(key in kwargs for key in optional_keys)
                 and active_deadline.remaining_seconds() > MIN_REMAINING_BUDGET_SECONDS
             ):
-                retry_kwargs = {k: v for k, v in kwargs.items() if k != "extra_body"}
+                retry_kwargs = {k: v for k, v in kwargs.items() if k not in optional_keys}
                 return self._request_completion(retry_kwargs, active_deadline)
             raise LLMUpstreamError(self.provider, exc.status_code, str(exc)) from exc
         except APIConnectionError as exc:
@@ -583,8 +623,11 @@ class OpenAILLMClient(BaseLLMClient):
         if tools:
             kwargs["tools"] = [tool.to_openai_schema() for tool in tools]
             kwargs["tool_choice"] = self._build_tool_choice(tools, tool_mode)
-        if self._should_send_disable_thinking():
-            kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
+            if tool_mode == "any":
+                kwargs["parallel_tool_calls"] = False
+        extra_body = self._build_disable_thinking_extra_body()
+        if extra_body is not None:
+            kwargs["extra_body"] = extra_body
 
         completion = self._request_completion(kwargs, active_deadline)
 
@@ -695,5 +738,6 @@ def create_llm_client(
             temperature=resolved_temperature,
             base_url=base_url if base_url is not None else cfg.OPENAI_API_BASE_URL,
             disable_thinking=resolved_disable_thinking,
+            reuse_connection_pool=True,
         )
     raise ValueError(f"LLM provider không được hỗ trợ: {target_provider}")
