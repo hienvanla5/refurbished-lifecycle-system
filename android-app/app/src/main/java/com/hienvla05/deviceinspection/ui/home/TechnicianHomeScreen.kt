@@ -1,20 +1,23 @@
 package com.hienvla05.deviceinspection.ui.home
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.automirrored.filled.FactCheck
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.Handyman
 import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,10 +39,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceListItemDto
@@ -60,12 +69,11 @@ private val TECH_TAB_LABELS = listOf(
     "Bảo hành",
 )
 
-private fun formatRoleLabel(role: String?): String = when (role) {
-    "TECHNICIAN" -> "Kỹ thuật viên"
-    "ADMIN" -> "Quản trị viên"
-    "SALESPERSON" -> "Nhân viên kinh doanh"
-    else -> "Kỹ thuật viên"
-}
+private val TECH_TOP_BAR_TITLES = listOf(
+    "Hàng đợi kiểm định",
+    "Thay linh kiện",
+    "Bảo hành",
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,7 +82,7 @@ fun TechnicianHomeScreen(
     queueUiState: InspectionQueueUiState = InspectionQueueUiState(),
     refurbishUiState: RefurbishUiState = RefurbishUiState(),
     warrantyUiState: WarrantyUiState = WarrantyUiState(),
-    onRefreshHealth: () -> Unit,
+    onRefreshHealth: () -> Unit = {},
     onLogout: () -> Unit,
     onSnackbarShown: () -> Unit,
     onTabSelected: (Int) -> Unit = {},
@@ -124,18 +132,21 @@ fun TechnicianHomeScreen(
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var showProfileSheet by rememberSaveable { mutableStateOf(false) }
+    var showLogoutConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var localNotice by remember { mutableStateOf<String?>(null) }
     val user = uiState.authenticatedUser
-    val displayName = user?.fullName?.takeIf { it.isNotBlank() }
-        ?: user?.username?.takeIf { it.isNotBlank() }
-        ?: "Kỹ thuật viên"
-    val roleSummary = if (!user?.username.isNullOrBlank()) {
-        "${formatRoleLabel(user?.role)} · @${user?.username}"
-    } else {
-        formatRoleLabel(user?.role)
-    }
 
     LaunchedEffect(selectedTab) {
         onTabSelected(selectedTab)
+    }
+
+    LaunchedEffect(localNotice) {
+        val msg = localNotice
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            localNotice = null
+        }
     }
 
     LaunchedEffect(uiState.snackbarMessage) {
@@ -182,52 +193,41 @@ fun TechnicianHomeScreen(
                         containerColor = MaterialTheme.colorScheme.surface,
                     ),
                     title = {
-                        Column {
-                            Text(
-                                text = displayName,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = roleSummary,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        Text(
+                            text = TECH_TOP_BAR_TITLES.getOrElse(selectedTab) { "Hàng đợi kiểm định" },
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     },
                     actions = {
                         IconButton(
                             onClick = {
                                 onRefreshHealth()
-                                when (selectedTab) {
-                                    0 -> onQueueRefresh()
-                                    1 -> onRefurbishRefresh()
-                                    else -> onWarrantyRefresh()
-                                }
+                                showProfileSheet = true
                             },
-                            modifier = Modifier.size(48.dp),
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .size(48.dp)
+                                .semantics { contentDescription = "Hồ sơ tài khoản" },
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Refresh,
-                                contentDescription = when (selectedTab) {
-                                    0 -> "Làm mới hàng đợi"
-                                    1 -> "Làm mới danh sách thay linh kiện"
-                                    else -> "Làm mới phiếu bảo hành"
-                                },
-                            )
-                        }
-                        IconButton(
-                            onClick = onLogout,
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.Logout,
-                                contentDescription = "Đăng xuất",
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = buildAvatarInitials(user),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     },
                 )
@@ -236,6 +236,7 @@ fun TechnicianHomeScreen(
                 if (!useNavigationRail) {
                     NavigationBar {
                         TECH_TAB_LABELS.forEachIndexed { index, label ->
+                            val isSelected = selectedTab == index
                             val badgeCount = tabBadgeCount(
                                 index = index,
                                 queueUiState = queueUiState,
@@ -243,9 +244,15 @@ fun TechnicianHomeScreen(
                                 warrantyUiState = warrantyUiState,
                             )
                             NavigationBarItem(
-                                selected = selectedTab == index,
+                                selected = isSelected,
                                 onClick = { selectedTab = index },
-                                icon = { TabIconWithBadge(index = index, badgeCount = badgeCount) },
+                                icon = {
+                                    TabIconWithBadge(
+                                        index = index,
+                                        selected = isSelected,
+                                        badgeCount = badgeCount,
+                                    )
+                                },
                                 label = {
                                     Text(
                                         text = label,
@@ -262,6 +269,8 @@ fun TechnicianHomeScreen(
                 if (selectedTab == 0) {
                     FloatingActionButton(
                         onClick = onOpenScanner,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.QrCodeScanner,
@@ -280,6 +289,7 @@ fun TechnicianHomeScreen(
                 if (useNavigationRail) {
                     NavigationRail(modifier = Modifier.fillMaxHeight()) {
                         TECH_TAB_LABELS.forEachIndexed { index, label ->
+                            val isSelected = selectedTab == index
                             val badgeCount = tabBadgeCount(
                                 index = index,
                                 queueUiState = queueUiState,
@@ -287,9 +297,15 @@ fun TechnicianHomeScreen(
                                 warrantyUiState = warrantyUiState,
                             )
                             NavigationRailItem(
-                                selected = selectedTab == index,
+                                selected = isSelected,
                                 onClick = { selectedTab = index },
-                                icon = { TabIconWithBadge(index = index, badgeCount = badgeCount) },
+                                icon = {
+                                    TabIconWithBadge(
+                                        index = index,
+                                        selected = isSelected,
+                                        badgeCount = badgeCount,
+                                    )
+                                },
                                 label = {
                                     Text(
                                         text = label,
@@ -364,6 +380,25 @@ fun TechnicianHomeScreen(
             }
         }
     }
+
+    if (showProfileSheet) {
+        TechnicianProfileSheet(
+            user = user,
+            isOfflineSession = uiState.isOfflineSession,
+            showLogoutConfirmDialog = showLogoutConfirmDialog,
+            onDismissSheet = {
+                showLogoutConfirmDialog = false
+                showProfileSheet = false
+            },
+            onRequestLogout = { showLogoutConfirmDialog = true },
+            onDismissLogoutConfirm = { showLogoutConfirmDialog = false },
+            onConfirmLogout = {
+                showLogoutConfirmDialog = false
+                showProfileSheet = false
+                onLogout()
+            },
+        )
+    }
 }
 
 private fun tabBadgeCount(
@@ -378,11 +413,15 @@ private fun tabBadgeCount(
 }
 
 @Composable
-private fun TabIconWithBadge(index: Int, badgeCount: Int) {
+private fun TabIconWithBadge(
+    index: Int,
+    selected: Boolean,
+    badgeCount: Int,
+) {
     val icon = when (index) {
-        0 -> Icons.AutoMirrored.Outlined.ViewList
-        1 -> Icons.Outlined.Build
-        else -> Icons.Outlined.Handyman
+        0 -> if (selected) Icons.AutoMirrored.Filled.FactCheck else Icons.AutoMirrored.Outlined.FactCheck
+        1 -> if (selected) Icons.Filled.Build else Icons.Outlined.Build
+        else -> if (selected) Icons.Filled.VerifiedUser else Icons.Outlined.VerifiedUser
     }
     if (badgeCount > 0) {
         BadgedBox(
