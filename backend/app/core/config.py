@@ -40,9 +40,15 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = "uploads"
     PUBLIC_TRACE_BASE_URL: str = "http://localhost:5173/trace"
 
-    LLM_PROVIDER: Literal["openai", "gemini"] = "openai"
-    LLM_MODEL: str = "gpt-4o-mini"
+    LLM_PROVIDER: Literal["gemini", "openai"] = "gemini"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    OPENAI_MODEL: str = "gpt-4o-mini"
+    LLM_MODEL: str = ""
     LLM_TIMEOUT_SECONDS: float = Field(default=5.0, gt=0.0, le=5.0)
+    LLM_MAX_OUTPUT_TOKENS: int = Field(default=260, ge=64, le=1024)
+    LLM_TEMPERATURE: float = Field(default=0.2, ge=0.0, le=1.0)
+    GEMINI_API_BASE_URL: str = "https://generativelanguage.googleapis.com"
+    OPENAI_API_BASE_URL: str | None = None
     OPENAI_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
 
@@ -63,6 +69,32 @@ class Settings(BaseSettings):
     def upload_path(self) -> Path:
         raw = Path(self.UPLOAD_DIR)
         return raw if raw.is_absolute() else BACKEND_DIR / raw
+
+    def resolve_llm_model(self, provider: Literal["gemini", "openai"] | None = None) -> str:
+        """Chọn model khớp provider (tránh truyền model OpenAI sang Gemini và ngược lại)."""
+        target = provider or self.LLM_PROVIDER
+        override = (self.LLM_MODEL or "").strip()
+        if target == "gemini":
+            if override.startswith("gemini-"):
+                return override
+            return (self.GEMINI_MODEL or "gemini-3.5-flash-lite").strip()
+        if override and not override.startswith("gemini-"):
+            return override
+        return (self.OPENAI_MODEL or "gpt-4o-mini").strip()
+
+    def resolve_llm_api_key(self, provider: Literal["gemini", "openai"] | None = None) -> str:
+        """Lấy API Key tương ứng với provider từ .env (chỉ phía Backend)."""
+        target = provider or self.LLM_PROVIDER
+        raw_key = self.GEMINI_API_KEY if target == "gemini" else self.OPENAI_API_KEY
+        return (raw_key or "").strip()
+
+    @property
+    def active_llm_model(self) -> str:
+        return self.resolve_llm_model(self.LLM_PROVIDER)
+
+    @property
+    def active_llm_api_key(self) -> str:
+        return self.resolve_llm_api_key(self.LLM_PROVIDER)
 
 
 @lru_cache

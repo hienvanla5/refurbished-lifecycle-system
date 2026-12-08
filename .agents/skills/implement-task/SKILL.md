@@ -11,7 +11,7 @@ description: >-
 ## Các bước bắt buộc
 
 0. **Đọc trạng thái sống & Tiền kiểm Git / Môi trường (Pre-flight — thực hiện trước khi sửa file):**
-   - **Kiểm tra `docs/STATE.md` trước khi đổi nhánh Git:** Đọc `docs/STATE.md` đầu tiên để nắm `Last Completed Tasks`, blocker và đặc biệt kiểm tra mục **`Paused Branch Marker`**.
+   - **Kiểm tra `docs/STATE.md` trước khi đổi nhánh Git:** Đọc `docs/STATE.md` đầu tiên để nắm `Last Completed Tasks`, blocker, **`Paused Branch Marker`**, và **Bảng Điều phối Phase (`Phase Execution Board` nếu có)** theo 3 trạng thái: `[ ] Chưa hoàn thành` · `[~] Đang làm` · `[x] Đã hoàn thành`. Khi bắt đầu một Phase mới, chuyển dòng Phase đó sang `[~] Đang làm` kèm tên nhánh đang thực hiện.
    - **Đồng bộ `main` hoặc Tiếp tục nhánh tạm dừng:** Cấm code hoặc commit trực tiếp trên `main`.
      - Nếu Task thuộc một nhánh đang tạm dừng được ghi trong `docs/STATE.md` (ví dụ `feat/and-004-006-foundation-auth` cho các task `AND-*`) hoặc người dùng chỉ định làm tiếp trên nhánh đang mở: `git checkout <paused-branch>`.
      - Ngược lại: kiểm tra trạng thái PR của nhánh cũ nếu có (`gh pr list --head <branch> --state merged`), chuyển về `main` -> `git pull --ff-only origin main` -> dọn nhánh local cũ đã merge (`git branch -d <old-branch>`) -> rồi mới tạo và chuyển sang nhánh mới `feat/<task-id>-<slug>` từ `main` mới nhất (chữ thường, ví dụ `feat/be-022-approve-parts`; dùng `chore/<slug>` khi sửa cấu hình/quy trình ngoài WBS).
@@ -39,7 +39,7 @@ description: >-
    - Nếu có thay đổi Backend routes hoặc Pydantic schemas, chạy `make export-openapi && make validate-specs` để cập nhật và kiểm tra `docs/specs/openapi.json`.
    - Kiểm tra toàn bộ checklist trong `.agents/skills/review-guardrails/SKILL.md`.
 6. **Cập nhật Bộ nhớ & Báo cáo cho Reviewer:**
-   - Cập nhật trạng thái `<TASK_ID>`, `Last Completed Tasks`, `Next Recommended Tasks`, và kết quả test vào `docs/STATE.md`.
+   - Cập nhật trạng thái `<TASK_ID>`, `Last Completed Tasks`, `Next Recommended Tasks`, và kết quả test vào `docs/STATE.md`. Nếu đang thực thi theo `Phase Execution Board`, cập nhật Phase từ `[~] Đang làm` sang `[x] Đã hoàn thành` (chỉ khi test pass 100%) kèm đủ 3 ý trong cột kết quả: **Sản phẩm bàn giao**, **Số liệu kiểm chứng** (`TC-xx`, lệnh test) và **Tham chiếu Git** (commit/PR).
    - Báo cáo súc tích bằng các gạch đầu dòng ngắn gọn (không viết thành đoạn văn dài), gồm 4 mục:
      - **Nghiệp vụ & Ngưỡng/Quy tắc đã đặt:** 2–5 gạch đầu dòng ngắn, dễ hiểu — nêu bài toán thực tế giải quyết được (ai dùng, làm được gì) và các con số/ngưỡng mặc định hoặc quy tắc cốt lõi vừa thiết lập (VD: ngưỡng cảnh báo `<= 5`, `timeout 5s`, thứ tự ưu tiên, quy tắc chặn lỗi...).
      - **Thay đổi chính:** danh sách file tạo/sửa theo nhóm chức năng.

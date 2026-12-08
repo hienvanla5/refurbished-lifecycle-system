@@ -54,14 +54,19 @@ class DeviceRepository:
         return session.scalar(stmt) is not None
 
     @staticmethod
-    def get_device_for_qr_label(session: Session, device_id: str) -> Device | None:
-        """Tải thiết bị cùng dòng máy (không nạp PII khách hàng) để render tem QR chỉ đọc."""
+    def get_device_with_model(session: Session, device_id: str) -> Device | None:
+        """Tải thiết bị cùng dòng máy (không JOIN khách hàng để giữ 0 PII)."""
         stmt = (
             select(Device)
             .options(joinedload(Device.device_model))
             .where(Device.device_id == device_id)
         )
         return session.scalars(stmt).unique().one_or_none()
+
+    @staticmethod
+    def get_device_for_qr_label(session: Session, device_id: str) -> Device | None:
+        """Tải thiết bị cùng dòng máy (không nạp PII khách hàng) để render tem QR chỉ đọc."""
+        return DeviceRepository.get_device_with_model(session, device_id)
 
     @staticmethod
     def get_latest_locked_inspection_for_device(
