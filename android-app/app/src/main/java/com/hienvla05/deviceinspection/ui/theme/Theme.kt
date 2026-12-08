@@ -19,18 +19,36 @@ data class SemanticExtensionColors(
     val warningAccent: Color,
     val warningContainer: Color,
     val onWarningContainer: Color,
+    val successAccent: Color,
+    val successContainer: Color,
+    val onSuccessContainer: Color,
+    val infoAccent: Color,
+    val infoContainer: Color,
+    val onInfoContainer: Color,
 )
 
 private val LightSemanticColors = SemanticExtensionColors(
     warningAccent = WarningAccentLight,
     warningContainer = WarningContainerLight,
     onWarningContainer = OnWarningContainerLight,
+    successAccent = SuccessAccentLight,
+    successContainer = SuccessContainerLight,
+    onSuccessContainer = OnSuccessContainerLight,
+    infoAccent = InfoAccentLight,
+    infoContainer = InfoContainerLight,
+    onInfoContainer = OnInfoContainerLight,
 )
 
 private val DarkSemanticColors = SemanticExtensionColors(
     warningAccent = WarningAccentDark,
     warningContainer = WarningContainerDark,
     onWarningContainer = OnWarningContainerDark,
+    successAccent = SuccessAccentDark,
+    successContainer = SuccessContainerDark,
+    onSuccessContainer = OnSuccessContainerDark,
+    infoAccent = InfoAccentDark,
+    infoContainer = InfoContainerDark,
+    onInfoContainer = OnInfoContainerDark,
 )
 
 val LocalSemanticColors = staticCompositionLocalOf { LightSemanticColors }

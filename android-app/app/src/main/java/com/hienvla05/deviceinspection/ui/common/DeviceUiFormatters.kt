@@ -4,6 +4,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -11,6 +12,11 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+data class RelativeTimeInfo(
+    val label: String,
+    val isLongWait: Boolean,
+)
 
 object DeviceUiFormatters {
 
@@ -65,7 +71,7 @@ object DeviceUiFormatters {
     }
 
     fun warrantyTicketStatusLabel(ticketStatus: String?): String = when (ticketStatus?.uppercase()) {
-        "RECEIVED" -> "Chờ tiếp nhận"
+        "RECEIVED" -> "Mới tiếp nhận"
         "DIAGNOSING" -> "Đang kiểm tra"
         "REPAIRING" -> "Đang sửa chữa"
         "COMPLETED" -> "Hoàn tất trả máy"
@@ -159,5 +165,94 @@ object DeviceUiFormatters {
         return runCatching {
             LocalDate.parse(raw.take(10)).format(shortDateFormatter)
         }.getOrElse { raw }
+    }
+
+    fun parseIsoInstantOrNull(isoString: String?): Instant? {
+        val raw = isoString?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        return runCatching { OffsetDateTime.parse(raw).toInstant() }
+            .recoverCatching { Instant.parse(raw) }
+            .recoverCatching { LocalDateTime.parse(raw).atZone(ZoneId.of("UTC")).toInstant() }
+            .getOrNull()
+    }
+
+    fun formatRelativeTimeVi(
+        isoString: String?,
+        nowInstant: Instant = Instant.now(),
+        longWaitThresholdHours: Long = 24L,
+    ): RelativeTimeInfo {
+        val instant = parseIsoInstantOrNull(isoString)
+            ?: return RelativeTimeInfo(label = "", isLongWait = false)
+        val elapsedSeconds = Duration.between(instant, nowInstant).seconds.coerceAtLeast(0L)
+        val elapsedMinutes = elapsedSeconds / 60L
+        val elapsedHours = elapsedMinutes / 60L
+        val elapsedDays = elapsedHours / 24L
+        val isLongWait = elapsedHours >= longWaitThresholdHours
+
+        val label = when {
+            elapsedMinutes < 1L -> "Vừa xong"
+            elapsedMinutes < 60L -> "$elapsedMinutes phút trước"
+            elapsedHours < 24L -> "$elapsedHours giờ trước"
+            elapsedDays <= 30L -> "$elapsedDays ngày trước"
+            else -> instant.atZone(ZoneId.systemDefault()).toLocalDate().format(shortDateFormatter)
+        }
+        return RelativeTimeInfo(label = label, isLongWait = isLongWait)
+    }
+
+    private val colorTranslationsVi = mapOf(
+        "deep purple" to "Tím đậm",
+        "space purple" to "Tím không gian",
+        "natural titanium" to "Titan tự nhiên",
+        "black titanium" to "Titan đen",
+        "white titanium" to "Titan trắng",
+        "blue titanium" to "Titan xanh",
+        "desert titanium" to "Titan sa mạc",
+        "phantom black" to "Đen",
+        "space black" to "Đen không gian",
+        "space gray" to "Xám không gian",
+        "space grey" to "Xám không gian",
+        "graphite" to "Xám than",
+        "starlight" to "Trắng ánh sao",
+        "midnight" to "Đen ánh xanh",
+        "sierra blue" to "Xanh dương nhạt",
+        "pacific blue" to "Xanh đại dương",
+        "alpine green" to "Xanh rêu",
+        "midnight green" to "Xanh bóng đêm",
+        "rose gold" to "Vàng hồng",
+        "silver" to "Bạc",
+        "gold" to "Vàng",
+        "cream" to "Kem",
+        "lavender" to "Tím nhạt",
+        "green" to "Xanh lá",
+        "blue" to "Xanh dương",
+        "black" to "Đen",
+        "white" to "Trắng",
+        "purple" to "Tím",
+        "gray" to "Xám",
+        "grey" to "Xám",
+        "pink" to "Hồng",
+        "yellow" to "Vàng",
+        "red" to "Đỏ",
+    )
+
+    fun localizeColorName(rawColor: String?): String {
+        val cleaned = rawColor?.trim().orEmpty()
+        if (cleaned.isEmpty()) return ""
+        return colorTranslationsVi[cleaned.lowercase(Locale.ROOT)] ?: cleaned
+    }
+
+    fun gradeCapExplanationVi(
+        score: Int?,
+        grade: String?,
+        hasReplacements: Boolean,
+    ): String? {
+        if (score == null || !hasReplacements) return null
+        return when {
+            score >= 90 && grade.equals("B", ignoreCase = true) ->
+                "Tối đa Hạng B do đã thay linh kiện (Hạng A cần nguyên bản)"
+            score >= 75 && grade.equals("C", ignoreCase = true) ->
+                "Tối đa Hạng C do đã thay cụm linh kiện chính"
+            else -> null
+        }
     }
 }
