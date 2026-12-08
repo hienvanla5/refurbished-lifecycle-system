@@ -2,6 +2,7 @@ package com.hienvla05.deviceinspection.ui.queue
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,14 +26,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Sync
@@ -58,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
@@ -69,6 +71,10 @@ import com.hienvla05.deviceinspection.data.local.db.InspectionDraftSummary
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceListItemDto
 import com.hienvla05.deviceinspection.data.repository.DeviceRepository
 import com.hienvla05.deviceinspection.ui.common.DeviceUiFormatters
+import com.hienvla05.deviceinspection.ui.common.OfflineBannerStrip
+import com.hienvla05.deviceinspection.ui.common.SemanticStatusPill
+import com.hienvla05.deviceinspection.ui.common.SemanticTone
+import com.hienvla05.deviceinspection.ui.common.copyTextToClipboard
 import com.hienvla05.deviceinspection.ui.theme.LocalSemanticColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,6 +93,7 @@ fun InspectionQueueContent(
     onOpenInspectingDevice: (DeviceListItemDto) -> Unit,
     onOpenOfflineDraft: (String) -> Unit = {},
     onSyncPendingDrafts: () -> Unit = {},
+    onCopiedNotice: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -97,33 +104,13 @@ fun InspectionQueueContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (isOfflineSession) {
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CloudOff,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = "Đang ngoại tuyến · Kết nối mạng để tải hàng đợi mới nhất.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    }
-                }
+                OfflineBannerStrip(
+                    message = "Đang ngoại tuyến · Kết nối mạng để tải hàng đợi mới nhất.",
+                )
             }
 
             OutlinedTextField(
@@ -133,7 +120,7 @@ fun InspectionQueueContent(
                 singleLine = true,
                 placeholder = {
                     Text(
-                        text = "Tìm IMEI, Serial hoặc mã phiếu...",
+                        text = "Tìm IMEI, Serial, mã phiếu...",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -153,17 +140,6 @@ fun InspectionQueueContent(
                             Icon(
                                 imageVector = Icons.Outlined.Close,
                                 contentDescription = "Xóa từ khóa tìm kiếm",
-                            )
-                        }
-                    } else {
-                        IconButton(
-                            onClick = onOpenScanner,
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.QrCodeScanner,
-                                contentDescription = "Quét mã IMEI bằng máy ảnh",
-                                tint = MaterialTheme.colorScheme.primary,
                             )
                         }
                     }
@@ -190,6 +166,7 @@ fun InspectionQueueContent(
                     selected = uiState.segment == QueueSegment.PENDING,
                     onClick = { onSegmentSelect(QueueSegment.PENDING) },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    icon = {},
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(
@@ -202,6 +179,7 @@ fun InspectionQueueContent(
                     selected = uiState.segment == QueueSegment.INSPECTING,
                     onClick = { onSegmentSelect(QueueSegment.INSPECTING) },
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    icon = {},
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(
@@ -323,25 +301,6 @@ fun InspectionQueueContent(
                             }
                         }
 
-                        item(key = "queue_summary_line") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "Hiển thị ${uiState.devices.size} / ${uiState.totalCount} thiết bị",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = "Kéo xuống để làm mới",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-
                         items(
                             items = uiState.devices,
                             key = { it.deviceId },
@@ -354,6 +313,7 @@ fun InspectionQueueContent(
                                 anyStarting = uiState.startingDeviceId != null,
                                 onStartInspection = { onStartInspection(device) },
                                 onOpenInspectingDevice = { onOpenInspectingDevice(device) },
+                                onCopiedNotice = onCopiedNotice,
                             )
                         }
 
@@ -396,15 +356,18 @@ fun QueueDeviceCard(
     anyStarting: Boolean,
     onStartInspection: () -> Unit,
     onOpenInspectingDevice: () -> Unit,
+    onCopiedNotice: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val modelHeadline = DeviceUiFormatters.formatModelHeadline(
         brand = device.deviceModel.brand,
         modelName = device.deviceModel.modelName,
         storageCapacity = device.deviceModel.storageCapacity,
     )
     val thumbnailFullUrl = DeviceRepository.resolveMediaUrl(apiBaseUrl, device.thumbnailUrl)
-    val receivedTime = DeviceUiFormatters.formatTimestamp(device.createdAt)
+    val relativeTime = DeviceUiFormatters.formatRelativeTimeVi(device.createdAt)
+    val localizedColor = DeviceUiFormatters.localizeColorName(device.color)
     val isTablet = device.deviceModel.deviceType.equals("TABLET", ignoreCase = true)
 
     Surface(
@@ -415,7 +378,7 @@ fun QueueDeviceCard(
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -442,32 +405,70 @@ fun QueueDeviceCard(
 
                     val secondaryParts = buildList {
                         add(device.receiptCode)
-                        device.color?.takeIf { it.isNotBlank() }?.let { add(it) }
+                        if (localizedColor.isNotEmpty()) add(localizedColor)
                     }.joinToString(" · ")
 
                     Text(
                         text = secondaryParts,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
 
-                    Text(
-                        text = "IMEI: ${device.imei1}",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                copyTextToClipboard(context, "IMEI", device.imei1)
+                                onCopiedNotice("Đã sao chép IMEI ${device.imei1}")
+                            }
+                            .padding(vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "IMEI: ${device.imei1}",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.ContentCopy,
+                            contentDescription = "Sao chép IMEI",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
 
                     if (!device.serialNumber.isNullOrBlank()) {
-                        Text(
-                            text = "Serial: ${device.serialNumber}",
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    copyTextToClipboard(context, "Số Serial", device.serialNumber)
+                                    onCopiedNotice("Đã sao chép Serial ${device.serialNumber}")
+                                }
+                                .padding(vertical = 1.dp),
+                        ) {
+                            Text(
+                                text = "Serial: ${device.serialNumber}",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = "Sao chép số Serial",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -476,46 +477,26 @@ fun QueueDeviceCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                StatusTagPill(
-                    text = DeviceUiFormatters.statusLabel(device.status),
-                    isPrimary = device.status == DeviceRepository.STATUS_PENDING_INSPECTION,
-                )
-
                 if (device.hasRequiredImages) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.CheckCircleOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = "Đủ 4 ảnh góc",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    SemanticStatusPill(
+                        text = "Đủ 4 ảnh góc",
+                        tone = SemanticTone.SUCCESS,
+                        icon = Icons.Outlined.CheckCircleOutline,
+                    )
                 }
 
-                if (receivedTime.isNotEmpty()) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(8.dp),
-                    ) {
-                        Text(
-                            text = "Tiếp nhận $receivedTime",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                if (relativeTime.label.isNotEmpty()) {
+                    if (isPendingSegment && relativeTime.isLongWait) {
+                        val waitDuration = relativeTime.label.removeSuffix(" trước")
+                        SemanticStatusPill(
+                            text = "Chờ $waitDuration",
+                            tone = SemanticTone.WARNING,
+                            icon = Icons.Outlined.Schedule,
+                        )
+                    } else {
+                        SemanticStatusPill(
+                            text = "Tiếp nhận ${relativeTime.label}",
+                            tone = SemanticTone.NEUTRAL,
                         )
                     }
                 }
@@ -613,34 +594,6 @@ private fun DeviceThumbnailBox(
                 },
             )
         }
-    }
-}
-
-@Composable
-private fun StatusTagPill(
-    text: String,
-    isPrimary: Boolean,
-) {
-    val bgColor = if (isPrimary) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.tertiaryContainer
-    }
-    val fgColor = if (isPrimary) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onTertiaryContainer
-    }
-    Surface(
-        color = bgColor,
-        shape = RoundedCornerShape(8.dp),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            color = fgColor,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        )
     }
 }
 
@@ -795,8 +748,8 @@ private fun OfflineDraftsCardSection(
                         if (draft.syncStatus == DraftSyncStatus.SYNCING) "Đang đồng bộ" else "Chờ có mạng",
                     )
                     else -> Triple(
-                        MaterialTheme.colorScheme.primaryContainer,
-                        MaterialTheme.colorScheme.onPrimaryContainer,
+                        semanticColors.infoContainer,
+                        semanticColors.onInfoContainer,
                         "Nháp ngoại tuyến",
                     )
                 }

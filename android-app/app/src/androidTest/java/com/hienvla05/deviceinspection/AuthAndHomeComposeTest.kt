@@ -398,11 +398,11 @@ class AuthAndHomeComposeTest {
             }
         }
 
-        composeRule.onNodeWithText("Đã khóa nhận kiểm định thành công").assertIsDisplayed()
+        composeRule.onNodeWithText("Đã nhận máy kiểm định").assertIsDisplayed()
         composeRule.onNodeWithText("353912345678901").assertIsDisplayed()
         composeRule.onNodeWithText("Mặt trước").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Cạnh phải").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Bắt đầu chấm 25 hạng mục").performScrollTo().performClick()
+        composeRule.onNodeWithText("Bắt đầu chấm 25 hạng mục").assertIsDisplayed().performClick()
         assertEquals("dev-session-01", openedChecklistId)
         assertNoInternalCodesVisible()
     }

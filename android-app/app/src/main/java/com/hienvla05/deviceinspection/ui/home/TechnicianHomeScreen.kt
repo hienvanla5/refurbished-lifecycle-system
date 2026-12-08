@@ -333,6 +333,7 @@ fun TechnicianHomeScreen(
                         onOpenInspectingDevice = onOpenInspectingDevice,
                         onOpenOfflineDraft = onOpenOfflineDraft,
                         onSyncPendingDrafts = onSyncPendingDrafts,
+                        onCopiedNotice = { localNotice = it },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),

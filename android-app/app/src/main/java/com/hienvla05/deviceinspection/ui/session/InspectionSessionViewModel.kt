@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 data class InspectionSessionUiState(
     val deviceId: String,
     val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
     val detail: DeviceDetailDto? = null,
     val apiBaseUrl: String = BuildConfig.API_BASE_URL,
     val errorMessage: String? = null,
@@ -23,7 +24,7 @@ data class InspectionSessionUiState(
 
 class InspectionSessionViewModel(
     private val deviceId: String,
-    private val justLockedNow: Boolean,
+    justLockedNow: Boolean,
     private val deviceRepository: DeviceRepository,
 ) : ViewModel() {
 
@@ -36,16 +37,21 @@ class InspectionSessionViewModel(
     val uiState: StateFlow<InspectionSessionUiState> = _uiState.asStateFlow()
 
     init {
-        loadDetail()
+        loadDetail(isRefresh = false)
     }
 
-    fun loadDetail() {
+    fun refresh() {
+        loadDetail(isRefresh = true)
+    }
+
+    fun loadDetail(isRefresh: Boolean = false) {
         viewModelScope.launch {
             val baseUrl = deviceRepository.currentBaseUrl()
-            _uiState.update {
-                it.copy(
+            _uiState.update { state ->
+                state.copy(
                     apiBaseUrl = baseUrl,
-                    isLoading = true,
+                    isLoading = !isRefresh && state.detail == null,
+                    isRefreshing = isRefresh,
                     errorMessage = null,
                 )
             }
@@ -57,6 +63,7 @@ class InspectionSessionViewModel(
                         it.copy(
                             apiBaseUrl = resolvedBaseUrl,
                             isLoading = false,
+                            isRefreshing = false,
                             detail = detail,
                             errorMessage = null,
                         )
@@ -67,12 +74,17 @@ class InspectionSessionViewModel(
                         it.copy(
                             apiBaseUrl = resolvedBaseUrl,
                             isLoading = false,
+                            isRefreshing = false,
                             errorMessage = exc.message ?: "Không thể tải hồ sơ thiết bị lúc này.",
                         )
                     }
                 },
             )
         }
+    }
+
+    fun consumeJustLockedNotice() {
+        _uiState.update { it.copy(justLockedNow = false) }
     }
 
     class Factory(

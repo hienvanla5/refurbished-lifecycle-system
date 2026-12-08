@@ -280,7 +280,9 @@ fun InspectionNavHost(
                 onOpenChecklist = { targetDeviceId ->
                     navController.navigate(AppRoutes.inspectionChecklist(targetDeviceId))
                 },
-                onRetry = sessionViewModel::loadDetail,
+                onRetry = { sessionViewModel.loadDetail(isRefresh = false) },
+                onRefresh = sessionViewModel::refresh,
+                onJustLockedNoticeConsumed = sessionViewModel::consumeJustLockedNotice,
             )
         }
 
