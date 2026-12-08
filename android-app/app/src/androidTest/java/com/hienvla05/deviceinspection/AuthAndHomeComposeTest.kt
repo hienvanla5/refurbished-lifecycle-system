@@ -342,9 +342,8 @@ class AuthAndHomeComposeTest {
         assertNoInternalCodesVisible()
 
         composeRule.onNodeWithText("Bảo hành").performClick()
-        composeRule.onNodeWithText("Xử lý bảo hành").assertIsDisplayed()
         composeRule.onNodeWithText("WAR-20261208-0099").assertIsDisplayed()
-        composeRule.onNodeWithText("Nhận kiểm tra & xử lý").assertIsDisplayed()
+        composeRule.onNodeWithText("Nhận xử lý").assertIsDisplayed()
         assertNoInternalCodesVisible()
     }
 

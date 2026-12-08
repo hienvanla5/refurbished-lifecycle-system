@@ -9,8 +9,10 @@ object AppRoutes {
     const val INSPECTION_SESSION = "tech/inspection/{deviceId}?lockedNow={lockedNow}"
     const val INSPECTION_CHECKLIST = "tech/inspection/{deviceId}/checklist"
     const val REFURBISH_DETAIL = "tech/refurbish/{deviceId}"
+    const val WARRANTY_DETAIL = "tech/warranty/{ticketId}"
 
     const val ARG_DEVICE_ID = "deviceId"
+    const val ARG_TICKET_ID = "ticketId"
     const val ARG_LOCKED_NOW = "lockedNow"
 
     fun inspectionSession(deviceId: String, lockedNow: Boolean = false): String {
@@ -26,5 +28,10 @@ object AppRoutes {
     fun refurbishDetail(deviceId: String): String {
         val encodedId = Uri.encode(deviceId)
         return "tech/refurbish/$encodedId"
+    }
+
+    fun warrantyDetail(ticketId: String): String {
+        val encodedId = Uri.encode(ticketId)
+        return "tech/warranty/$encodedId"
     }
 }

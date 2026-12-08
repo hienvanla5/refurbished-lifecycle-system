@@ -11,7 +11,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
+import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -37,7 +40,22 @@ import com.hienvla05.deviceinspection.ui.scanner.ImeiScannerScreen
 import com.hienvla05.deviceinspection.ui.scanner.ImeiScannerViewModel
 import com.hienvla05.deviceinspection.ui.session.InspectionSessionScreen
 import com.hienvla05.deviceinspection.ui.session.InspectionSessionViewModel
+import com.hienvla05.deviceinspection.ui.warranty.WarrantyTicketDetailScreen
 import com.hienvla05.deviceinspection.ui.warranty.WarrantyViewModel
+
+private fun NavHostController.navigateIfResumed(
+    route: String,
+    builder: NavOptionsBuilder.() -> Unit = {},
+) {
+    val currentState = currentBackStackEntry?.lifecycle?.currentState
+    if (currentState != null && currentState != Lifecycle.State.RESUMED) {
+        return
+    }
+    navigate(route) {
+        launchSingleTop = true
+        builder()
+    }
+}
 
 @Composable
 fun InspectionNavHost(
@@ -161,16 +179,16 @@ fun InspectionNavHost(
                 onQueueLoadMore = queueViewModel::loadNextPage,
                 onStartInspection = queueViewModel::startInspection,
                 onOpenInspectingDevice = { device ->
-                    navController.navigate(
+                    navController.navigateIfResumed(
                         AppRoutes.inspectionSession(deviceId = device.deviceId, lockedNow = false),
                     )
                 },
                 onOpenOfflineDraft = { draftDeviceId ->
-                    navController.navigate(AppRoutes.inspectionChecklist(draftDeviceId))
+                    navController.navigateIfResumed(AppRoutes.inspectionChecklist(draftDeviceId))
                 },
                 onSyncPendingDrafts = queueViewModel::syncPendingDraftsNow,
                 onOpenScanner = {
-                    navController.navigate(AppRoutes.IMEI_SCANNER)
+                    navController.navigateIfResumed(AppRoutes.IMEI_SCANNER)
                 },
                 onQueueSnackbarShown = queueViewModel::consumeSnackbar,
                 onRefurbishSearchChange = refurbishViewModel::onSearchQueryChange,
@@ -180,7 +198,7 @@ fun InspectionNavHost(
                 onRefurbishLoadMore = refurbishViewModel::loadNextPage,
                 onOpenRefurbishDevice = { device ->
                     refurbishViewModel.openDeviceSheet(device)
-                    navController.navigate(AppRoutes.refurbishDetail(device.deviceId))
+                    navController.navigateIfResumed(AppRoutes.refurbishDetail(device.deviceId))
                 },
                 onDismissRefurbishSheet = refurbishViewModel::dismissDeviceSheet,
                 onRetryRefurbishDetail = refurbishViewModel::retryLoadActiveDetail,
@@ -196,7 +214,10 @@ fun InspectionNavHost(
                 onWarrantyClearSearch = warrantyViewModel::clearSearch,
                 onWarrantyRefresh = warrantyViewModel::refresh,
                 onWarrantyLoadMore = warrantyViewModel::loadNextPage,
-                onOpenWarrantyTicket = warrantyViewModel::openTicketSheet,
+                onOpenWarrantyTicket = { ticket ->
+                    warrantyViewModel.openTicketSheet(ticket)
+                    navController.navigateIfResumed(AppRoutes.warrantyDetail(ticket.ticketId))
+                },
                 onDismissWarrantySheet = warrantyViewModel::dismissTicketSheet,
                 onSelectWarrantyTargetStatus = warrantyViewModel::selectTargetStatus,
                 onWarrantyResolutionNoteChange = warrantyViewModel::onResolutionNoteChange,
@@ -282,7 +303,7 @@ fun InspectionNavHost(
                     navController.popBackStack()
                 },
                 onOpenChecklist = { targetDeviceId ->
-                    navController.navigate(AppRoutes.inspectionChecklist(targetDeviceId))
+                    navController.navigateIfResumed(AppRoutes.inspectionChecklist(targetDeviceId))
                 },
                 onRetry = { sessionViewModel.loadDetail(isRefresh = false) },
                 onRefresh = sessionViewModel::refresh,
@@ -370,6 +391,35 @@ fun InspectionNavHost(
                 onDismissConfirmDialog = refurbishViewModel::dismissConfirmCompleteDialog,
                 onConfirmComplete = refurbishViewModel::submitCompleteRefurbish,
                 onSnackbarShown = refurbishViewModel::consumeSnackbar,
+            )
+        }
+
+        composable(
+            route = AppRoutes.WARRANTY_DETAIL,
+            arguments = listOf(
+                navArgument(AppRoutes.ARG_TICKET_ID) { type = NavType.StringType },
+            ),
+        ) { backStackEntry ->
+            val ticketId = backStackEntry.arguments?.getString(AppRoutes.ARG_TICKET_ID).orEmpty()
+            LaunchedEffect(ticketId) {
+                if (ticketId.isNotBlank()) {
+                    warrantyViewModel.openTicketById(ticketId)
+                }
+            }
+
+            WarrantyTicketDetailScreen(
+                uiState = warrantyUiState,
+                currentUserId = uiState.authenticatedUser?.userId,
+                onNavigateBack = {
+                    warrantyViewModel.dismissTicketSheet()
+                    navController.popBackStack()
+                },
+                onSelectTargetStatus = warrantyViewModel::selectTargetStatus,
+                onResolutionNoteChange = warrantyViewModel::onResolutionNoteChange,
+                onRequestSubmitStatus = warrantyViewModel::requestSubmitStatusUpdate,
+                onDismissCloseDialog = warrantyViewModel::dismissCloseConfirmDialog,
+                onConfirmCloseTicket = warrantyViewModel::confirmCloseTicket,
+                onSnackbarShown = warrantyViewModel::consumeSnackbar,
             )
         }
     }

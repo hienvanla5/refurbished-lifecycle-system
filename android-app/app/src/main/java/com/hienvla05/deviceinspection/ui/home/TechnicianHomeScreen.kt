@@ -362,6 +362,7 @@ fun TechnicianHomeScreen(
                     else -> WarrantyTabContent(
                         uiState = warrantyUiState,
                         currentUserId = user?.userId,
+                        isOfflineSession = uiState.isOfflineSession,
                         onSelectFilter = onSelectWarrantyFilter,
                         onSearchQueryChange = onWarrantySearchChange,
                         onSubmitSearch = onWarrantySubmitSearch,
@@ -369,6 +370,7 @@ fun TechnicianHomeScreen(
                         onRefresh = onWarrantyRefresh,
                         onLoadMore = onWarrantyLoadMore,
                         onOpenTicket = onOpenWarrantyTicket,
+                        onCopiedNotice = { localNotice = it },
                         onDismissSheet = onDismissWarrantySheet,
                         onSelectTargetStatus = onSelectWarrantyTargetStatus,
                         onResolutionNoteChange = onWarrantyResolutionNoteChange,

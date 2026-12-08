@@ -15,6 +15,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * Độ dài tối thiểu (số ký tự sau khi trim) bắt buộc cho biên bản đóng phiếu bảo hành
+ * (Hoàn tất trả máy / Từ chối bảo hành). Khai báo tập trung để dễ điều chỉnh, tương thích với ngưỡng >= 5 ở Backend.
+ */
+const val MIN_WARRANTY_CLOSING_NOTE_LENGTH: Int = 15
+
 enum class WarrantyFilterTab(val apiStatus: String?, val openOnly: Boolean) {
     OPEN(apiStatus = null, openOnly = true),
     RECEIVED(apiStatus = "RECEIVED", openOnly = false),
@@ -42,7 +48,7 @@ data class WarrantyUiState(
     val errorMessage: String? = null,
     val snackbarMessage: String? = null,
     val apiBaseUrl: String = BuildConfig.API_BASE_URL,
-    // Trạng thái BottomSheet xử lý phiếu bảo hành
+    // Trạng thái màn hình xử lý chi tiết phiếu bảo hành
     val activeTicket: WarrantyTicketItemDto? = null,
     val selectedTargetStatus: String? = null,
     val resolutionNote: String = "",
@@ -218,6 +224,15 @@ class WarrantyViewModel(
         }
     }
 
+    fun openTicketById(ticketId: String) {
+        val currentActive = _uiState.value.activeTicket
+        if (currentActive != null && currentActive.ticketId == ticketId) return
+        val matched = _uiState.value.tickets.firstOrNull { it.ticketId == ticketId }
+        if (matched != null) {
+            openTicketSheet(matched)
+        }
+    }
+
     fun openTicketSheet(ticket: WarrantyTicketItemDto) {
         val defaultTarget = resolvePrimaryNextStatus(ticket)
         _uiState.update {
@@ -266,7 +281,14 @@ class WarrantyViewModel(
     fun requestSubmitStatusUpdate() {
         val state = _uiState.value
         val ticket = state.activeTicket ?: return
-        val target = state.selectedTargetStatus ?: return
+        val target = state.selectedTargetStatus ?: run {
+            _uiState.update {
+                it.copy(
+                    noteValidationError = "Vui lòng chọn kết quả xử lý trước khi xác nhận.",
+                )
+            }
+            return
+        }
         if (state.isUpdatingStatus || ticket.isClosed) return
 
         val trimmedNote = state.resolutionNote.trim()
@@ -275,9 +297,9 @@ class WarrantyViewModel(
             _uiState.update {
                 it.copy(
                     noteValidationError = if (target == "REJECTED") {
-                        "Vui lòng nêu rõ lý do từ chối bảo hành (tối thiểu 5 ký tự)."
+                        "Vui lòng nêu rõ lý do từ chối bảo hành (tối thiểu $MIN_CLOSING_NOTE_LENGTH ký tự)."
                     } else {
-                        "Vui lòng nhập kết quả sửa chữa trước khi trả máy (tối thiểu 5 ký tự)."
+                        "Vui lòng nhập kết quả sửa chữa trước khi trả máy (tối thiểu $MIN_CLOSING_NOTE_LENGTH ký tự)."
                     },
                 )
             }
@@ -370,16 +392,18 @@ class WarrantyViewModel(
         _uiState.value = WarrantyUiState()
     }
 
+    /**
+     * Chỉ chọn sẵn bước trung gian không mang tính kết thúc không thể hoàn tác (DIAGNOSING, REPAIRING).
+     * Khi chỉ còn lựa chọn kết thúc (COMPLETED / REJECTED), bắt buộc trả null để kỹ thuật viên chọn chủ động.
+     */
     private fun resolvePrimaryNextStatus(ticket: WarrantyTicketItemDto): String? {
         val allowed = ticket.allowedNextStatuses
         if (allowed.isEmpty()) return null
         return when (ticket.ticketStatus) {
-            "RECEIVED" -> allowed.firstOrNull { it == "DIAGNOSING" } ?: allowed.first()
+            "RECEIVED" -> allowed.firstOrNull { it == "DIAGNOSING" }
             "DIAGNOSING" -> allowed.firstOrNull { it == "REPAIRING" }
-                ?: allowed.firstOrNull { it == "COMPLETED" }
-                ?: allowed.first()
-            "REPAIRING" -> allowed.firstOrNull { it == "COMPLETED" } ?: allowed.first()
-            else -> allowed.first()
+            "REPAIRING" -> null
+            else -> null
         }
     }
 
@@ -394,6 +418,6 @@ class WarrantyViewModel(
 
     companion object {
         private const val DEFAULT_PAGE_SIZE = 20
-        private const val MIN_CLOSING_NOTE_LENGTH = 5
+        const val MIN_CLOSING_NOTE_LENGTH: Int = MIN_WARRANTY_CLOSING_NOTE_LENGTH
     }
 }

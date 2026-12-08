@@ -430,16 +430,17 @@ class RefurbishAndWarrantyViewModelTest {
         assertEquals("usr-tech-01", vm.uiState.value.activeTicket?.technicianId)
         assertEquals("REPAIRING", vm.uiState.value.selectedTargetStatus)
 
-        // Chuyển sang REPAIRING
+        // Chuyển sang REPAIRING -> KHÔNG tự chọn sẵn COMPLETED (bắt buộc KTV chọn chủ động)
         vm.requestSubmitStatusUpdate()
         awaitCondition {
             vm.uiState.value.activeTicket?.ticketStatus == "REPAIRING" &&
                 !vm.uiState.value.isUpdatingStatus
         }
-        assertEquals("COMPLETED", vm.uiState.value.selectedTargetStatus)
+        assertNull(vm.uiState.value.selectedTargetStatus)
 
-        // Đóng COMPLETED bắt buộc ghi chú >= 5 ký tự
-        vm.onResolutionNoteChange("xong")
+        // KTV chủ động chọn COMPLETED; biên bản dưới ngưỡng MIN_WARRANTY_CLOSING_NOTE_LENGTH (15 ký tự) bị chặn
+        vm.selectTargetStatus("COMPLETED")
+        vm.onResolutionNoteChange("Đã thay loa")
         vm.requestSubmitStatusUpdate()
         assertNotNull(vm.uiState.value.noteValidationError)
         assertFalse(vm.uiState.value.showCloseConfirmDialog)
