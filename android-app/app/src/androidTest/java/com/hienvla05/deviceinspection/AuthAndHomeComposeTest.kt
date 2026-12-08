@@ -23,8 +23,10 @@ import com.hienvla05.deviceinspection.data.local.db.InspectionDraftSummary
 import com.hienvla05.deviceinspection.data.remote.dto.AuthenticatedUserDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceDetailDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceImageItemDto
+import com.hienvla05.deviceinspection.data.remote.dto.DeviceInspectionSummaryDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceListItemDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceModelSummaryDto
+import com.hienvla05.deviceinspection.data.remote.dto.DeviceReplacementSummaryDto
 import com.hienvla05.deviceinspection.data.remote.dto.HealthPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.InspectionCriterionDto
 import com.hienvla05.deviceinspection.data.remote.dto.MaskedSellerDto
@@ -41,10 +43,13 @@ import com.hienvla05.deviceinspection.ui.checklist.InspectionChecklistScreen
 import com.hienvla05.deviceinspection.ui.checklist.InspectionChecklistUiState
 import com.hienvla05.deviceinspection.ui.home.TechnicianHomeScreen
 import com.hienvla05.deviceinspection.ui.queue.InspectionQueueUiState
+import com.hienvla05.deviceinspection.ui.refurbish.RefurbishDetailScreen
+import com.hienvla05.deviceinspection.ui.refurbish.RefurbishDeviceProgress
 import com.hienvla05.deviceinspection.ui.refurbish.RefurbishUiState
 import com.hienvla05.deviceinspection.ui.session.InspectionSessionScreen
 import com.hienvla05.deviceinspection.ui.session.InspectionSessionUiState
 import com.hienvla05.deviceinspection.ui.theme.DeviceInspectionTheme
+import com.hienvla05.deviceinspection.ui.warranty.WarrantyTicketDetailScreen
 import com.hienvla05.deviceinspection.ui.warranty.WarrantyUiState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -344,6 +349,175 @@ class AuthAndHomeComposeTest {
         composeRule.onNodeWithText("Bảo hành").performClick()
         composeRule.onNodeWithText("WAR-20261208-0099").assertIsDisplayed()
         composeRule.onNodeWithText("Nhận xử lý").assertIsDisplayed()
+        assertNoInternalCodesVisible()
+
+        // Mở Hồ sơ tài khoản -> kiểm tra hộp thoại xác nhận đăng xuất 2 bước
+        composeRule.onNodeWithContentDescription("Hồ sơ tài khoản").performClick()
+        composeRule.onNodeWithText("Đăng xuất khỏi thiết bị").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Đăng xuất khỏi tài khoản?").assertIsDisplayed()
+        composeRule.onNodeWithText("Hủy").performClick()
+        assertNoInternalCodesVisible()
+    }
+
+    @Test
+    fun refurbishAndWarrantyDetailScreens_breakUi_darkFontScale13_hidesUnitCost_andShowsBr03Hint() {
+        val refurbishDetail = DeviceDetailDto(
+            deviceId = "dev-ref-detail-01",
+            receiptCode = "REC-20261208-0900",
+            modelId = "mdl-ip14p",
+            imei1 = "353912345678900",
+            color = "Deep Purple",
+            status = "REFURBISHING",
+            hasRequiredImages = true,
+            readyForInspectionQueue = false,
+            createdAt = "2026-12-08T07:00:00Z",
+            updatedAt = "2026-12-08T08:00:00Z",
+            deviceModel = DeviceModelSummaryDto(
+                modelId = "mdl-ip14p",
+                deviceType = "SMARTPHONE",
+                brand = "Apple",
+                modelName = "iPhone 14 Pro",
+                storageCapacity = "256GB",
+                baseMarketPrice = "15000000.00",
+            ),
+            latestInspection = DeviceInspectionSummaryDto(
+                recordId = "rec-ref-900",
+                technicianId = "usr-tech-01",
+                overallScore = 97,
+                overallGrade = "B",
+                totalReplacementCost = "1150000.00",
+                suggestedPrice = "13400000.00",
+                isLocked = false,
+                createdAt = "2026-12-08T07:30:00Z",
+            ),
+            replacements = listOf(
+                DeviceReplacementSummaryDto(
+                    replacementId = "rep-900",
+                    recordId = "rec-ref-900",
+                    partId = "part-bat-01",
+                    partCode = "BAT-IP14P-OEM",
+                    partName = "Pin iPhone 14 Pro Dung Lượng Chuẩn",
+                    criteriaId = "CK08",
+                    quantity = 1,
+                    unitCostSnapshot = "1150000.00",
+                    approvedBy = "usr-admin-01",
+                    replacedBy = "usr-tech-01",
+                    replacedByName = "Kỹ thuật viên Kiểm định",
+                    replacedAt = "2026-12-08T08:00:00Z",
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = 1.3f),
+            ) {
+                DeviceInspectionTheme(darkTheme = true) {
+                    RefurbishDetailScreen(
+                        uiState = RefurbishUiState(
+                            activeDeviceDetail = refurbishDetail,
+                            progressByDeviceId = mapOf(
+                                "dev-ref-detail-01" to RefurbishDeviceProgress(
+                                    totalReplacements = 1,
+                                    completedReplacements = 1,
+                                    pendingReplacements = 0,
+                                    latestScore = 97,
+                                    latestGrade = "B",
+                                    updatedAtSignature = "2026-12-08T08:00:00Z",
+                                ),
+                            ),
+                        ),
+                        onNavigateBack = {},
+                        onRetry = {},
+                        onToggleReplacement = {},
+                        onCompletionNoteChange = {},
+                        onRequestConfirmComplete = {},
+                        onDismissConfirmDialog = {},
+                        onConfirmComplete = {},
+                        onSnackbarShown = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Tím đậm").assertIsDisplayed()
+        composeRule.onNodeWithText("Tối đa Hạng B do đã thay linh kiện", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("BAT-IP14P-OEM · Số lượng: 1").performScrollTo().assertIsDisplayed()
+        // Xác nhận đơn giá vốn unit_cost_snapshot (1.150.000 ₫) đã ẩn trên giao diện lắp ráp của KTV
+        assertEquals(
+            0,
+            composeRule.onAllNodesWithText("1.150.000", substring = true).fetchSemanticsNodes().size,
+        )
+        assertNoInternalCodesVisible()
+    }
+
+    @Test
+    fun warrantyTicketDetailScreen_breakUi_darkFontScale13_stepperEmptyPhoto_andExplicitChoice() {
+        val repairingTicket = WarrantyTicketItemDto(
+            ticketId = "wt-detail-01",
+            ticketCode = "WAR-20261208-0123",
+            deviceId = "dev-war-0123",
+            receiptCode = "REC-20261208-0123",
+            imei1 = "353912345678123",
+            color = "Natural Titanium",
+            deviceStatus = "IN_WARRANTY",
+            deviceModel = DeviceModelSummaryDto(
+                modelId = "mdl-ip15pm",
+                deviceType = "SMARTPHONE",
+                brand = "Apple",
+                modelName = "iPhone 15 Pro Max",
+                storageCapacity = "256GB",
+                baseMarketPrice = "24000000.00",
+            ),
+            invoiceId = "inv-0123",
+            invoiceCode = "INV-20261208-0123",
+            warrantyMonths = 6,
+            warrantyStartDate = "2026-12-08",
+            warrantyEndDate = "2027-06-08",
+            isWithinWarranty = true,
+            buyer = MaskedSellerDto(
+                customerId = "cus-0123",
+                fullName = "Phạm Thị Minh Châu",
+                customerType = "BUYER",
+                maskedPhoneNumber = "******0123",
+            ),
+            receivedBy = "usr-sales-01",
+            technicianId = null,
+            issueDescription = "Màn hình thỉnh thoảng nháy nhẹ ở độ sáng thấp",
+            intakeImageUrl = null,
+            ticketStatus = "REPAIRING",
+            createdAt = "2026-12-08T08:00:00Z",
+            allowedNextStatuses = listOf("COMPLETED", "REJECTED"),
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = 1.3f),
+            ) {
+                DeviceInspectionTheme(darkTheme = true) {
+                    WarrantyTicketDetailScreen(
+                        uiState = WarrantyUiState(
+                            activeTicket = repairingTicket,
+                            selectedTargetStatus = null,
+                        ),
+                        currentUserId = "usr-tech-01",
+                        onNavigateBack = {},
+                        onSelectTargetStatus = {},
+                        onResolutionNoteChange = {},
+                        onRequestSubmitStatus = {},
+                        onDismissCloseDialog = {},
+                        onConfirmCloseTicket = {},
+                        onSnackbarShown = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Titan tự nhiên").assertIsDisplayed()
+        composeRule.onNodeWithText("Không đính kèm ảnh ngoại quan lúc tiếp nhận").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Chọn bước xử lý bên trên để tiếp tục").assertIsNotEnabled()
         assertNoInternalCodesVisible()
     }
 

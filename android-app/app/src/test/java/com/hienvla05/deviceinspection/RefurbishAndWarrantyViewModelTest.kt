@@ -7,6 +7,7 @@ import com.hienvla05.deviceinspection.data.repository.DeviceRepository
 import com.hienvla05.deviceinspection.data.repository.InspectionRepository
 import com.hienvla05.deviceinspection.data.repository.WarrantyRepository
 import com.hienvla05.deviceinspection.ui.refurbish.RefurbishViewModel
+import com.hienvla05.deviceinspection.ui.warranty.MIN_WARRANTY_CLOSING_NOTE_LENGTH
 import com.hienvla05.deviceinspection.ui.warranty.WarrantyViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -283,7 +284,324 @@ class RefurbishAndWarrantyViewModelTest {
         assertEquals("B", result?.overallGrade)
         assertTrue(result?.readyForLock == true)
         assertTrue(vm.uiState.value.pendingReplacements.isEmpty())
+        assertEquals(0, vm.uiState.value.actionableCount)
+        assertTrue(vm.uiState.value.progressByDeviceId["dev-ref-01"]?.isAllCompleted == true)
         assertTrue(completeBodies.firstOrNull().orEmpty().contains("Đã thay pin mới, đo sạc đạt 100%"))
+    }
+
+    @Test
+    fun test_refurbish_progressCache_isolatesSingleDeviceFailure_andReusesCacheSignature() {
+        val detailRequestCounts = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path.startsWith("/api/v1/devices?") && path.contains("status=REFURBISHING") -> MockResponse()
+                        .setResponseCode(200)
+                        .setBody(
+                            """
+                            {
+                              "success": true,
+                              "code": 200,
+                              "message": "OK",
+                              "data": {
+                                "items": [
+                                  {
+                                    "device_id": "dev-done-01",
+                                    "receipt_code": "REC-20261208-0101",
+                                    "model_id": "mdl-ip14p",
+                                    "imei_1": "353912345678101",
+                                    "status": "REFURBISHING",
+                                    "has_required_images": true,
+                                    "ready_for_inspection_queue": false,
+                                    "latest_grade": "B",
+                                    "latest_score": 97,
+                                    "replacement_count": 1,
+                                    "created_at": "2026-12-08T07:00:00Z",
+                                    "updated_at": "2026-12-08T08:00:00Z",
+                                    "device_model": {
+                                      "model_id": "mdl-ip14p",
+                                      "device_type": "SMARTPHONE",
+                                      "brand": "Apple",
+                                      "model_name": "iPhone 14 Pro",
+                                      "storage_capacity": "256GB",
+                                      "base_market_price": "15000000.00"
+                                    }
+                                  },
+                                  {
+                                    "device_id": "dev-pending-02",
+                                    "receipt_code": "REC-20261208-0102",
+                                    "model_id": "mdl-ip14p",
+                                    "imei_1": "353912345678102",
+                                    "status": "REFURBISHING",
+                                    "has_required_images": true,
+                                    "ready_for_inspection_queue": false,
+                                    "latest_grade": "B",
+                                    "latest_score": 88,
+                                    "replacement_count": 2,
+                                    "created_at": "2026-12-08T07:10:00Z",
+                                    "updated_at": "2026-12-08T08:10:00Z",
+                                    "device_model": {
+                                      "model_id": "mdl-ip14p",
+                                      "device_type": "SMARTPHONE",
+                                      "brand": "Apple",
+                                      "model_name": "iPhone 14 Pro",
+                                      "storage_capacity": "256GB",
+                                      "base_market_price": "15000000.00"
+                                    }
+                                  },
+                                  {
+                                    "device_id": "dev-broken-03",
+                                    "receipt_code": "REC-20261208-0103",
+                                    "model_id": "mdl-ip14p",
+                                    "imei_1": "353912345678103",
+                                    "status": "REFURBISHING",
+                                    "has_required_images": true,
+                                    "ready_for_inspection_queue": false,
+                                    "latest_grade": "C",
+                                    "latest_score": 76,
+                                    "replacement_count": 1,
+                                    "created_at": "2026-12-08T07:20:00Z",
+                                    "updated_at": "2026-12-08T08:20:00Z",
+                                    "device_model": {
+                                      "model_id": "mdl-ip14p",
+                                      "device_type": "SMARTPHONE",
+                                      "brand": "Apple",
+                                      "model_name": "iPhone 14 Pro",
+                                      "storage_capacity": "256GB",
+                                      "base_market_price": "15000000.00"
+                                    }
+                                  }
+                                ],
+                                "total": 3,
+                                "page": 1,
+                                "page_size": 20,
+                                "total_pages": 1
+                              }
+                            }
+                            """.trimIndent(),
+                        )
+                    path == "/api/v1/devices/dev-done-01" -> {
+                        detailRequestCounts.merge("dev-done-01", 1, Int::plus)
+                        MockResponse()
+                            .setResponseCode(200)
+                            .setBody(
+                                """
+                                {
+                                  "success": true,
+                                  "code": 200,
+                                  "message": "OK",
+                                  "data": {
+                                    "device_id": "dev-done-01",
+                                    "receipt_code": "REC-20261208-0101",
+                                    "model_id": "mdl-ip14p",
+                                    "imei_1": "353912345678101",
+                                    "status": "REFURBISHING",
+                                    "has_required_images": true,
+                                    "ready_for_inspection_queue": false,
+                                    "uploaded_required_image_types": ["FRONT", "BACK", "LEFT_EDGE", "RIGHT_EDGE"],
+                                    "missing_image_types": [],
+                                    "total_images": 4,
+                                    "created_at": "2026-12-08T07:00:00Z",
+                                    "updated_at": "2026-12-08T08:00:00Z",
+                                    "device_model": {
+                                      "model_id": "mdl-ip14p",
+                                      "device_type": "SMARTPHONE",
+                                      "brand": "Apple",
+                                      "model_name": "iPhone 14 Pro",
+                                      "storage_capacity": "256GB",
+                                      "base_market_price": "15000000.00"
+                                    },
+                                    "images": [],
+                                    "latest_inspection": {
+                                      "record_id": "rec-done-01",
+                                      "technician_id": "usr-tech-01",
+                                      "overall_score": 97,
+                                      "overall_grade": "B",
+                                      "total_replacement_cost": "650000.00",
+                                      "suggested_price": "13900000.00",
+                                      "is_locked": false,
+                                      "created_at": "2026-12-08T07:30:00Z"
+                                    },
+                                    "replacements": [
+                                      {
+                                        "replacement_id": "rep-done-01",
+                                        "record_id": "rec-done-01",
+                                        "part_id": "part-bat-01",
+                                        "part_code": "BAT-IP14P-OEM",
+                                        "part_name": "Pin iPhone 14 Pro OEM",
+                                        "criteria_id": "CK08",
+                                        "quantity": 1,
+                                        "unit_cost_snapshot": "650000.00",
+                                        "approved_by": "usr-admin-01",
+                                        "replaced_by": "usr-tech-01",
+                                        "replaced_by_name": "Kỹ thuật viên Kiểm định",
+                                        "replaced_at": "2026-12-08T08:00:00Z"
+                                      }
+                                    ]
+                                  }
+                                }
+                                """.trimIndent(),
+                            )
+                    }
+                    path == "/api/v1/devices/dev-pending-02" -> {
+                        detailRequestCounts.merge("dev-pending-02", 1, Int::plus)
+                        MockResponse()
+                            .setResponseCode(200)
+                            .setBody(
+                                """
+                                {
+                                  "success": true,
+                                  "code": 200,
+                                  "message": "OK",
+                                  "data": {
+                                    "device_id": "dev-pending-02",
+                                    "receipt_code": "REC-20261208-0102",
+                                    "model_id": "mdl-ip14p",
+                                    "imei_1": "353912345678102",
+                                    "status": "REFURBISHING",
+                                    "has_required_images": true,
+                                    "ready_for_inspection_queue": false,
+                                    "uploaded_required_image_types": ["FRONT", "BACK", "LEFT_EDGE", "RIGHT_EDGE"],
+                                    "missing_image_types": [],
+                                    "total_images": 4,
+                                    "created_at": "2026-12-08T07:10:00Z",
+                                    "updated_at": "2026-12-08T08:10:00Z",
+                                    "device_model": {
+                                      "model_id": "mdl-ip14p",
+                                      "device_type": "SMARTPHONE",
+                                      "brand": "Apple",
+                                      "model_name": "iPhone 14 Pro",
+                                      "storage_capacity": "256GB",
+                                      "base_market_price": "15000000.00"
+                                    },
+                                    "images": [],
+                                    "latest_inspection": {
+                                      "record_id": "rec-pending-02",
+                                      "technician_id": "usr-tech-01",
+                                      "overall_score": 88,
+                                      "overall_grade": "B",
+                                      "total_replacement_cost": "1300000.00",
+                                      "suggested_price": "11900000.00",
+                                      "is_locked": false,
+                                      "created_at": "2026-12-08T07:40:00Z"
+                                    },
+                                    "replacements": [
+                                      {
+                                        "replacement_id": "rep-pend-01",
+                                        "record_id": "rec-pending-02",
+                                        "part_id": "part-bat-01",
+                                        "part_code": "BAT-IP14P-OEM",
+                                        "part_name": "Pin iPhone 14 Pro OEM",
+                                        "criteria_id": "CK08",
+                                        "quantity": 2,
+                                        "unit_cost_snapshot": "650000.00",
+                                        "approved_by": "usr-admin-01",
+                                        "replaced_by": null,
+                                        "replaced_at": "2026-12-08T08:10:00Z"
+                                      }
+                                    ]
+                                  }
+                                }
+                                """.trimIndent(),
+                            )
+                    }
+                    path == "/api/v1/devices/dev-broken-03" -> {
+                        detailRequestCounts.merge("dev-broken-03", 1, Int::plus)
+                        MockResponse().setResponseCode(500).setBody("""{"success":false,"code":500,"message":"Internal Error"}""")
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val vm = RefurbishViewModel(
+            deviceRepository = deviceRepository,
+            inspectionRepository = inspectionRepository,
+        )
+        vm.ensureLoaded()
+        awaitCondition {
+            vm.uiState.value.devices.size == 3 &&
+                vm.uiState.value.progressByDeviceId.containsKey("dev-done-01") &&
+                vm.uiState.value.progressByDeviceId.containsKey("dev-pending-02")
+        }
+
+        // Lỗi 500 của dev-broken-03 không làm hỏng danh sách hoặc tạo errorMessage
+        assertNull(vm.uiState.value.errorMessage)
+        assertEquals(3, vm.uiState.value.devices.size)
+        assertTrue(vm.uiState.value.progressByDeviceId["dev-done-01"]?.isAllCompleted == true)
+        assertEquals(2, vm.uiState.value.progressByDeviceId["dev-pending-02"]?.pendingReplacements)
+        assertFalse(vm.uiState.value.progressByDeviceId.containsKey("dev-broken-03"))
+        // 3 thiết bị tổng cộng trừ 1 thiết bị đã xong (dev-done-01) -> badge actionableCount = 2
+        assertEquals(2, vm.uiState.value.actionableCount)
+
+        // Tải lại không forceRefresh với cùng updated_at -> tái sử dụng cache, không gọi lại 2 máy đã có
+        vm.loadDevices(isRefresh = false)
+        awaitCondition { !vm.uiState.value.isLoading }
+        assertEquals(1, detailRequestCounts["dev-done-01"])
+        assertEquals(1, detailRequestCounts["dev-pending-02"])
+    }
+
+    @Test
+    fun test_warranty_repairingTicket_requiresExplicitSelection_andEnforcesMinNoteLengthConstant() {
+        val vm = WarrantyViewModel(warrantyRepository)
+        val repairingTicket = com.hienvla05.deviceinspection.data.remote.dto.WarrantyTicketItemDto(
+            ticketId = "wt-rep-const-01",
+            ticketCode = "WAR-20261208-0500",
+            deviceId = "dev-w-500",
+            receiptCode = "REC-20261208-0500",
+            imei1 = "353912345678500",
+            deviceStatus = "IN_WARRANTY",
+            deviceModel = com.hienvla05.deviceinspection.data.remote.dto.DeviceModelSummaryDto(
+                modelId = "mdl-ip14p",
+                deviceType = "SMARTPHONE",
+                brand = "Apple",
+                modelName = "iPhone 14 Pro",
+                storageCapacity = "256GB",
+                baseMarketPrice = "15000000.00",
+            ),
+            invoiceId = "inv-500",
+            invoiceCode = "INV-20261208-0500",
+            warrantyMonths = 6,
+            warrantyStartDate = "2026-12-08",
+            warrantyEndDate = "2027-06-08",
+            isWithinWarranty = true,
+            buyer = com.hienvla05.deviceinspection.data.remote.dto.MaskedSellerDto(
+                customerId = "cus-500",
+                fullName = "Vũ Hoàng Nam",
+                customerType = "BUYER",
+                maskedPhoneNumber = "******5500",
+            ),
+            receivedBy = "usr-sales-01",
+            technicianId = "usr-tech-01",
+            issueDescription = "Mất rung khi có cuộc gọi đến",
+            ticketStatus = "REPAIRING",
+            createdAt = "2026-12-08T08:00:00Z",
+            allowedNextStatuses = listOf("COMPLETED", "REJECTED"),
+        )
+
+        vm.openTicketSheet(repairingTicket)
+        assertNull(vm.uiState.value.selectedTargetStatus)
+
+        // Bấm xác nhận khi chưa chọn kết quả -> báo lỗi yêu cầu chọn
+        vm.requestSubmitStatusUpdate()
+        assertNotNull(vm.uiState.value.noteValidationError)
+        assertFalse(vm.uiState.value.showCloseConfirmDialog)
+
+        // Chọn COMPLETED nhưng nhập chuỗi ngắn hơn MIN_WARRANTY_CLOSING_NOTE_LENGTH đúng 1 ký tự
+        vm.selectTargetStatus("COMPLETED")
+        val tooShort = "a".repeat(MIN_WARRANTY_CLOSING_NOTE_LENGTH - 1)
+        vm.onResolutionNoteChange(tooShort)
+        vm.requestSubmitStatusUpdate()
+        assertNotNull(vm.uiState.value.noteValidationError)
+        assertFalse(vm.uiState.value.showCloseConfirmDialog)
+
+        // Nhập đúng bằng MIN_WARRANTY_CLOSING_NOTE_LENGTH ký tự -> hợp lệ, mở dialog xác nhận 2 bước
+        val exactMin = "a".repeat(MIN_WARRANTY_CLOSING_NOTE_LENGTH)
+        vm.onResolutionNoteChange(exactMin)
+        vm.requestSubmitStatusUpdate()
+        assertNull(vm.uiState.value.noteValidationError)
+        assertTrue(vm.uiState.value.showCloseConfirmDialog)
     }
 
     @Test
