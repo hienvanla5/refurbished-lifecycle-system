@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.schemas.part import CANONICAL_PART_CATEGORIES
+
 LLMProviderName = Literal["gemini", "openai"]
 LLMToolMode = Literal["auto", "any", "none"]
 FailedCriterionStatus = Literal["DEGRADED", "FAIL_REPLACE"]
+AIPartCategory = Literal["PIN", "MAN_HINH", "CAMERA", "IC_BO_MACH", "CONG_SAC", "AM_THANH"]
+AI_PART_CATEGORIES: tuple[str, ...] = CANONICAL_PART_CATEGORIES
 
 
 class FailedCriterionInput(BaseModel):
@@ -143,3 +148,79 @@ class LLMTurnResult(BaseModel):
     @property
     def has_tool_calls(self) -> bool:
         return bool(self.tool_calls)
+
+
+class CompatibleSparePartRecord(BaseModel):
+    """Một linh kiện kho tương thích dòng máy trả về từ tool search_compatible_spare_parts."""
+
+    part_id: str
+    part_code: str
+    part_name: str
+    category: str
+    stock_quantity: int = Field(ge=0)
+    min_stock_threshold: int = Field(default=5, ge=0)
+    unit_price: Decimal = Field(ge=Decimal("0"))
+    technical_note: str | None = None
+    out_of_stock_warning: bool = Field(
+        description="True khi stock_quantity == 0 (bắt buộc cảnh báo hết hàng)"
+    )
+    is_low_stock: bool = Field(
+        description="True khi stock_quantity <= min_stock_threshold"
+    )
+
+    def to_tool_dict(self) -> dict[str, Any]:
+        """Xuất dict chuẩn JSON (Bảng 3.9) phục vụ trả về cho LLM Function Calling."""
+        return {
+            "part_id": self.part_id,
+            "part_code": self.part_code,
+            "part_name": self.part_name,
+            "category": self.category,
+            "stock_quantity": self.stock_quantity,
+            "unit_price": float(self.unit_price),
+            "technical_note": self.technical_note or "",
+            "out_of_stock_warning": self.out_of_stock_warning,
+            "stock_warning": (
+                "HẾT HÀNG (stock_quantity = 0) — cần báo quản lý nhập bổ sung"
+                if self.out_of_stock_warning
+                else None
+            ),
+        }
+
+
+class SearchCompatibleSparePartsOutput(BaseModel):
+    """Kết quả chuẩn hóa sau khi thực thi tool search_compatible_spare_parts (AI-007/AI-008)."""
+
+    model_id: str
+    applied_category: AIPartCategory | None = None
+    applied_keyword: str | None = None
+    ignored_category: str | None = None
+    model_id_overridden: bool = False
+    total: int = Field(ge=0)
+    in_stock_count: int = Field(ge=0)
+    out_of_stock_count: int = Field(ge=0)
+    parts: list[CompatibleSparePartRecord] = Field(default_factory=list)
+
+    def to_llm_payload(self) -> dict[str, Any]:
+        """Đóng gói JSON sạch cho lượt phản hồi Function Calling gửi ngược về LLM."""
+        notice: str | None = None
+        if self.total == 0:
+            notice = (
+                "Không tìm thấy linh kiện tương thích trong kho theo điều kiện đã lọc; "
+                "tuyệt đối không tự bịa mã linh kiện (part_code) ngoài cơ sở dữ liệu."
+            )
+        elif self.out_of_stock_count > 0:
+            notice = (
+                "Có linh kiện đã HẾT HÀNG (stock_quantity = 0); bắt buộc cảnh báo rõ "
+                "để kỹ thuật viên báo quản lý nhập bổ sung."
+            )
+
+        return {
+            "model_id": self.model_id,
+            "applied_category": self.applied_category,
+            "applied_keyword": self.applied_keyword,
+            "total": self.total,
+            "in_stock_count": self.in_stock_count,
+            "out_of_stock_count": self.out_of_stock_count,
+            "parts": [part.to_tool_dict() for part in self.parts],
+            "notice": notice,
+        }
