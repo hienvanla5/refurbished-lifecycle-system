@@ -25,3 +25,21 @@ class CriteriaRepository:
             InspectionCriterion.criteria_id.asc(),
         )
         return list(session.scalars(stmt).all())
+
+    @staticmethod
+    def list_criteria_by_ids(
+        session: Session,
+        criteria_ids: list[str],
+    ) -> list[InspectionCriterion]:
+        """Tải danh sách tiêu chí BM-02 theo tập mã criteria_id sắp theo display_order."""
+        if not criteria_ids:
+            return []
+        stmt = (
+            select(InspectionCriterion)
+            .where(InspectionCriterion.criteria_id.in_(criteria_ids))
+            .order_by(
+                InspectionCriterion.display_order.asc(),
+                InspectionCriterion.criteria_id.asc(),
+            )
+        )
+        return list(session.scalars(stmt).all())
