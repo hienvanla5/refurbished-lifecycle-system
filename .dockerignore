@@ -1,0 +1,24 @@
+# Root Docker build context ignore (phuc vu build nginx/Dockerfile)
+.git/
+.gitignore
+.agents/
+docs/
+android-app/
+backend/
+web-frontend/node_modules/
+web-frontend/dist/
+web-frontend/.env
+web-frontend/.env.*
+.env
+.env.*
+nginx/certs/*.pem
+nginx/certs/*.key
+nginx/certs/*.crt
+*.key
+*.pem
+*.docx
+*.xlsx
+*.log
+__pycache__/
+.pytest_cache/
+.ruff_cache/

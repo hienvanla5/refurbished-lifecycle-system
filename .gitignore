@@ -11,7 +11,15 @@ htmlcov/
 .env
 .env.*
 !.env.example
+!.env.*.example
 backend/uploads/
+
+# SSL Certificates & Private Keys
+nginx/certs/*.pem
+nginx/certs/*.key
+nginx/certs/*.crt
+*.key
+*.pem
 
 # React / Node
 node_modules/
