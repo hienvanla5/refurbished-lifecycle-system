@@ -119,7 +119,7 @@ export const ADMIN_NAV_ITEMS = [
     label: 'Thống kê vận hành',
     iconName: 'BarChart3',
     roles: ['ADMIN'],
-    phaseStatus: 'Đang phát triển',
+    phaseStatus: 'Sẵn sàng',
     description: 'Xem doanh thu, tỷ lệ lỗi thường gặp và cảnh báo linh kiện sắp hết.',
   },
   {

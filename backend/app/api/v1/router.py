@@ -4,6 +4,7 @@ from app.api.v1 import (
     ai,
     auth,
     criteria,
+    dashboard,
     device_models,
     devices,
     health,
@@ -36,6 +37,7 @@ api_router = APIRouter(responses=STANDARD_ERROR_RESPONSES)
 api_router.include_router(health.router)
 api_router.include_router(auth.router)
 api_router.include_router(users.router)
+api_router.include_router(dashboard.router)
 api_router.include_router(devices.router)
 api_router.include_router(device_models.router)
 api_router.include_router(criteria.router)

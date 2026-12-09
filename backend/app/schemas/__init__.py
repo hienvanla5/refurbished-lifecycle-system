@@ -21,6 +21,17 @@ from app.schemas.common import (
     success_response,
 )
 from app.schemas.criteria import CriteriaListPayload, InspectionCriterionPayload
+from app.schemas.dashboard import (
+    DashboardCriteriaGroupFailureItem,
+    DashboardGradeCountItem,
+    DashboardKpiSummaryPayload,
+    DashboardLowStockPartItem,
+    DashboardPaymentMethodItem,
+    DashboardPeriodPayload,
+    DashboardRevenuePoint,
+    DashboardStatsPayload,
+    DashboardStatusCountItem,
+)
 from app.schemas.device import (
     DeviceDetailPayload,
     DeviceImageItemPayload,
@@ -128,6 +139,15 @@ __all__ = [
     "CompleteRefurbishPayload",
     "CompleteRefurbishRequest",
     "CriteriaListPayload",
+    "DashboardCriteriaGroupFailureItem",
+    "DashboardGradeCountItem",
+    "DashboardKpiSummaryPayload",
+    "DashboardLowStockPartItem",
+    "DashboardPaymentMethodItem",
+    "DashboardPeriodPayload",
+    "DashboardRevenuePoint",
+    "DashboardStatsPayload",
+    "DashboardStatusCountItem",
     "DeviceDetailPayload",
     "DeviceImageItemPayload",
     "DeviceImageUploadPayload",

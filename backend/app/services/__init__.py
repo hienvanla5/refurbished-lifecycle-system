@@ -3,6 +3,7 @@
 from app.services.ai_assistant_service import AIAssistantService
 from app.services.auth_service import AuthService
 from app.services.criteria_service import CriteriaService
+from app.services.dashboard_service import DashboardService
 from app.services.device_service import DeviceService
 from app.services.image_storage import ImageStorageService
 from app.services.inspection_pricing_service import (
@@ -25,6 +26,7 @@ __all__ = [
     "AuthService",
     "CriteriaService",
     "CriterionRuleBound",
+    "DashboardService",
     "DeviceService",
     "ImageStorageService",
     "InspectionPricingResult",

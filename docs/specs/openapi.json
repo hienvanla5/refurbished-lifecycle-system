@@ -864,6 +864,157 @@
         }
       }
     },
+    "/api/v1/dashboard/stats": {
+      "get": {
+        "tags": [
+          "Dashboard & Analytics (FR-12)"
+        ],
+        "summary": "Tổng hợp KPI vận hành, tỷ lệ lỗi BM-02, doanh thu và cảnh báo tồn kho (Admin)",
+        "description": "Tổng hợp bộ số liệu Dashboard quản trị: phân bổ 9 trạng thái vòng đời thiết bị (BR-02), cơ cấu xếp hạng chất lượng (A/B/C/REJECTED), tỷ lệ lỗi từng nhóm tiêu chí BM-02, chuỗi thời gian doanh thu bán lẻ & cơ cấu thanh toán, phiếu bảo hành đang mở và cảnh báo linh kiện dưới ngưỡng tồn kho tối thiểu (tận dụng Partial Index `idx_spare_parts_low_stock`). Chỉ dành cho vai trò ADMIN.",
+        "operationId": "get_dashboard_stats_api_v1_dashboard_stats_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ngày bắt đầu lọc số liệu (YYYY-MM-DD, tính từ 00:00:00)",
+              "title": "Date From"
+            },
+            "description": "Ngày bắt đầu lọc số liệu (YYYY-MM-DD, tính từ 00:00:00)"
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ngày kết thúc lọc số liệu (YYYY-MM-DD, tính trọn ngày)",
+              "title": "Date To"
+            },
+            "description": "Ngày kết thúc lọc số liệu (YYYY-MM-DD, tính trọn ngày)"
+          },
+          {
+            "name": "low_stock_limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Số dòng linh kiện cảnh báo tồn kho tối đa trả về",
+              "default": 20,
+              "title": "Low Stock Limit"
+            },
+            "description": "Số dòng linh kiện cảnh báo tồn kho tối đa trả về"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_DashboardStatsPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/devices": {
       "get": {
         "tags": [
@@ -6121,6 +6272,37 @@
         "type": "object",
         "title": "ApiResponse[CriteriaListPayload]"
       },
+      "ApiResponse_DashboardStatsPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DashboardStatsPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[DashboardStatsPayload]"
+      },
       "ApiResponse_DeviceDetailPayload_": {
         "properties": {
           "success": {
@@ -7644,6 +7826,584 @@
         ],
         "title": "CustomerType",
         "description": "Phân loại khách hàng giao dịch (bán máy cũ / mua máy / cả hai)."
+      },
+      "DashboardCriteriaGroupFailureItem": {
+        "properties": {
+          "group_name": {
+            "type": "string",
+            "title": "Group Name",
+            "description": "Tên nhóm hạng mục trong bộ tiêu chí BM-02"
+          },
+          "criteria_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Criteria Count",
+            "description": "Số tiêu chí CKxx thuộc nhóm"
+          },
+          "total_checks": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Checks",
+            "description": "Tổng lượt đánh giá thuộc nhóm trong kỳ"
+          },
+          "pass_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Pass Count",
+            "description": "Số lượt đạt chuẩn (PASS)"
+          },
+          "degraded_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Degraded Count",
+            "description": "Số lượt suy giảm (DEGRADED)"
+          },
+          "fail_replace_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Fail Replace Count",
+            "description": "Số lượt hỏng cần thay (FAIL_REPLACE)"
+          },
+          "defect_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Defect Count",
+            "description": "Tổng lượt phát hiện lỗi (DEGRADED + FAIL_REPLACE)"
+          },
+          "defect_rate_percent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Defect Rate Percent",
+            "description": "Tỷ lệ hạng mục lỗi trên tổng lượt đánh giá của nhóm (%)"
+          },
+          "affected_records_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Affected Records Count",
+            "description": "Số phiếu kiểm định có ít nhất 1 mục lỗi thuộc nhóm này"
+          },
+          "affected_records_rate_percent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Affected Records Rate Percent",
+            "description": "Tỷ lệ phiếu kiểm định bị lỗi ở nhóm này trên tổng phiếu trong kỳ (%)"
+          },
+          "average_deducted_points": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Average Deducted Points",
+            "description": "Điểm trừ trung bình trên mỗi lượt phát hiện lỗi trong nhóm"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group_name",
+          "criteria_count",
+          "total_checks",
+          "pass_count",
+          "degraded_count",
+          "fail_replace_count",
+          "defect_count",
+          "defect_rate_percent",
+          "affected_records_count",
+          "affected_records_rate_percent",
+          "average_deducted_points"
+        ],
+        "title": "DashboardCriteriaGroupFailureItem",
+        "description": "Thống kê tỷ lệ lỗi phát hiện theo từng nhóm hạng mục BM-02."
+      },
+      "DashboardGradeCountItem": {
+        "properties": {
+          "grade": {
+            "$ref": "#/components/schemas/OverallGrade"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          },
+          "percentage": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Percentage"
+          },
+          "average_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grade",
+          "count",
+          "percentage"
+        ],
+        "title": "DashboardGradeCountItem",
+        "description": "Phân bổ cơ cấu xếp hạng chất lượng (A, B, C, REJECTED)."
+      },
+      "DashboardKpiSummaryPayload": {
+        "properties": {
+          "total_devices": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Devices",
+            "description": "Tổng số thiết bị tiếp nhận trong kỳ"
+          },
+          "in_progress_devices": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "In Progress Devices",
+            "description": "Số thiết bị đang trong quy trình xử lý nội bộ (Chờ kiểm định, Đang kiểm định, Chờ duyệt kho, Đang thay LK, Đã khóa chờ dán tem)"
+          },
+          "ready_for_sale_devices": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Ready For Sale Devices",
+            "description": "Số thiết bị sẵn sàng bán"
+          },
+          "sold_devices": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Sold Devices",
+            "description": "Số thiết bị đang ở trạng thái Đã bán"
+          },
+          "in_warranty_devices": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "In Warranty Devices",
+            "description": "Số thiết bị đang bảo hành"
+          },
+          "returned_to_seller_devices": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Returned To Seller Devices",
+            "description": "Số thiết bị đã hoàn trả người bán (loại Cổng 1 hoặc từ chối giá Cổng 2)"
+          },
+          "total_inspections": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Inspections",
+            "description": "Tổng số phiếu kiểm định BM-02 trong kỳ"
+          },
+          "average_inspection_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Inspection Score",
+            "description": "Điểm sức khỏe trung bình (0–100) của các phiếu kiểm định trong kỳ"
+          },
+          "pass_rate_percent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Pass Rate Percent",
+            "description": "Tỷ lệ phiếu đạt chuẩn (Hạng A/B/C, không bị REJECTED) tính theo %"
+          },
+          "rejected_rate_percent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Rejected Rate Percent",
+            "description": "Tỷ lệ phiếu bị loại (REJECTED) tính theo %"
+          },
+          "sold_invoices_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Sold Invoices Count",
+            "description": "Tổng số hóa đơn bán lẻ trong kỳ"
+          },
+          "total_revenue": {
+            "type": "string",
+            "title": "Total Revenue",
+            "description": "Tổng doanh thu bán lẻ trong kỳ (VNĐ)"
+          },
+          "average_order_value": {
+            "type": "string",
+            "title": "Average Order Value",
+            "description": "Giá trị trung bình mỗi đơn bán lẻ trong kỳ (VNĐ)"
+          },
+          "total_replacement_cost": {
+            "type": "string",
+            "title": "Total Replacement Cost",
+            "description": "Tổng giá trị linh kiện đã xuất thay thế trong kỳ (VNĐ)"
+          },
+          "low_stock_parts_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Low Stock Parts Count",
+            "description": "Tổng số mã linh kiện đang dưới hoặc bằng ngưỡng tồn tối thiểu (bao gồm cả hết hàng)"
+          },
+          "out_of_stock_parts_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Out Of Stock Parts Count",
+            "description": "Tổng số mã linh kiện đang hết hàng (stock_quantity = 0)"
+          },
+          "open_warranty_tickets_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Open Warranty Tickets Count",
+            "description": "Số phiếu bảo hành hiện đang mở cần theo dõi (RECEIVED/DIAGNOSING/REPAIRING)"
+          },
+          "total_warranty_tickets_in_period": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Warranty Tickets In Period",
+            "description": "Tổng số phiếu bảo hành tiếp nhận trong kỳ lọc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_devices",
+          "in_progress_devices",
+          "ready_for_sale_devices",
+          "sold_devices",
+          "in_warranty_devices",
+          "returned_to_seller_devices",
+          "total_inspections",
+          "pass_rate_percent",
+          "rejected_rate_percent",
+          "sold_invoices_count",
+          "total_revenue",
+          "average_order_value",
+          "total_replacement_cost",
+          "low_stock_parts_count",
+          "out_of_stock_parts_count",
+          "open_warranty_tickets_count",
+          "total_warranty_tickets_in_period"
+        ],
+        "title": "DashboardKpiSummaryPayload",
+        "description": "Các chỉ số KPI tổng quan hiển thị trên hàng thẻ đầu trang Dashboard (Hình 3.8)."
+      },
+      "DashboardLowStockPartItem": {
+        "properties": {
+          "part_id": {
+            "type": "string",
+            "title": "Part Id"
+          },
+          "part_code": {
+            "type": "string",
+            "title": "Part Code"
+          },
+          "part_name": {
+            "type": "string",
+            "title": "Part Name"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "unit_price": {
+            "type": "string",
+            "title": "Unit Price"
+          },
+          "stock_quantity": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Stock Quantity"
+          },
+          "min_stock_threshold": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Min Stock Threshold"
+          },
+          "deficit_quantity": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Deficit Quantity",
+            "description": "Số lượng cần nhập thêm tối thiểu để đạt ngưỡng an toàn"
+          },
+          "stock_warning_level": {
+            "$ref": "#/components/schemas/StockWarningLevel"
+          }
+        },
+        "type": "object",
+        "required": [
+          "part_id",
+          "part_code",
+          "part_name",
+          "category",
+          "unit_price",
+          "stock_quantity",
+          "min_stock_threshold",
+          "deficit_quantity",
+          "stock_warning_level"
+        ],
+        "title": "DashboardLowStockPartItem",
+        "description": "Thông tin linh kiện dưới ngưỡng tồn kho tối thiểu (idx_spare_parts_low_stock)."
+      },
+      "DashboardPaymentMethodItem": {
+        "properties": {
+          "payment_method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "invoices_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Invoices Count"
+          },
+          "revenue": {
+            "type": "string",
+            "title": "Revenue"
+          },
+          "percentage": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Percentage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payment_method",
+          "invoices_count",
+          "revenue",
+          "percentage"
+        ],
+        "title": "DashboardPaymentMethodItem",
+        "description": "Phân bổ doanh thu theo phương thức thanh toán."
+      },
+      "DashboardPeriodPayload": {
+        "properties": {
+          "date_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From",
+            "description": "Ngày bắt đầu lọc dữ liệu (tính từ 00:00:00), null nếu xem toàn thời gian"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To",
+            "description": "Ngày kết thúc lọc dữ liệu (tính trọn ngày đến 23:59:59), null nếu xem toàn thời gian"
+          },
+          "is_filtered": {
+            "type": "boolean",
+            "title": "Is Filtered",
+            "description": "True nếu đang lọc theo khoảng ngày date_from/date_to",
+            "default": false
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At",
+            "description": "Thời điểm tổng hợp bộ số liệu Dashboard"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generated_at"
+        ],
+        "title": "DashboardPeriodPayload",
+        "description": "Thông tin khung thời gian áp dụng cho bộ số liệu thống kê."
+      },
+      "DashboardRevenuePoint": {
+        "properties": {
+          "bucket_key": {
+            "type": "string",
+            "title": "Bucket Key",
+            "description": "Khóa mốc thời gian chuẩn ISO (YYYY-MM-DD hoặc YYYY-MM)"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "Nhãn hiển thị tiếng Việt (DD/MM hoặc MM/YYYY)"
+          },
+          "revenue": {
+            "type": "string",
+            "title": "Revenue",
+            "description": "Tổng doanh thu trong mốc thời gian (VNĐ)"
+          },
+          "invoices_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Invoices Count",
+            "description": "Số hóa đơn bán lẻ trong mốc thời gian"
+          },
+          "average_order_value": {
+            "type": "string",
+            "title": "Average Order Value",
+            "description": "Giá trị đơn trung bình (VNĐ)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bucket_key",
+          "label",
+          "revenue",
+          "invoices_count",
+          "average_order_value"
+        ],
+        "title": "DashboardRevenuePoint",
+        "description": "Một điểm dữ liệu chuỗi thời gian doanh thu bán lẻ (theo ngày hoặc theo tháng)."
+      },
+      "DashboardStatsPayload": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/DashboardPeriodPayload"
+          },
+          "kpi": {
+            "$ref": "#/components/schemas/DashboardKpiSummaryPayload"
+          },
+          "status_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Status Counts",
+            "description": "Bảng đếm số thiết bị theo đủ 9 khóa trạng thái vòng đời BR-02"
+          },
+          "status_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardStatusCountItem"
+            },
+            "type": "array",
+            "title": "Status Breakdown",
+            "description": "Danh sách theo thứ tự chuẩn 9 trạng thái kèm tỷ lệ phần trăm"
+          },
+          "grade_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Grade Counts",
+            "description": "Bảng đếm phiếu kiểm định theo đủ 4 hạng A, B, C, REJECTED"
+          },
+          "grade_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardGradeCountItem"
+            },
+            "type": "array",
+            "title": "Grade Breakdown",
+            "description": "Cơ cấu phân hạng chất lượng kèm tỷ lệ % và điểm trung bình"
+          },
+          "criteria_group_failure_rates": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardCriteriaGroupFailureItem"
+            },
+            "type": "array",
+            "title": "Criteria Group Failure Rates",
+            "description": "Tỷ lệ lỗi theo từng nhóm hạng mục BM-02 (sắp xếp theo thứ tự biểu mẫu)"
+          },
+          "revenue_granularity": {
+            "type": "string",
+            "enum": [
+              "day",
+              "month"
+            ],
+            "title": "Revenue Granularity",
+            "description": "Đơn vị gom chuỗi thời gian doanh thu (day khi <= 62 ngày, month khi > 62 ngày)"
+          },
+          "revenue_series": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardRevenuePoint"
+            },
+            "type": "array",
+            "title": "Revenue Series",
+            "description": "Chuỗi thời gian doanh thu bán lẻ & số hóa đơn"
+          },
+          "payment_method_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardPaymentMethodItem"
+            },
+            "type": "array",
+            "title": "Payment Method Breakdown",
+            "description": "Cơ cấu doanh thu theo phương thức thanh toán"
+          },
+          "low_stock_parts": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardLowStockPartItem"
+            },
+            "type": "array",
+            "title": "Low Stock Parts",
+            "description": "Danh sách linh kiện cần nhập bổ sung (ưu tiên hết hàng lên đầu)"
+          },
+          "low_stock_total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Low Stock Total",
+            "description": "Tổng số mã linh kiện đang dưới hoặc bằng ngưỡng tồn tối thiểu"
+          },
+          "out_of_stock_total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Out Of Stock Total",
+            "description": "Tổng số mã linh kiện đang hết hàng (stock_quantity = 0)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "kpi",
+          "status_counts",
+          "status_breakdown",
+          "grade_counts",
+          "grade_breakdown",
+          "criteria_group_failure_rates",
+          "revenue_granularity",
+          "revenue_series",
+          "payment_method_breakdown",
+          "low_stock_parts",
+          "low_stock_total",
+          "out_of_stock_total"
+        ],
+        "title": "DashboardStatsPayload",
+        "description": "Payload tổng hợp toàn diện cho trang Dashboard Thống kê KPI (FR-12, RDL-09-US-001)."
+      },
+      "DashboardStatusCountItem": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          },
+          "percentage": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Percentage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "count",
+          "percentage"
+        ],
+        "title": "DashboardStatusCountItem",
+        "description": "Phân bổ thiết bị theo từng trạng thái trong 9 bước vòng đời (BR-02)."
       },
       "DeviceDetailPayload": {
         "properties": {
