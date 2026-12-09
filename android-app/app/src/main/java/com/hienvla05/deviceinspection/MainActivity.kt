@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
                     deviceRepository = appContainer.deviceRepository,
                     inspectionRepository = appContainer.inspectionRepository,
                     warrantyRepository = appContainer.warrantyRepository,
+                    aiAssistantRepository = appContainer.aiAssistantRepository,
                     draftStore = appContainer.draftStore,
                     syncScheduler = appContainer.syncScheduler,
                     offlineSyncEngine = appContainer.offlineSyncEngine,

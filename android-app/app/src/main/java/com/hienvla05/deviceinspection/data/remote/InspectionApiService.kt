@@ -1,5 +1,7 @@
 package com.hienvla05.deviceinspection.data.remote
 
+import com.hienvla05.deviceinspection.data.remote.dto.AiDiagnoseRequestDto
+import com.hienvla05.deviceinspection.data.remote.dto.AiDiagnoseResponseDto
 import com.hienvla05.deviceinspection.data.remote.dto.ApiResponse
 import com.hienvla05.deviceinspection.data.remote.dto.AuthenticatedUserDto
 import com.hienvla05.deviceinspection.data.remote.dto.CompleteRefurbishPayloadDto
@@ -120,4 +122,9 @@ interface InspectionApiService {
         @Path("ticket_id") ticketId: String,
         @Body request: WarrantyTicketStatusUpdateRequestDto,
     ): Response<ApiResponse<WarrantyTicketItemDto>>
+
+    @POST("api/v1/ai/diagnose")
+    suspend fun diagnoseWithAi(
+        @Body request: AiDiagnoseRequestDto,
+    ): Response<ApiResponse<AiDiagnoseResponseDto>>
 }

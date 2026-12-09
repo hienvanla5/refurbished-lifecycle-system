@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -143,6 +144,7 @@ fun InspectionChecklistScreen(
     onScrollHandled: () -> Unit,
     onSnackbarShown: () -> Unit,
     onTransientMessage: (String) -> Unit,
+    onOpenAiAssistant: (String?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -349,6 +351,16 @@ fun InspectionChecklistScreen(
                 actions = {
                     if (uiState.submittedRecord == null && uiState.totalCount > 0) {
                         IconButton(
+                            onClick = { onOpenAiAssistant(null) },
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = "Mở trợ lý chẩn đoán",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        IconButton(
                             onClick = onOpenFillRemainingPassDialog,
                             modifier = Modifier.size(48.dp),
                         ) {
@@ -547,6 +559,9 @@ fun InspectionChecklistScreen(
                                                 },
                                                 onOpenPartPicker = {
                                                     onOpenPartPicker(row.state.criterion.criteriaId)
+                                                },
+                                                onOpenAiForCriterion = {
+                                                    onOpenAiAssistant(row.state.criterion.criteriaId)
                                                 },
                                                 onClearPart = {
                                                     onClearSuggestedPart(row.state.criterion.criteriaId)
@@ -805,6 +820,7 @@ private fun CriterionChecklistCard(
     onChangeDeduction: (Int) -> Unit,
     onNoteChange: (String) -> Unit,
     onOpenPartPicker: () -> Unit,
+    onOpenAiForCriterion: () -> Unit,
     onClearPart: () -> Unit,
     onCapturePhoto: () -> Unit,
     onPickPhotoFromGallery: () -> Unit,
@@ -973,8 +989,25 @@ private fun CriterionChecklistCard(
                             suggestedPart = item.suggestedPart,
                             isCritical = item.criterion.isCritical,
                             onOpenPartPicker = onOpenPartPicker,
+                            onOpenAiForCriterion = onOpenAiForCriterion,
                             onClearPart = onClearPart,
                         )
+                    } else {
+                        OutlinedButton(
+                            onClick = onOpenAiForCriterion,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Hỏi trợ lý chẩn đoán")
+                        }
                     }
 
                     DefectPhotoEvidenceSection(
@@ -1141,6 +1174,7 @@ private fun SuggestedPartSection(
     suggestedPart: SparePartItemDto?,
     isCritical: Boolean,
     onOpenPartPicker: () -> Unit,
+    onOpenAiForCriterion: () -> Unit,
     onClearPart: () -> Unit,
 ) {
     val semanticColors = LocalSemanticColors.current
@@ -1182,6 +1216,21 @@ private fun SuggestedPartSection(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Chọn linh kiện từ kho")
+            }
+            OutlinedButton(
+                onClick = onOpenAiForCriterion,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.AutoAwesome,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Hỏi trợ lý chẩn đoán")
             }
         } else {
             val isOutOfStock = suggestedPart.stockQuantity <= 0 || suggestedPart.isOutOfStock
@@ -1279,6 +1328,20 @@ private fun SuggestedPartSection(
                                 color = MaterialTheme.colorScheme.error,
                             )
                         }
+                    }
+                    TextButton(
+                        onClick = onOpenAiForCriterion,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Hỏi trợ lý chẩn đoán thêm")
                     }
                 }
             }

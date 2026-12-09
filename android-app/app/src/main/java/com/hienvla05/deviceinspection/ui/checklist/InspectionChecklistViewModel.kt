@@ -10,6 +10,7 @@ import com.hienvla05.deviceinspection.data.local.db.InspectionDraftSummary
 import com.hienvla05.deviceinspection.data.local.db.SavedDraftDetail
 import com.hienvla05.deviceinspection.data.local.db.SavedInspectionDraft
 import com.hienvla05.deviceinspection.data.remote.ApiException
+import com.hienvla05.deviceinspection.data.remote.dto.AiSuggestedPartDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceDetailDto
 import com.hienvla05.deviceinspection.data.remote.dto.InspectionCriterionDto
 import com.hienvla05.deviceinspection.data.remote.dto.InspectionDetailSubmitDto
@@ -503,6 +504,83 @@ class InspectionChecklistViewModel(
                 } else {
                     item
                 }
+            }
+        }
+    }
+
+    /**
+     * Gắn nhanh linh kiện do Trợ lý AI đề xuất vào đúng hạng mục kiểm định (AND-016 / RDL-04-US-004-TC-01).
+     * Tự đồng bộ giá/tồn kho mới nhất từ kết quả kho, đặt hạng mục sang FAIL_REPLACE nếu chưa đặt,
+     * tính lại điểm/giá live (BR-03), tự lưu nháp Room DB và cuộn checklist tới đúng hạng mục đó.
+     */
+    fun applyAiSuggestedPart(
+        criteriaId: String,
+        aiPart: AiSuggestedPartDto,
+    ) {
+        val normalizedId = criteriaId.trim().uppercase()
+        val currentState = _uiState.value
+        val targetItem = currentState.items.firstOrNull {
+            it.criterion.criteriaId.equals(normalizedId, ignoreCase = true)
+        } ?: return
+
+        val deviceModelId = currentState.device?.modelId.orEmpty()
+        val convertedPart = aiPart.toSparePartItemDto(deviceModelId)
+        val mergedPart = currentState.compatibleParts
+            .firstOrNull { it.partId == aiPart.partId }
+            ?.copy(
+                unitPrice = convertedPart.unitPrice,
+                stockQuantity = convertedPart.stockQuantity,
+                minStockThreshold = convertedPart.minStockThreshold,
+                isLowStock = convertedPart.isLowStock,
+                isOutOfStock = convertedPart.isOutOfStock,
+                stockWarningLevel = convertedPart.stockWarningLevel,
+                stockWarningMessage = convertedPart.stockWarningMessage,
+            )
+            ?: convertedPart
+
+        val criterionName = targetItem.criterion.criteriaName
+        val confirmationMessage = if (aiPart.isEffectivelyOutOfStock) {
+            "Đã gắn ${aiPart.partCode} vào $criterionName (hiện hết hàng trong kho — cần báo quản lý nhập bổ sung)."
+        } else {
+            "Đã gắn ${aiPart.partCode} vào $criterionName."
+        }
+
+        updateItemsAndRecalculate(
+            extraUpdate = { state ->
+                val updatedPartsCache = if (state.compatibleParts.any { it.partId == mergedPart.partId }) {
+                    state.compatibleParts.map { existing ->
+                        if (existing.partId == mergedPart.partId) mergedPart else existing
+                    }
+                } else {
+                    listOf(mergedPart) + state.compatibleParts
+                }
+                state.copy(
+                    compatibleParts = updatedPartsCache,
+                    activePartPickerCriteriaId = null,
+                    activeFilter = ChecklistFilter.All,
+                    scrollToCriteriaId = targetItem.criterion.criteriaId,
+                    scrollRequestToken = state.scrollRequestToken + 1L,
+                    snackbarMessage = confirmationMessage,
+                )
+            },
+        ) { items ->
+            items.map { item ->
+                if (!item.criterion.criteriaId.equals(normalizedId, ignoreCase = true)) {
+                    return@map item
+                }
+                val nextPoints = if (item.resultStatus == InspectionResultStatus.FAIL_REPLACE) {
+                    item.deductedPoints.coerceIn(
+                        item.criterion.minDeduction,
+                        item.criterion.maxDeduction,
+                    )
+                } else {
+                    item.criterion.maxDeduction
+                }
+                item.copy(
+                    resultStatus = InspectionResultStatus.FAIL_REPLACE,
+                    deductedPoints = nextPoints,
+                    suggestedPart = mergedPart,
+                )
             }
         }
     }
