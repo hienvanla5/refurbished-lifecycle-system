@@ -29,6 +29,7 @@ from app.services.ai_context_service import (
 )
 from app.services.ai_tools import (
     SparePartsToolExecutor,
+    extract_mentioned_part_codes,
     find_unverified_part_codes,
     get_ai_tool_specs,
 )
@@ -50,6 +51,15 @@ FALLBACK_BANNER_MESSAGE = (
 DEFAULT_MAX_SUGGESTED_PARTS = 10
 MAX_TOOL_CALLS_PER_TURN = 3
 
+_CATEGORY_LABELS_VI: dict[AIPartCategory, str] = {
+    "PIN": "Pin",
+    "MAN_HINH": "Màn hình",
+    "CAMERA": "Camera",
+    "IC_BO_MACH": "IC & Bo mạch",
+    "CONG_SAC": "Cổng sạc",
+    "AM_THANH": "Âm thanh",
+}
+
 _SYMPTOM_CATEGORY_HINTS: tuple[tuple[tuple[str, ...], AIPartCategory], ...] = (
     (
         (
@@ -63,27 +73,27 @@ _SYMPTOM_CATEGORY_HINTS: tuple[tuple[tuple[str, ...], AIPartCategory], ...] = (
             "pm8550",
             "338s",
             "mainboard",
-            "main",
+            "bo mạch",
             "chạm áp",
             "ăn dòng",
             "sập nguồn",
             "nóng ic",
             "mất sóng",
             "mất imei",
-            "lỗi sạc",
-            "sạc không vào",
         ),
         "IC_BO_MACH",
     ),
     (
         (
             "màn hình",
-            "màn",
-            "sọc",
-            "ám",
+            "sọc màn",
+            "sọc xanh",
+            "ám màn",
+            "lưu ảnh",
             "cảm ứng",
-            "liệt",
-            "đốm",
+            "liệt cảm ứng",
+            "đèn nền",
+            "đốm màn",
             "oled",
             "amoled",
             "true tone",
@@ -91,7 +101,7 @@ _SYMPTOM_CATEGORY_HINTS: tuple[tuple[tuple[str, ...], AIPartCategory], ...] = (
         ),
         "MAN_HINH",
     ),
-    (("camera", "cam", "mờ", "lidar", "ois", "lấy nét", "tele"), "CAMERA"),
+    (("camera", "cam sau", "cam trước", "lidar", "ois", "lấy nét", "tele", "ống kính"), "CAMERA"),
     (
         (
             "chân sạc",
@@ -106,12 +116,26 @@ _SYMPTOM_CATEGORY_HINTS: tuple[tuple[tuple[str, ...], AIPartCategory], ...] = (
             "lỗi sạc",
             "sạc không vào",
             "sạc chậm",
-            "sạc",
+            "ngắt sạc",
         ),
         "CONG_SAC",
     ),
-    (("loa", "mic", "rè", "âm thanh", "mất tiếng", "thoại"), "AM_THANH"),
-    (("pin", "phồng", "tụt", "chai", "cell", "bms", "mah", "bảo trì"), "PIN"),
+    (("loa", "mic", "micro", "rè", "âm thanh", "mất tiếng", "thoại"), "AM_THANH"),
+    (
+        (
+            "pin",
+            "chai pin",
+            "tụt pin",
+            "sụt pin",
+            "phồng",
+            "cell",
+            "bms",
+            "mah",
+            "bảo trì",
+            "phần trăm pin",
+        ),
+        "PIN",
+    ),
 )
 
 # Ánh xạ hạng mục BM-02 phổ biến sang nhóm linh kiện kho khi kích hoạt Fallback
@@ -121,9 +145,10 @@ _CRITERIA_CATEGORY_HINTS: dict[str, tuple[AIPartCategory, ...]] = {
     "CK06": ("MAN_HINH",),
     "CK07": ("MAN_HINH",),
     "CK08": ("PIN",),
-    "CK09": ("PIN", "IC_BO_MACH"),
+    "CK09": ("PIN",),
     "CK10": ("CONG_SAC", "IC_BO_MACH"),
     "CK11": ("CONG_SAC", "IC_BO_MACH"),
+    "CK12": ("CAMERA",),
     "CK13": ("CAMERA",),
     "CK14": ("CAMERA",),
     "CK15": ("AM_THANH",),
@@ -131,8 +156,11 @@ _CRITERIA_CATEGORY_HINTS: dict[str, tuple[AIPartCategory, ...]] = {
     "CK17": ("AM_THANH",),
     "CK18": ("IC_BO_MACH",),
     "CK19": ("IC_BO_MACH",),
+    "CK20": ("IC_BO_MACH",),
+    "CK21": ("IC_BO_MACH",),
+    "CK22": ("IC_BO_MACH",),
     "CK23": ("IC_BO_MACH",),
-    "CK24": ("IC_BO_MACH",),
+    "CK24": ("CONG_SAC", "IC_BO_MACH"),
     "CK25": ("IC_BO_MACH",),
 }
 
@@ -143,12 +171,20 @@ _SPECIFIC_TECH_KEYWORD_PATTERN = re.compile(
 )
 
 
+def _match_hint_token(lowered_symptom: str, token: str) -> bool:
+    """Khớp từ khóa theo ranh giới từ cho mã ngắn (ic, u2, cam) để tránh khớp nhầm chuỗi con."""
+    if len(token) <= 3 and token.isascii() and token.isalnum():
+        pattern = rf"(?<![a-z0-9]){re.escape(token)}(?![a-z0-9])"
+        return re.search(pattern, lowered_symptom) is not None
+    return token in lowered_symptom
+
+
 def infer_categories_from_symptom(symptom: str) -> list[AIPartCategory]:
     """Suy luận danh sách nhóm linh kiện phù hợp từ mô tả triệu chứng tiếng Việt."""
     lowered = symptom.lower()
     matched: list[AIPartCategory] = []
     for tokens, category in _SYMPTOM_CATEGORY_HINTS:
-        if any(token in lowered for token in tokens) and category not in matched:
+        if any(_match_hint_token(lowered, token) for token in tokens) and category not in matched:
             matched.append(category)
     return matched
 
@@ -161,15 +197,51 @@ def _infer_categories_from_criteria(
     ordered_ids: list[str] = []
     if focus_criteria_id:
         ordered_ids.append(focus_criteria_id.upper())
-    for item in context.failed_criteria:
-        if item.criteria_id not in ordered_ids:
-            ordered_ids.append(item.criteria_id)
+    else:
+        for item in context.failed_criteria:
+            if item.criteria_id not in ordered_ids:
+                ordered_ids.append(item.criteria_id)
 
     for cid in ordered_ids:
         for cat in _CRITERIA_CATEGORY_HINTS.get(cid, ()):
             if cat not in matched:
                 matched.append(cat)
     return matched
+
+
+def resolve_target_categories(
+    payload: AIDiagnoseRequest,
+    context: DeviceDiagnosticContext,
+) -> list[AIPartCategory]:
+    """Xác định nhóm linh kiện mục tiêu có thứ bậc, tránh cộng dồn nhiễu từ các mục lỗi khác.
+
+    Thứ tự ưu tiên:
+    1. `preferred_category` do Android/client truyền rõ + nhóm mạnh suy ra từ chính triệu chứng.
+    2. `focus_criteria_id` đang mở + nhóm suy ra từ chính triệu chứng.
+    3. Nhóm suy ra trực tiếp từ mô tả triệu chứng `payload.symptom`.
+    4. Chỉ dùng toàn bộ `context.failed_criteria` khi 3 nguồn trên đều rỗng (câu hỏi chung chung).
+    """
+    symptom_categories = infer_categories_from_symptom(payload.symptom)
+
+    if payload.preferred_category is not None:
+        resolved: list[AIPartCategory] = [payload.preferred_category]
+        for cat in symptom_categories:
+            if cat not in resolved:
+                resolved.append(cat)
+        return resolved
+
+    if payload.focus_criteria_id:
+        resolved = list(_infer_categories_from_criteria(context, payload.focus_criteria_id))
+        for cat in symptom_categories:
+            if cat not in resolved:
+                resolved.append(cat)
+        if resolved:
+            return resolved
+
+    if symptom_categories:
+        return symptom_categories
+
+    return _infer_categories_from_criteria(context, None)
 
 
 def _extract_specific_keywords(symptom: str) -> list[str]:
@@ -181,14 +253,23 @@ def _extract_specific_keywords(symptom: str) -> list[str]:
 def _sort_compatible_records(
     records: Sequence[CompatibleSparePartRecord],
     *,
+    target_categories: Sequence[AIPartCategory] = (),
+    mentioned_codes: Sequence[str] = (),
     limit: int = DEFAULT_MAX_SUGGESTED_PARTS,
 ) -> list[CompatibleSparePartRecord]:
     deduped: dict[str, CompatibleSparePartRecord] = {}
     for record in records:
         deduped.setdefault(record.part_id, record)
+
+    mentioned_set = {code.upper() for code in mentioned_codes}
+    category_rank = {cat: idx for idx, cat in enumerate(target_categories)}
+    fallback_rank = len(category_rank)
+
     ordered = sorted(
         deduped.values(),
         key=lambda item: (
+            0 if item.part_code.upper() in mentioned_set else 1,
+            category_rank.get(item.category, fallback_rank),
             0 if item.stock_quantity > 0 else 1,
             -item.stock_quantity,
             item.part_code,
@@ -196,6 +277,57 @@ def _sort_compatible_records(
         ),
     )
     return ordered[:limit]
+
+
+def _select_relevant_parts(
+    records: Sequence[CompatibleSparePartRecord],
+    *,
+    raw_answer: str | None = None,
+    target_categories: Sequence[AIPartCategory] = (),
+    limit: int = DEFAULT_MAX_SUGGESTED_PARTS,
+) -> list[CompatibleSparePartRecord]:
+    """Lọc bỏ linh kiện khác nhóm không liên quan trước khi trả suggested_parts & cảnh báo OOS."""
+    if not records:
+        return []
+
+    deduped: list[CompatibleSparePartRecord] = list(
+        {item.part_id: item for item in records}.values()
+    )
+    target_set = set(target_categories)
+    mentioned_codes = extract_mentioned_part_codes(raw_answer) if raw_answer else []
+    mentioned_set = {code.upper() for code in mentioned_codes}
+
+    if raw_answer is not None:
+        mentioned_records = [
+            item for item in deduped if item.part_code.upper() in mentioned_set
+        ]
+        if target_set:
+            target_records = [item for item in deduped if item.category in target_set]
+            # Nếu LLM đã chỉ rõ mã cụ thể (VD: BAT-S23U-01) -> giữ đúng các mã được LLM nhắc
+            # (và chỉ giữ trong nhóm mục tiêu hoặc mã thật LLM đề xuất), loại sạch nhóm thừa.
+            if mentioned_records:
+                selected = mentioned_records
+            elif target_records:
+                selected = target_records
+            else:
+                selected = deduped
+        elif mentioned_records:
+            selected = mentioned_records
+        else:
+            selected = deduped
+    else:
+        # Nhánh Fallback: khóa chặt theo target_categories nếu đã xác định được nhóm mục tiêu.
+        if target_set:
+            selected = [item for item in deduped if item.category in target_set]
+        else:
+            selected = deduped
+
+    return _sort_compatible_records(
+        selected,
+        target_categories=target_categories,
+        mentioned_codes=mentioned_codes,
+        limit=limit,
+    )
 
 
 def _to_suggested_part_payload(record: CompatibleSparePartRecord) -> AISuggestedPartPayload:
@@ -231,6 +363,8 @@ def _trim_to_word_limit(text: str, max_words: int = MAX_AI_RESPONSE_WORDS) -> st
 def _sanitize_diagnosis_text(
     raw_text: str,
     verified_parts: Sequence[CompatibleSparePartRecord],
+    *,
+    oos_check_parts: Sequence[CompatibleSparePartRecord] | None = None,
 ) -> tuple[str, list[str]]:
     """Hậu kiểm chống bịa mã linh kiện, bảo đảm cảnh báo stock=0 và giới hạn <= 250 từ."""
     cleaned = raw_text.strip()
@@ -245,7 +379,8 @@ def _sanitize_diagnosis_text(
                 flags=re.IGNORECASE,
             )
 
-    out_of_stock_codes = [p.part_code for p in verified_parts if p.out_of_stock_warning]
+    parts_for_oos = verified_parts if oos_check_parts is None else oos_check_parts
+    out_of_stock_codes = [p.part_code for p in parts_for_oos if p.out_of_stock_warning]
     if out_of_stock_codes:
         lowered = cleaned.lower()
         has_explicit_warning = (
@@ -270,16 +405,26 @@ def _sanitize_diagnosis_text(
 def _build_user_message_text(
     payload: AIDiagnoseRequest,
     context: DeviceDiagnosticContext,
+    target_categories: Sequence[AIPartCategory] = (),
 ) -> str:
     parts = [f"Triệu chứng/mã lỗi kỹ thuật viên ghi nhận: {payload.symptom}"]
     if payload.focus_criteria_id:
         parts.append(f"Hạng mục BM-02 đang kiểm tra: {payload.focus_criteria_id}.")
-    if payload.preferred_category:
-        parts.append(f"Nhóm linh kiện ưu tiên cần tra kho: {payload.preferred_category}.")
-    parts.append(
-        f"Hãy gọi công cụ search_compatible_spare_parts với model_id='{context.model_id}' "
-        "trước khi đề xuất linh kiện."
+    effective_category = (
+        payload.preferred_category
+        or (target_categories[0] if target_categories else None)
     )
+    if effective_category:
+        parts.append(f"Nhóm linh kiện mục tiêu cần tra kho: {effective_category}.")
+        parts.append(
+            f"Hãy gọi công cụ search_compatible_spare_parts với model_id='{context.model_id}' "
+            f"và category='{effective_category}' trước khi đề xuất linh kiện."
+        )
+    else:
+        parts.append(
+            f"Hãy gọi công cụ search_compatible_spare_parts với model_id='{context.model_id}' "
+            "kèm đúng category phù hợp triệu chứng trước khi đề xuất linh kiện."
+        )
     return "\n".join(parts)
 
 
@@ -336,7 +481,13 @@ class AIAssistantService:
         )
         system_prompt = SystemPromptBuilder.build(context)
         prompt_word_count = count_words(system_prompt)
-        user_text = _build_user_message_text(payload, context)
+        target_categories = resolve_target_categories(payload, context)
+        default_category = target_categories[0] if target_categories else None
+        user_text = _build_user_message_text(
+            payload,
+            context,
+            target_categories=target_categories,
+        )
 
         allow_extended_timeout = (
             timeout_seconds is None
@@ -399,6 +550,8 @@ class AIAssistantService:
                             session,
                             tool_call=tool_call,
                             locked_model_id=context.model_id,
+                            default_category=default_category,
+                            relax_keyword_within_category=True,
                             limit=DEFAULT_MAX_SUGGESTED_PARTS,
                         )
                         tool_results.append(tool_result)
@@ -429,7 +582,12 @@ class AIAssistantService:
                     # Dự phòng trường hợp LLM bỏ qua tool_mode="any" và trả lời thẳng
                     raw_answer = turn1.text
                     queried_records.extend(
-                        cls._query_fallback_parts(session, context=context, payload=payload)
+                        cls._query_fallback_parts(
+                            session,
+                            context=context,
+                            payload=payload,
+                            target_categories=target_categories,
+                        )
                     )
                     tool_calls_count += 1
 
@@ -454,17 +612,29 @@ class AIAssistantService:
                 reason_code=exc.reason_code,
                 started_at=started_at,
                 prompt_word_count=prompt_word_count,
+                target_categories=target_categories,
                 pre_queried_records=queried_records,
             )
 
-        verified_parts = _sort_compatible_records(
+        all_verified_parts = _sort_compatible_records(
             queried_records,
+            target_categories=target_categories,
             limit=DEFAULT_MAX_SUGGESTED_PARTS,
         )
-        sanitized_text, unverified_codes = _sanitize_diagnosis_text(raw_answer, verified_parts)
-        suggested_payloads = [_to_suggested_part_payload(item) for item in verified_parts]
+        relevant_parts = _select_relevant_parts(
+            queried_records,
+            raw_answer=raw_answer,
+            target_categories=target_categories,
+            limit=DEFAULT_MAX_SUGGESTED_PARTS,
+        )
+        sanitized_text, unverified_codes = _sanitize_diagnosis_text(
+            raw_answer,
+            all_verified_parts,
+            oos_check_parts=relevant_parts,
+        )
+        suggested_payloads = [_to_suggested_part_payload(item) for item in relevant_parts]
         out_of_stock_codes = [
-            item.part_code for item in verified_parts if item.out_of_stock_warning
+            item.part_code for item in relevant_parts if item.out_of_stock_warning
         ]
 
         return AIDiagnoseResponsePayload(
@@ -498,8 +668,14 @@ class AIAssistantService:
         *,
         context: DeviceDiagnosticContext,
         payload: AIDiagnoseRequest,
+        target_categories: Sequence[AIPartCategory] | None = None,
     ) -> list[CompatibleSparePartRecord]:
-        """Truy vấn trực tiếp part_compatibilities theo từ khóa triệu chứng & hạng mục lỗi."""
+        """Truy vấn trực tiếp part_compatibilities theo đúng nhóm mục tiêu & từ khóa kỹ thuật."""
+        resolved_categories = (
+            list(target_categories)
+            if target_categories is not None
+            else resolve_target_categories(payload, context)
+        )
         collected: list[CompatibleSparePartRecord] = []
 
         # 1. Ưu tiên mã IC/linh kiện cụ thể xuất hiện trong câu hỏi triệu chứng
@@ -512,18 +688,8 @@ class AIAssistantService:
             )
             collected.extend(_records_from_repo_rows(rows))
 
-        # 2. Lọc theo nhóm linh kiện ưu tiên (preferred_category -> symptom -> criteria BM-02)
-        categories: list[AIPartCategory] = []
-        if payload.preferred_category is not None:
-            categories.append(payload.preferred_category)
-        for cat in infer_categories_from_symptom(payload.symptom):
-            if cat not in categories:
-                categories.append(cat)
-        for cat in _infer_categories_from_criteria(context, payload.focus_criteria_id):
-            if cat not in categories:
-                categories.append(cat)
-
-        for category in categories:
+        # 2. Lọc đúng theo nhóm linh kiện mục tiêu (không cộng dồn các nhóm không liên quan)
+        for category in resolved_categories:
             rows = PartRepository.search_compatible_spare_parts(
                 session,
                 model_id=context.model_id,
@@ -532,8 +698,8 @@ class AIAssistantService:
             )
             collected.extend(_records_from_repo_rows(rows))
 
-        # 3. Nếu vẫn rỗng -> trả toàn bộ linh kiện tương thích của dòng máy
-        if not collected:
+        # 3. Chỉ trả toàn bộ kho tương thích khi câu hỏi không xác định được nhóm cụ thể nào
+        if not collected and not resolved_categories:
             rows = PartRepository.search_compatible_spare_parts(
                 session,
                 model_id=context.model_id,
@@ -541,7 +707,11 @@ class AIAssistantService:
             )
             collected.extend(_records_from_repo_rows(rows))
 
-        return _sort_compatible_records(collected, limit=DEFAULT_MAX_SUGGESTED_PARTS)
+        return _sort_compatible_records(
+            collected,
+            target_categories=resolved_categories,
+            limit=DEFAULT_MAX_SUGGESTED_PARTS,
+        )
 
     @classmethod
     def _build_fallback_response(
@@ -553,13 +723,30 @@ class AIAssistantService:
         reason_code: str,
         started_at: float,
         prompt_word_count: int,
+        target_categories: Sequence[AIPartCategory] | None = None,
         pre_queried_records: Sequence[CompatibleSparePartRecord] = (),
     ) -> AIDiagnoseResponsePayload:
         """Bước 6 (NFR-07, TR-09): Truy vấn kho trực tiếp & trả banner Fallback chuẩn."""
+        resolved_categories = (
+            list(target_categories)
+            if target_categories is not None
+            else resolve_target_categories(payload, context)
+        )
+        filtered_pre_queried = _select_relevant_parts(
+            pre_queried_records,
+            raw_answer=None,
+            target_categories=resolved_categories,
+            limit=DEFAULT_MAX_SUGGESTED_PARTS,
+        )
         fallback_parts = (
-            _sort_compatible_records(pre_queried_records, limit=DEFAULT_MAX_SUGGESTED_PARTS)
-            if pre_queried_records
-            else cls._query_fallback_parts(session, context=context, payload=payload)
+            filtered_pre_queried
+            if filtered_pre_queried
+            else cls._query_fallback_parts(
+                session,
+                context=context,
+                payload=payload,
+                target_categories=resolved_categories,
+            )
         )
 
         lines = [FALLBACK_BANNER_MESSAGE]
@@ -574,6 +761,14 @@ class AIAssistantService:
                     f"- {item.part_code}: {item.part_name} "
                     f"({int(item.unit_price):,}đ, {stock_label})"
                 )
+        elif resolved_categories:
+            group_names = ", ".join(
+                _CATEGORY_LABELS_VI.get(cat, cat) for cat in resolved_categories
+            )
+            lines.append(
+                f"Hiện kho chưa có linh kiện tương thích thuộc nhóm {group_names} "
+                f"cho dòng máy {context.full_model_name}."
+            )
         else:
             lines.append(
                 f"Hiện kho chưa có linh kiện tương thích cho dòng máy {context.full_model_name}."

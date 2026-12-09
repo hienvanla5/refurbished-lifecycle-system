@@ -42,7 +42,11 @@ SEARCH_COMPATIBLE_SPARE_PARTS_PARAMETERS: dict[str, Any] = {
         "category": {
             "type": "string",
             "enum": list(AI_PART_CATEGORIES),
-            "description": "Nhóm linh kiện cần lọc",
+            "description": (
+                "Nhóm linh kiện mục tiêu theo triệu chứng đang hỏi (luôn truyền đúng 1 nhóm: "
+                "PIN, MAN_HINH, CAMERA, IC_BO_MACH, CONG_SAC hoặc AM_THANH để tránh trả "
+                "linh kiện nhóm khác)"
+            ),
         },
         "keyword": {
             "type": "string",
@@ -137,6 +141,8 @@ class SparePartsToolExecutor:
         *,
         raw_arguments: Mapping[str, Any] | None = None,
         locked_model_id: str | None = None,
+        default_category: AIPartCategory | None = None,
+        relax_keyword_within_category: bool = False,
         limit: int = DEFAULT_TOOL_RESULT_LIMIT,
     ) -> SearchCompatibleSparePartsOutput:
         """Thực thi truy vấn kho linh kiện tương thích với khóa an toàn theo dòng máy hiện tại.
@@ -144,6 +150,9 @@ class SparePartsToolExecutor:
         Khi `locked_model_id` được cung cấp (từ `DeviceDiagnosticContext.model_id`),
         hàm luôn ép dùng `locked_model_id` nhằm ngăn LLM truy vấn nhầm sang dòng máy khác
         hoặc bị dẫn hướng sai qua prompt injection.
+
+        Khi LLM bỏ trống cả `category` và `keyword` nhưng ngữ cảnh đã xác định `default_category`,
+        hàm tự áp dụng `default_category` để tránh quét tràn toàn bộ 6 nhóm linh kiện của dòng máy.
         """
         args = dict(raw_arguments or {})
         raw_model = args.get("model_id")
@@ -161,6 +170,9 @@ class SparePartsToolExecutor:
 
         applied_category, ignored_category = normalize_ai_part_category(args.get("category"))
         applied_keyword = normalize_search_keyword(args.get("keyword"))
+        if applied_category is None and applied_keyword is None and default_category is not None:
+            applied_category = default_category
+
         safe_limit = max(1, min(int(limit), MAX_TOOL_RESULT_LIMIT))
 
         rows = PartRepository.search_compatible_spare_parts(
@@ -170,6 +182,24 @@ class SparePartsToolExecutor:
             keyword=applied_keyword,
             limit=safe_limit,
         )
+        # Nếu LLM truyền keyword mô tả dài kèm category hợp lệ làm kết quả SQL rỗng,
+        # tự nới bỏ keyword nhưng vẫn giữ khóa chặt đúng category (không làm rộng sang nhóm khác).
+        if (
+            not rows
+            and relax_keyword_within_category
+            and applied_category is not None
+            and applied_keyword is not None
+            and not extract_mentioned_part_codes(applied_keyword)
+        ):
+            rows = PartRepository.search_compatible_spare_parts(
+                session,
+                model_id=effective_model_id,
+                category=applied_category,
+                keyword=None,
+                limit=safe_limit,
+            )
+            if rows:
+                applied_keyword = None
 
         records = [
             CompatibleSparePartRecord(
@@ -209,6 +239,8 @@ class SparePartsToolExecutor:
         *,
         tool_call: LLMToolCall,
         locked_model_id: str,
+        default_category: AIPartCategory | None = None,
+        relax_keyword_within_category: bool = False,
         limit: int = DEFAULT_TOOL_RESULT_LIMIT,
     ) -> tuple[LLMToolResult, list[CompatibleSparePartRecord]]:
         """Điều phối yêu cầu gọi tool từ LLM và đóng gói LLMToolResult an toàn JSON."""
@@ -230,6 +262,8 @@ class SparePartsToolExecutor:
             session,
             raw_arguments=tool_call.arguments,
             locked_model_id=locked_model_id,
+            default_category=default_category,
+            relax_keyword_within_category=relax_keyword_within_category,
             limit=limit,
         )
         return (

@@ -31,19 +31,18 @@ _EMPTY_FAILED_CRITERIA_TEXT = (
 )
 
 _SYSTEM_PROMPT_TEMPLATE = (
-    "Bạn là kỹ sư chẩn đoán sửa chữa phần cứng Smartphone/Tablet (hỗ trợ SIM).\n"
+    "Bạn là kỹ sư chẩn đoán phần cứng Smartphone/Tablet (hỗ trợ SIM).\n"
     "Thiết bị: {model_name} (model_id: {model_id}); lỗi BM-02: {failed_criteria_list}.\n"
     "Nhiệm vụ:\n"
-    "1. Nêu ngắn nguyên nhân kỹ thuật IC/Mainboard và 3 bước đo kiểm nhanh "
+    "1. Nêu ngắn nguyên nhân đúng triệu chứng đang hỏi và 3 bước đo kiểm nhanh "
     "(điện áp, tổng trở, dòng tiêu thụ).\n"
-    "2. BẮT BUỘC gọi đúng 1 lần search_compatible_spare_parts (không viết lời dẫn khi gọi tool) "
-    "để kiểm tra kho linh kiện tương thích.\n"
+    "2. BẮT BUỘC gọi đúng 1 lần search_compatible_spare_parts (không viết lời dẫn), "
+    "truyền model_id và đúng category theo triệu chứng; không tra hay đề xuất nhóm khác.\n"
     "Ràng buộc:\n"
     "- Chỉ dùng part_code, tên và đơn giá từ search_compatible_spare_parts; "
-    "tuyệt đối không tự bịa mã ngoài CSDL.\n"
-    "- Nếu stock_quantity = 0, phải cảnh báo rõ HẾT HÀNG để báo quản lý nhập bổ sung.\n"
-    "- Viết thuần văn bản tiếng Việt 60-95 từ (tối đa 250 từ), không Markdown rườm rà, "
-    "không lặp bảng thông số linh kiện."
+    "không tự bịa mã ngoài CSDL.\n"
+    "- Nếu stock_quantity = 0, cảnh báo rõ HẾT HÀNG để báo quản lý nhập bổ sung.\n"
+    "- Trả lời thuần văn bản tiếng Việt 60-95 từ (tối đa 250 từ), không Markdown rườm rà."
 )
 
 

@@ -984,3 +984,305 @@ def test_ai_009_openai_compatible_gateway_deepseek_v4_1_flash_1017(
         m for m in captured[-1]["payload"]["messages"] if m.get("role") == "assistant"
     ][0]
     assert assistant_msg["reasoning_content"] == "Kiểm tra kho IC PM8550 của Galaxy S23 Ultra."
+
+
+def test_ai_part_relevance_pin_question_never_leaks_other_categories_live_or_fallback(
+    ai_phase3_context: tuple[TestClient, sessionmaker[Session], Any],
+) -> None:
+    """Hồi quy: Hỏi Pin không bao giờ trả nhầm 5 nhóm khác dù LLM bỏ trống category hay Fallback."""
+    _client, session_factory, _app = ai_phase3_context
+    s23_device_id = _create_inspecting_device(
+        session_factory,
+        model_id="mdl-samsung-s23u-256",
+        imei_1="359900112233445",
+    )
+
+    # Ca 1 (Live): LLM ở Turn 1 bỏ trống category & keyword; máy có thêm lỗi CK04/CK15/CK25
+    live_turns = {"count": 0}
+    captured_tool_responses: list[dict[str, Any]] = []
+
+    class _OmittedCategoryLiveHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            return
+
+        def do_POST(self) -> None:  # noqa: N802
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            live_turns["count"] += 1
+            if live_turns["count"] == 1:
+                resp_obj = {
+                    "candidates": [
+                        {
+                            "content": {
+                                "role": "model",
+                                "parts": [
+                                    {
+                                        "functionCall": {
+                                            "name": SEARCH_COMPATIBLE_SPARE_PARTS_TOOL_NAME,
+                                            "args": {"model_id": "mdl-samsung-s23u-256"},
+                                        }
+                                    }
+                                ],
+                            }
+                        }
+                    ]
+                }
+            else:
+                fn_resp = body["contents"][-1]["parts"][0]["functionResponse"]["response"]
+                captured_tool_responses.append(fn_resp)
+                resp_obj = {
+                    "candidates": [
+                        {
+                            "content": {
+                                "role": "model",
+                                "parts": [
+                                    {
+                                        "text": (
+                                            "Nguyên nhân: Pin chai sâu gây nóng khi sạc. "
+                                            "Đo áp cell pin, kiểm tra dòng sạc và nhiệt độ cell. "
+                                            "Đề xuất thay BAT-S23U-01 (1,150,000đ, còn 10 chiếc)."
+                                        )
+                                    }
+                                ],
+                            }
+                        }
+                    ]
+                }
+            raw = json.dumps(resp_obj).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    pin_request = AIDiagnoseRequest(
+        device_id=s23_device_id,
+        symptom="Pin chai tụt nhanh, nóng máy khi sạc",
+        focus_criteria_id="CK08",
+        preferred_category="PIN",
+        failed_criteria=[
+            FailedCriterionInput(criteria_id="CK04", result_status="DEGRADED"),
+            FailedCriterionInput(criteria_id="CK08", result_status="FAIL_REPLACE"),
+            FailedCriterionInput(criteria_id="CK15", result_status="DEGRADED"),
+            FailedCriterionInput(criteria_id="CK25", result_status="DEGRADED"),
+        ],
+    )
+
+    with _MockHTTPServer(_OmittedCategoryLiveHandler) as server, session_factory() as db_session:
+        live_res = AIAssistantService.diagnose(
+            db_session,
+            pin_request,
+            llm_client_factory=lambda: GeminiKeepAliveLLMClient(
+                api_key="test-pin-live",
+                model="gemini-3.5-flash-lite",
+                base_url=server.base_url,
+            ),
+        )
+
+    assert live_res.is_fallback is False
+    assert live_res.prompt_word_count <= 250
+    assert captured_tool_responses[0]["applied_category"] == "PIN"
+    assert [p.part_code for p in live_res.suggested_parts] == ["BAT-S23U-01"]
+    assert [p.category for p in live_res.suggested_parts] == ["PIN"]
+    assert live_res.has_out_of_stock_parts is False
+    assert "HẾT HÀNG" not in live_res.diagnosis_text
+
+    # Ca 2 (Fallback Turn 2 lỗi 503): Không kéo CONG_SAC / MAN_HINH / AM_THANH / IC_BO_MACH
+    fb_turns = {"count": 0}
+
+    class _Turn2FailOmittedCategoryHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            return
+
+        def do_POST(self) -> None:  # noqa: N802
+            length = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(length)
+            fb_turns["count"] += 1
+            if fb_turns["count"] == 1:
+                resp_obj = {
+                    "candidates": [
+                        {
+                            "content": {
+                                "role": "model",
+                                "parts": [
+                                    {
+                                        "functionCall": {
+                                            "name": SEARCH_COMPATIBLE_SPARE_PARTS_TOOL_NAME,
+                                            "args": {"model_id": "mdl-samsung-s23u-256"},
+                                        }
+                                    }
+                                ],
+                            }
+                        }
+                    ]
+                }
+                raw = json.dumps(resp_obj).encode("utf-8")
+                self.send_response(200)
+            else:
+                raw = json.dumps({"error": {"message": "Timeout"}}).encode("utf-8")
+                self.send_response(503)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    with (
+        _MockHTTPServer(_Turn2FailOmittedCategoryHandler) as fb_server,
+        session_factory() as db_session,
+    ):
+        fb_res = AIAssistantService.diagnose(
+            db_session,
+            pin_request,
+            llm_client_factory=lambda: GeminiKeepAliveLLMClient(
+                api_key="test-pin-fb",
+                model="gemini-3.5-flash-lite",
+                base_url=fb_server.base_url,
+            ),
+        )
+        # Ca 3 (No-focus Fallback): mở tổng quát hỏi đúng câu Pin trên máy có lỗi Màn hình + Loa
+        no_focus_fb = AIAssistantService.diagnose(
+            db_session,
+            AIDiagnoseRequest(
+                device_id=s23_device_id,
+                symptom="Pin chai tụt nhanh, nóng máy khi sạc",
+                failed_criteria=[
+                    FailedCriterionInput(criteria_id="CK04", result_status="DEGRADED"),
+                    FailedCriterionInput(criteria_id="CK15", result_status="DEGRADED"),
+                ],
+            ),
+            llm_client_factory=lambda: GeminiKeepAliveLLMClient(
+                api_key="",
+                model="gemini-3.5-flash-lite",
+            ),
+        )
+
+    assert fb_res.is_fallback is True
+    assert [p.part_code for p in fb_res.suggested_parts] == ["BAT-S23U-01"]
+    assert no_focus_fb.is_fallback is True
+    assert [p.part_code for p in no_focus_fb.suggested_parts] == ["BAT-S23U-01"]
+
+
+def test_ai_part_relevance_empty_category_and_keyword_relax_and_mention_filter(
+    ai_phase3_context: tuple[TestClient, sessionmaker[Session], Any],
+) -> None:
+    """Hồi quy: Không đổ nhóm khác khi nhóm hỏi trống kho; nới keyword trong cùng category."""
+    _client, session_factory, _app = ai_phase3_context
+    ipad_device_id = _create_inspecting_device(
+        session_factory,
+        model_id="mdl-apple-ipadair5-64",
+        imei_1="359911223344556",
+    )
+    s23_device_id = _create_inspecting_device(
+        session_factory,
+        model_id="mdl-samsung-s23u-256",
+        imei_1="359922334455667",
+    )
+
+    # 1. iPad Air 5 có Pin & Cổng sạc trong kho nhưng không có Camera -> hỏi Camera trả rỗng
+    with session_factory() as db_session:
+        cam_empty = AIAssistantService.diagnose(
+            db_session,
+            AIDiagnoseRequest(
+                device_id=ipad_device_id,
+                symptom="Camera sau mờ không lấy nét được",
+                focus_criteria_id="CK13",
+                preferred_category="CAMERA",
+            ),
+            llm_client_factory=lambda: GeminiKeepAliveLLMClient(
+                api_key="",
+                model="gemini-3.5-flash-lite",
+            ),
+        )
+    assert cam_empty.is_fallback is True
+    assert cam_empty.suggested_parts == []
+    assert "nhóm Camera" in cam_empty.diagnosis_text
+
+    # 2. LLM truyền keyword dài trong category="PIN" + gọi thêm 1 tool nhóm MAN_HINH,
+    #    nhưng câu trả lời chỉ nêu BAT-S23U-01 -> nới keyword trong PIN và lọc sạch MAN_HINH.
+    turns = {"count": 0}
+
+    class _KeywordRelaxAndFilterHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            return
+
+        def do_POST(self) -> None:  # noqa: N802
+            length = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(length)
+            turns["count"] += 1
+            if turns["count"] == 1:
+                resp_obj = {
+                    "candidates": [
+                        {
+                            "content": {
+                                "role": "model",
+                                "parts": [
+                                    {
+                                        "functionCall": {
+                                            "name": SEARCH_COMPATIBLE_SPARE_PARTS_TOOL_NAME,
+                                            "args": {
+                                                "model_id": "mdl-samsung-s23u-256",
+                                                "category": "PIN",
+                                                "keyword": "pin chinh hang sieu ben 5000mAh",
+                                            },
+                                        }
+                                    },
+                                    {
+                                        "functionCall": {
+                                            "name": SEARCH_COMPATIBLE_SPARE_PARTS_TOOL_NAME,
+                                            "args": {
+                                                "model_id": "mdl-samsung-s23u-256",
+                                                "category": "MAN_HINH",
+                                            },
+                                        }
+                                    },
+                                ],
+                            }
+                        }
+                    ]
+                }
+            else:
+                resp_obj = {
+                    "candidates": [
+                        {
+                            "content": {
+                                "role": "model",
+                                "parts": [
+                                    {
+                                        "text": (
+                                            "Kiểm tra áp cell pin và nội trở. "
+                                            "Đề xuất thay BAT-S23U-01 (1,150,000đ, còn 10 chiếc)."
+                                        )
+                                    }
+                                ],
+                            }
+                        }
+                    ]
+                }
+            raw = json.dumps(resp_obj).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    with (
+        _MockHTTPServer(_KeywordRelaxAndFilterHandler) as server,
+        session_factory() as db_session,
+    ):
+        filtered_res = AIAssistantService.diagnose(
+            db_session,
+            AIDiagnoseRequest(
+                device_id=s23_device_id,
+                symptom="Pin chai dưới 80%, tụt nhanh",
+                focus_criteria_id="CK08",
+                preferred_category="PIN",
+            ),
+            llm_client_factory=lambda: GeminiKeepAliveLLMClient(
+                api_key="test-relax",
+                model="gemini-3.5-flash-lite",
+                base_url=server.base_url,
+            ),
+        )
+
+    assert filtered_res.is_fallback is False
+    assert [p.part_code for p in filtered_res.suggested_parts] == ["BAT-S23U-01"]
