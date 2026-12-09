@@ -6,6 +6,11 @@ from app.schemas.ai import (
     CompatibleSparePartRecord,
     FailedCriterionInput,
 )
+from app.schemas.audit_log import (
+    AuditLogActorOptionPayload,
+    AuditLogItemPayload,
+    AuditLogListPayload,
+)
 from app.schemas.auth import (
     AuthenticatedUserPayload,
     ClientPlatform,
@@ -20,7 +25,11 @@ from app.schemas.common import (
     error_envelope,
     success_response,
 )
-from app.schemas.criteria import CriteriaListPayload, InspectionCriterionPayload
+from app.schemas.criteria import (
+    CriteriaListPayload,
+    InspectionCriterionPayload,
+    InspectionCriterionUpdateRequest,
+)
 from app.schemas.dashboard import (
     DashboardCriteriaGroupFailureItem,
     DashboardGradeCountItem,
@@ -39,8 +48,10 @@ from app.schemas.device import (
     DeviceInspectionSummaryPayload,
     DeviceListItemPayload,
     DeviceListPayload,
+    DeviceModelCreateRequest,
     DeviceModelListPayload,
     DeviceModelSummaryPayload,
+    DeviceModelUpdateRequest,
     DeviceReceivePayload,
     DeviceReceiveRequest,
     DeviceReplacementSummaryPayload,
@@ -132,6 +143,9 @@ __all__ = [
     "ApprovePartsPayload",
     "ApprovePartsRequest",
     "ApprovedReplacementItemPayload",
+    "AuditLogActorOptionPayload",
+    "AuditLogItemPayload",
+    "AuditLogListPayload",
     "AuthenticatedUserPayload",
     "BuyerReceiveInput",
     "ClientPlatform",
@@ -155,8 +169,10 @@ __all__ = [
     "DeviceInspectionSummaryPayload",
     "DeviceListItemPayload",
     "DeviceListPayload",
+    "DeviceModelCreateRequest",
     "DeviceModelListPayload",
     "DeviceModelSummaryPayload",
+    "DeviceModelUpdateRequest",
     "DeviceQrLabelPayload",
     "DeviceReceivePayload",
     "DeviceReceiveRequest",
@@ -171,6 +187,7 @@ __all__ = [
     "FailedCriterionInput",
     "HealthPayload",
     "InspectionCriterionPayload",
+    "InspectionCriterionUpdateRequest",
     "InspectionDetailItemPayload",
     "InspectionDetailSubmitItem",
     "InspectionRecordPayload",

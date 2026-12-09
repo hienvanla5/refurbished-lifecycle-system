@@ -1,6 +1,7 @@
 """Package chứa tầng Service xử lý logic nghiệp vụ hệ thống."""
 
 from app.services.ai_assistant_service import AIAssistantService
+from app.services.audit_log_service import AuditLogService
 from app.services.auth_service import AuthService
 from app.services.criteria_service import CriteriaService
 from app.services.dashboard_service import DashboardService
@@ -23,6 +24,7 @@ from app.services.warranty_service import WarrantyService
 
 __all__ = [
     "AIAssistantService",
+    "AuditLogService",
     "AuthService",
     "CriteriaService",
     "CriterionRuleBound",

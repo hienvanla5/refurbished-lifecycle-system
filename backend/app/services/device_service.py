@@ -31,8 +31,10 @@ from app.schemas.device import (
     DeviceInspectionSummaryPayload,
     DeviceListItemPayload,
     DeviceListPayload,
+    DeviceModelCreateRequest,
     DeviceModelListPayload,
     DeviceModelSummaryPayload,
+    DeviceModelUpdateRequest,
     DeviceReceivePayload,
     DeviceReceiveRequest,
     DeviceReplacementSummaryPayload,
@@ -857,3 +859,196 @@ class DeviceService:
         )
         items = [DeviceModelSummaryPayload.model_validate(model) for model in models]
         return DeviceModelListPayload(total=len(items), items=items)
+
+    @classmethod
+    def create_device_model(
+        cls,
+        session: Session,
+        payload: DeviceModelCreateRequest,
+        *,
+        actor: User,
+    ) -> DeviceModelSummaryPayload:
+        """Thêm mới một dòng máy và giá tham chiếu thị trường gốc (ADMIN-only, FR-13)."""
+        duplicated = DeviceRepository.find_model_by_signature(
+            session,
+            brand=payload.brand,
+            model_name=payload.model_name,
+            storage_capacity=payload.storage_capacity,
+        )
+        if duplicated is not None:
+            model_label = f"{payload.brand} {payload.model_name} {payload.storage_capacity}"
+            raise ConflictError(
+                f"Dòng máy '{model_label}' đã tồn tại trong danh mục thiết bị",
+                errors=[
+                    {
+                        "field": "model_name",
+                        "message": (
+                            f"Tổ hợp hãng, tên dòng máy và dung lượng '{model_label}' đã tồn tại"
+                        ),
+                        "type": "device_model_duplicate",
+                    }
+                ],
+            )
+
+        now_naive = datetime.now(UTC).replace(tzinfo=None)
+        model = DeviceModel(
+            model_id=generate_uuid_str(),
+            device_type=payload.device_type.value,
+            brand=payload.brand,
+            model_name=payload.model_name,
+            storage_capacity=payload.storage_capacity,
+            base_market_price=payload.base_market_price,
+            updated_at=now_naive,
+        )
+        DeviceRepository.add_device_model(session, model)
+
+        audit_log = AuditLog(
+            log_id=generate_uuid_str(),
+            actor_id=actor.user_id,
+            action="DEVICE_MODEL_CREATE",
+            entity_name="device_models",
+            entity_id=model.model_id,
+            payload_json={
+                "device_type": model.device_type,
+                "brand": model.brand,
+                "model_name": model.model_name,
+                "storage_capacity": model.storage_capacity,
+                "base_market_price": str(model.base_market_price),
+            },
+        )
+        DeviceRepository.add_audit_log(session, audit_log)
+
+        try:
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise ConflictError(
+                "Dòng máy với cùng hãng, tên máy và dung lượng đã tồn tại trong danh mục",
+                errors=[
+                    {
+                        "field": "model_name",
+                        "message": "Trùng ràng buộc duy nhất trên danh mục dòng máy",
+                        "type": "device_model_duplicate",
+                    }
+                ],
+            ) from exc
+
+        session.refresh(model)
+        return DeviceModelSummaryPayload.model_validate(model)
+
+    @classmethod
+    def update_device_model(
+        cls,
+        session: Session,
+        model_id: str,
+        payload: DeviceModelUpdateRequest,
+        *,
+        actor: User,
+    ) -> DeviceModelSummaryPayload:
+        """Cập nhật thông tin dòng máy hoặc giá tham chiếu thị trường (ADMIN-only, FR-13)."""
+        model = DeviceRepository.get_model_for_update(session, model_id)
+        if model is None:
+            raise NotFoundError(
+                f"Không tìm thấy dòng máy '{model_id}' trong danh mục thiết bị",
+                errors=[
+                    {
+                        "field": "model_id",
+                        "message": "Dòng máy không tồn tại",
+                        "type": "model_not_found",
+                    }
+                ],
+            )
+
+        next_device_type = (
+            payload.device_type.value if payload.device_type is not None else model.device_type
+        )
+        next_brand = payload.brand if payload.brand is not None else model.brand
+        next_model_name = payload.model_name if payload.model_name is not None else model.model_name
+        next_storage = (
+            payload.storage_capacity
+            if payload.storage_capacity is not None
+            else model.storage_capacity
+        )
+        next_price = (
+            payload.base_market_price
+            if payload.base_market_price is not None
+            else model.base_market_price
+        )
+
+        duplicated = DeviceRepository.find_model_by_signature(
+            session,
+            brand=next_brand,
+            model_name=next_model_name,
+            storage_capacity=next_storage,
+            exclude_model_id=model.model_id,
+        )
+        if duplicated is not None:
+            model_label = f"{next_brand} {next_model_name} {next_storage}"
+            raise ConflictError(
+                f"Dòng máy '{model_label}' đã tồn tại trong danh mục thiết bị",
+                errors=[
+                    {
+                        "field": "model_name",
+                        "message": (
+                            f"Tổ hợp hãng, tên dòng máy và dung lượng '{model_label}' đã tồn tại"
+                        ),
+                        "type": "device_model_duplicate",
+                    }
+                ],
+            )
+
+        changes: dict[str, dict[str, str]] = {}
+        if next_device_type != model.device_type:
+            changes["device_type"] = {"before": model.device_type, "after": next_device_type}
+            model.device_type = next_device_type
+        if next_brand != model.brand:
+            changes["brand"] = {"before": model.brand, "after": next_brand}
+            model.brand = next_brand
+        if next_model_name != model.model_name:
+            changes["model_name"] = {"before": model.model_name, "after": next_model_name}
+            model.model_name = next_model_name
+        if next_storage != model.storage_capacity:
+            changes["storage_capacity"] = {
+                "before": model.storage_capacity,
+                "after": next_storage,
+            }
+            model.storage_capacity = next_storage
+        if next_price != model.base_market_price:
+            changes["base_market_price"] = {
+                "before": str(model.base_market_price),
+                "after": str(next_price),
+            }
+            model.base_market_price = next_price
+
+        model.updated_at = datetime.now(UTC).replace(tzinfo=None)
+
+        audit_log = AuditLog(
+            log_id=generate_uuid_str(),
+            actor_id=actor.user_id,
+            action="DEVICE_MODEL_UPDATE",
+            entity_name="device_models",
+            entity_id=model.model_id,
+            payload_json={
+                "model_label": f"{model.brand} {model.model_name} {model.storage_capacity}",
+                "changes": changes,
+            },
+        )
+        DeviceRepository.add_audit_log(session, audit_log)
+
+        try:
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise ConflictError(
+                "Dòng máy với cùng hãng, tên máy và dung lượng đã tồn tại trong danh mục",
+                errors=[
+                    {
+                        "field": "model_name",
+                        "message": "Trùng ràng buộc duy nhất trên danh mục dòng máy",
+                        "type": "device_model_duplicate",
+                    }
+                ],
+            ) from exc
+
+        session.refresh(model)
+        return DeviceModelSummaryPayload.model_validate(model)

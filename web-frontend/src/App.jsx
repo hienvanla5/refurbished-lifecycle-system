@@ -11,9 +11,6 @@ const EnterpriseLayout = lazy(() =>
 const WorkspaceHomePage = lazy(() =>
   import('./pages/WorkspaceHomePage').then((m) => ({ default: m.WorkspaceHomePage })),
 );
-const ModuleScaffoldPage = lazy(() =>
-  import('./pages/ModuleScaffoldPage').then((m) => ({ default: m.ModuleScaffoldPage })),
-);
 const IntakePage = lazy(() =>
   import('./pages/IntakePage').then((m) => ({ default: m.IntakePage })),
 );
@@ -40,6 +37,9 @@ const UsersPage = lazy(() =>
 );
 const DashboardPage = lazy(() =>
   import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+);
+const CatalogAndAuditPage = lazy(() =>
+  import('./pages/CatalogAndAuditPage').then((m) => ({ default: m.CatalogAndAuditPage })),
 );
 const PublicTracePage = lazy(() =>
   import('./pages/PublicTracePage').then((m) => ({ default: m.PublicTracePage })),
@@ -132,7 +132,7 @@ function App() {
             path="audit-logs"
             element={
               <RequireWebRole allowedRoles={['ADMIN']}>
-                <ModuleScaffoldPage />
+                <CatalogAndAuditPage />
               </RequireWebRole>
             }
           />

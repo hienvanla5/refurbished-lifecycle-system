@@ -133,6 +133,41 @@ class DeviceRepository:
     def get_model_by_id(session: Session, model_id: str) -> DeviceModel | None:
         return session.get(DeviceModel, model_id)
 
+    @staticmethod
+    def get_model_for_update(session: Session, model_id: str) -> DeviceModel | None:
+        """Khóa hàng dòng máy bằng SELECT ... FOR UPDATE trước khi cập nhật."""
+        stmt = (
+            select(DeviceModel)
+            .where(DeviceModel.model_id == model_id)
+            .with_for_update(of=DeviceModel)
+            .execution_options(populate_existing=True)
+        )
+        return session.scalar(stmt)
+
+    @staticmethod
+    def find_model_by_signature(
+        session: Session,
+        *,
+        brand: str,
+        model_name: str,
+        storage_capacity: str,
+        exclude_model_id: str | None = None,
+    ) -> DeviceModel | None:
+        """Kiểm tra trùng (brand, model_name, storage_capacity) không phân biệt hoa thường."""
+        stmt = select(DeviceModel).where(
+            func.lower(DeviceModel.brand) == brand.strip().lower(),
+            func.lower(DeviceModel.model_name) == model_name.strip().lower(),
+            func.lower(DeviceModel.storage_capacity) == storage_capacity.strip().lower(),
+        )
+        if exclude_model_id is not None:
+            stmt = stmt.where(DeviceModel.model_id != exclude_model_id)
+        return session.scalar(stmt.limit(1))
+
+    @staticmethod
+    def add_device_model(session: Session, device_model: DeviceModel) -> DeviceModel:
+        session.add(device_model)
+        return device_model
+
     @classmethod
     def list_device_models(
         cls,

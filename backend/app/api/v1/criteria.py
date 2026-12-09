@@ -1,13 +1,19 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 from fastapi import status as http_status
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_roles
 from app.db.session import get_db
 from app.models import User, UserRole
-from app.schemas import ApiResponse, CriteriaListPayload, success_response
+from app.schemas import (
+    ApiResponse,
+    CriteriaListPayload,
+    InspectionCriterionPayload,
+    InspectionCriterionUpdateRequest,
+    success_response,
+)
 from app.services import CriteriaService
 
 router = APIRouter(prefix="/criteria", tags=["Technical Inspection (BM-02)"])
@@ -48,5 +54,39 @@ def list_criteria(
     return success_response(
         data=criteria_payload,
         message="Lấy danh mục tiêu chí kiểm định BM-02 thành công",
+        code=http_status.HTTP_200_OK,
+    )
+
+
+@router.patch(
+    "/{criteria_id}",
+    response_model=ApiResponse[InspectionCriterionPayload],
+    status_code=http_status.HTTP_200_OK,
+    summary="Cập nhật khung điểm & tiêu chuẩn đạt cho tiêu chí BM-02 (ADMIN)",
+    description=(
+        "Chỉ `ADMIN` được chỉnh sửa tên tiêu chí, tiêu chuẩn đạt, khung điểm trừ "
+        "(`0 <= min_deduction <= max_deduction <= 100`, vi phạm trả HTTP 422) hoặc cờ "
+        "điểm liệt `is_critical`, kèm ghi nhật ký đối soát `CRITERIA_UPDATE`."
+    ),
+)
+def update_criterion(
+    criteria_id: Annotated[
+        str,
+        Path(min_length=2, max_length=10, description="Mã tiêu chí BM-02 (ví dụ CK01..CK25)"),
+    ],
+    payload: InspectionCriterionUpdateRequest,
+    current_user: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
+    db: Annotated[Session, Depends(get_db)],
+) -> ApiResponse[InspectionCriterionPayload]:
+    """Endpoint cập nhật cấu hình 1 tiêu chí BM-02 chỉ dành cho ADMIN."""
+    updated = CriteriaService.update_criterion(
+        db,
+        criteria_id,
+        payload,
+        actor=current_user,
+    )
+    return success_response(
+        data=updated,
+        message="Cập nhật tiêu chí kiểm định thành công",
         code=http_status.HTTP_200_OK,
     )
