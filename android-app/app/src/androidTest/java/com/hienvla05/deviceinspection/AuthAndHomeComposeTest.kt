@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hienvla05.deviceinspection.data.local.db.DraftSyncStatus
 import com.hienvla05.deviceinspection.data.local.db.InspectionDraftSummary
+import com.hienvla05.deviceinspection.data.remote.dto.AiSuggestedPartDto
 import com.hienvla05.deviceinspection.data.remote.dto.AuthenticatedUserDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceDetailDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceImageItemDto
@@ -36,6 +37,10 @@ import com.hienvla05.deviceinspection.data.repository.AuthRepository
 import com.hienvla05.deviceinspection.domain.scoring.InspectionResultStatus
 import com.hienvla05.deviceinspection.domain.scoring.InspectionScoringEngine
 import com.hienvla05.deviceinspection.domain.scoring.ScoringItemInput
+import com.hienvla05.deviceinspection.ui.ai.AiAssistantScreen
+import com.hienvla05.deviceinspection.ui.ai.AiAssistantUiState
+import com.hienvla05.deviceinspection.ui.ai.AiAssistantViewModel
+import com.hienvla05.deviceinspection.ui.ai.AiChatEntry
 import com.hienvla05.deviceinspection.ui.auth.AuthUiState
 import com.hienvla05.deviceinspection.ui.auth.LoginScreen
 import com.hienvla05.deviceinspection.ui.checklist.CriterionAssessmentState
@@ -702,6 +707,154 @@ class AuthAndHomeComposeTest {
         composeRule.onNodeWithText("Hạng B").assertIsDisplayed()
         composeRule.onNodeWithText("12.550.000 ₫").assertIsDisplayed()
         composeRule.onNodeWithText("Gửi phiếu kiểm định (2/2)").assertIsDisplayed()
+        assertNoInternalCodesVisible()
+    }
+
+    @Test
+    fun aiAssistantScreen_breakUi_darkFontScale13_fallbackBannerOutOfStockAndOneTapAttach_zeroInternalCodes() {
+        val longInStockPart = AiSuggestedPartDto(
+            partId = "part-bat-worst-01",
+            partCode = "BAT-IP14PM-OEM-HIGHCAP-01",
+            partName = "Pin Cell Dung Lượng Cao Chính Hãng Kèm Cáp BMS Nguyên Bản 4323mAh Dành Cho Máy Đời Cao",
+            category = "PIN",
+            unitPrice = "850000.00",
+            stockQuantity = 12,
+            minStockThreshold = 5,
+            isLowStock = false,
+            isOutOfStock = false,
+            outOfStockWarning = false,
+            technicalNote = "Sang cổ cáp BMS zin trước khi dán keo chống nước.",
+        )
+        val outOfStockIcPart = AiSuggestedPartDto(
+            partId = "part-ic-pm8550-01",
+            partCode = "IC-PMIC-PM8550-01",
+            partName = "IC Nguồn Qualcomm PM8550 (Snapdragon 8 Gen 2/3) Chính Hãng",
+            category = "IC_BO_MACH",
+            unitPrice = "620000.00",
+            stockQuantity = 0,
+            minStockThreshold = 4,
+            isLowStock = true,
+            isOutOfStock = true,
+            outOfStockWarning = true,
+            stockWarningMessage = "Hết hàng (tồn kho = 0) — cần báo quản lý nhập bổ sung",
+            technicalNote = "Đo tổng trở đường nguồn chính trước khi đóng IC.",
+        )
+        val checklistItems = listOf(
+            CriterionAssessmentState(
+                criterion = InspectionCriterionDto(
+                    criteriaId = "CK08",
+                    groupName = "Pin & Sạc",
+                    criteriaName = "Dung lượng pin tối đa",
+                    passStandard = "Dung lượng thực tế >= 85% so với thiết kế",
+                    minDeduction = 3,
+                    maxDeduction = 8,
+                    isCritical = false,
+                    displayOrder = 8,
+                ),
+                resultStatus = InspectionResultStatus.FAIL_REPLACE,
+                deductedPoints = 8,
+            ),
+        )
+        var attachedCriteriaId: String? = null
+        var attachedPartId: String? = null
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = 1.3f),
+            ) {
+                DeviceInspectionTheme(darkTheme = true) {
+                    AiAssistantScreen(
+                        uiState = AiAssistantUiState(
+                            deviceId = "dev-ai-01",
+                            modelHeadline = "Samsung Galaxy S23 Ultra Phiên Bản Doanh Nghiệp (512GB)",
+                            receiptCode = "REC-20261209-0999",
+                            focusCriteriaId = "CK08",
+                            messages = listOf(
+                                AiChatEntry.TechnicianPrompt(
+                                    id = "u-1",
+                                    symptom = "Máy ăn dòng chờ 0.12A, pin tụt nhanh và nóng khu vực IC nguồn.",
+                                    focusCriterionLabel = "Dung lượng pin tối đa",
+                                ),
+                                AiChatEntry.AssistantReply(
+                                    id = "a-1",
+                                    diagnosisText = "",
+                                    suggestedParts = listOf(longInStockPart, outOfStockIcPart),
+                                    isFallback = true,
+                                    fallbackBannerMessage = AiAssistantViewModel.DEFAULT_FALLBACK_BANNER,
+                                    hasOutOfStockParts = true,
+                                    focusCriteriaId = "CK08",
+                                ),
+                            ),
+                        ),
+                        checklistItems = checklistItems,
+                        onNavigateBack = {},
+                        onInputTextChange = {},
+                        onSendCurrentInput = {},
+                        onSendQuickPrompt = {},
+                        onRetryErrorEntry = {},
+                        onClearFocusCriteria = {},
+                        onClearConversation = {},
+                        onAttachSuggestedPart = { criteriaId, part ->
+                            attachedCriteriaId = criteriaId
+                            attachedPartId = part.partId
+                        },
+                        onRequestPickTargetCriterion = {},
+                        onDismissTargetCriterionPicker = {},
+                        onSnackbarShown = {},
+                    )
+                }
+            }
+        }
+
+        // Xác nhận banner Fallback (RDL-04-US-004-TC-02) và cảnh báo stock=0 hiển thị rõ
+        composeRule.onNodeWithText("Chế độ dự phòng kho linh kiện").assertIsDisplayed()
+        composeRule.onNodeWithText(AiAssistantViewModel.DEFAULT_FALLBACK_BANNER).assertIsDisplayed()
+        composeRule.onNodeWithText("Còn 12 cái").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Gắn vào hạng mục").performScrollTo().performClick()
+        assertEquals("CK08", attachedCriteriaId)
+        assertEquals("part-bat-worst-01", attachedPartId)
+
+        composeRule.onNodeWithText("Hết hàng trong kho").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("báo quản lý nhập bổ sung", substring = true).performScrollTo().assertIsDisplayed()
+        assertNoInternalCodesVisible()
+    }
+
+    @Test
+    fun aiAssistantScreen_welcomeQuickPromptsAndMinLengthValidation_zeroInternalCodes() {
+        var clickedPrompt: String? = null
+        composeRule.setContent {
+            DeviceInspectionTheme(darkTheme = false) {
+                AiAssistantScreen(
+                    uiState = AiAssistantUiState(
+                        deviceId = "dev-ai-02",
+                        modelHeadline = "Apple iPhone 15 Pro Max (256GB)",
+                        receiptCode = "REC-20261209-0002",
+                        focusCriteriaId = null,
+                        inputText = "IC",
+                        messages = emptyList(),
+                    ),
+                    checklistItems = emptyList(),
+                    onNavigateBack = {},
+                    onInputTextChange = {},
+                    onSendCurrentInput = {},
+                    onSendQuickPrompt = { clickedPrompt = it },
+                    onRetryErrorEntry = {},
+                    onClearFocusCriteria = {},
+                    onClearConversation = {},
+                    onAttachSuggestedPart = { _, _ -> },
+                    onRequestPickTargetCriterion = {},
+                    onDismissTargetCriterionPicker = {},
+                    onSnackbarShown = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Chẩn đoán lỗi & tìm linh kiện kho").assertIsDisplayed()
+        composeRule.onNodeWithText("Nhập tối thiểu 3 ký tự", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Gửi triệu chứng chẩn đoán").assertIsNotEnabled()
+        composeRule.onNodeWithText("Pin chai tụt nhanh, nóng máy khi sạc").performClick()
+        assertEquals("Pin chai tụt nhanh, nóng máy khi sạc", clickedPrompt)
         assertNoInternalCodesVisible()
     }
 }

@@ -10,6 +10,7 @@ import com.hienvla05.deviceinspection.data.local.db.RoomInspectionDraftStore
 import com.hienvla05.deviceinspection.data.remote.InspectionApiService
 import com.hienvla05.deviceinspection.data.remote.LanServerDiscovery
 import com.hienvla05.deviceinspection.data.remote.RetrofitClientFactory
+import com.hienvla05.deviceinspection.data.repository.AiAssistantRepository
 import com.hienvla05.deviceinspection.data.repository.AuthRepository
 import com.hienvla05.deviceinspection.data.repository.DeviceRepository
 import com.hienvla05.deviceinspection.data.repository.InspectionCatalogCache
@@ -41,6 +42,9 @@ class AppContainer private constructor(context: Context) {
         private set
 
     lateinit var warrantyRepository: WarrantyRepository
+        private set
+
+    lateinit var aiAssistantRepository: AiAssistantRepository
         private set
 
     lateinit var offlineSyncEngine: OfflineInspectionSyncEngine
@@ -79,6 +83,12 @@ class AppContainer private constructor(context: Context) {
             serverDiscovery = lanDiscovery,
         )
         warrantyRepository = WarrantyRepository(
+            tokenStorage = tokenStorage,
+            apiServiceFactory = apiServiceFactory,
+            extraDevLanUrlsProvider = devLanCandidatesProvider,
+            serverDiscovery = lanDiscovery,
+        )
+        aiAssistantRepository = AiAssistantRepository(
             tokenStorage = tokenStorage,
             apiServiceFactory = apiServiceFactory,
             extraDevLanUrlsProvider = devLanCandidatesProvider,

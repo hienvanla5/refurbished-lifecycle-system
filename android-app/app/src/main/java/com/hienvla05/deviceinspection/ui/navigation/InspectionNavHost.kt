@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
@@ -22,16 +23,20 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.hienvla05.deviceinspection.data.local.db.InMemoryInspectionDraftStore
 import com.hienvla05.deviceinspection.data.local.db.InspectionDraftStore
+import com.hienvla05.deviceinspection.data.repository.AiAssistantRepository
 import com.hienvla05.deviceinspection.data.repository.DeviceRepository
 import com.hienvla05.deviceinspection.data.repository.InspectionRepository
 import com.hienvla05.deviceinspection.data.repository.WarrantyRepository
 import com.hienvla05.deviceinspection.data.sync.InspectionSyncScheduler
 import com.hienvla05.deviceinspection.data.sync.NoOpInspectionSyncScheduler
 import com.hienvla05.deviceinspection.data.sync.OfflineInspectionSyncEngine
+import com.hienvla05.deviceinspection.ui.ai.AiAssistantScreen
+import com.hienvla05.deviceinspection.ui.ai.AiAssistantViewModel
 import com.hienvla05.deviceinspection.ui.auth.AuthViewModel
 import com.hienvla05.deviceinspection.ui.auth.LoginScreen
 import com.hienvla05.deviceinspection.ui.checklist.InspectionChecklistScreen
 import com.hienvla05.deviceinspection.ui.checklist.InspectionChecklistViewModel
+import com.hienvla05.deviceinspection.ui.common.DeviceUiFormatters
 import com.hienvla05.deviceinspection.ui.home.TechnicianHomeScreen
 import com.hienvla05.deviceinspection.ui.queue.InspectionQueueViewModel
 import com.hienvla05.deviceinspection.ui.refurbish.RefurbishDetailScreen
@@ -63,6 +68,7 @@ fun InspectionNavHost(
     deviceRepository: DeviceRepository,
     inspectionRepository: InspectionRepository,
     warrantyRepository: WarrantyRepository,
+    aiAssistantRepository: AiAssistantRepository,
     draftStore: InspectionDraftStore = InMemoryInspectionDraftStore(),
     syncScheduler: InspectionSyncScheduler = NoOpInspectionSyncScheduler,
     offlineSyncEngine: OfflineInspectionSyncEngine? = null,
@@ -363,6 +369,103 @@ fun InspectionNavHost(
                 onScrollHandled = checklistViewModel::consumeScrollRequest,
                 onSnackbarShown = checklistViewModel::consumeSnackbar,
                 onTransientMessage = checklistViewModel::showTransientMessage,
+                onOpenAiAssistant = { focusCriteriaId ->
+                    navController.navigateIfResumed(
+                        AppRoutes.aiAssistant(
+                            deviceId = deviceId,
+                            focusCriteriaId = focusCriteriaId,
+                        ),
+                    )
+                },
+            )
+        }
+
+        composable(
+            route = AppRoutes.AI_ASSISTANT,
+            arguments = listOf(
+                navArgument(AppRoutes.ARG_DEVICE_ID) { type = NavType.StringType },
+                navArgument(AppRoutes.ARG_FOCUS_CRITERIA_ID) {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
+            ),
+        ) { backStackEntry ->
+            val deviceId = backStackEntry.arguments?.getString(AppRoutes.ARG_DEVICE_ID).orEmpty()
+            val focusCriteriaId = backStackEntry.arguments
+                ?.getString(AppRoutes.ARG_FOCUS_CRITERIA_ID)
+                ?.trim()
+                ?.ifEmpty { null }
+
+            val checklistOwner = remember(backStackEntry) {
+                runCatching { navController.getBackStackEntry(AppRoutes.INSPECTION_CHECKLIST) }
+                    .getOrElse { backStackEntry }
+            }
+            val checklistViewModel: InspectionChecklistViewModel = viewModel(
+                viewModelStoreOwner = checklistOwner,
+                key = "inspection-checklist-$deviceId",
+                factory = InspectionChecklistViewModel.Factory(
+                    deviceId = deviceId,
+                    deviceRepository = deviceRepository,
+                    inspectionRepository = inspectionRepository,
+                    draftStore = draftStore,
+                    syncScheduler = syncScheduler,
+                ),
+            )
+            val aiViewModel: AiAssistantViewModel = viewModel(
+                viewModelStoreOwner = checklistOwner,
+                key = "ai-assistant-$deviceId",
+                factory = AiAssistantViewModel.Factory(
+                    deviceId = deviceId,
+                    aiAssistantRepository = aiAssistantRepository,
+                    initialFocusCriteriaId = focusCriteriaId,
+                ),
+            )
+
+            val checklistUiState by checklistViewModel.uiState.collectAsState()
+            val aiUiState by aiViewModel.uiState.collectAsState()
+
+            val modelHeadline = remember(checklistUiState.device) {
+                val model = checklistUiState.device?.deviceModel
+                if (model != null) {
+                    DeviceUiFormatters.formatModelHeadline(
+                        brand = model.brand,
+                        modelName = model.modelName,
+                        storageCapacity = model.storageCapacity,
+                    )
+                } else {
+                    ""
+                }
+            }
+            LaunchedEffect(modelHeadline, checklistUiState.device?.receiptCode, focusCriteriaId) {
+                aiViewModel.syncChecklistContext(
+                    modelHeadline = modelHeadline,
+                    receiptCode = checklistUiState.device?.receiptCode.orEmpty(),
+                    focusCriteriaId = focusCriteriaId,
+                    applyFocusChange = true,
+                )
+            }
+
+            AiAssistantScreen(
+                uiState = aiUiState,
+                checklistItems = checklistUiState.items,
+                onNavigateBack = { navController.popBackStack() },
+                onInputTextChange = aiViewModel::onInputTextChange,
+                onSendCurrentInput = { aiViewModel.sendCurrentInput(checklistUiState.items) },
+                onSendQuickPrompt = { prompt ->
+                    aiViewModel.sendQuickPrompt(prompt, checklistUiState.items)
+                },
+                onRetryErrorEntry = { entry ->
+                    aiViewModel.retryErrorEntry(entry, checklistUiState.items)
+                },
+                onClearFocusCriteria = aiViewModel::clearFocusCriteria,
+                onClearConversation = aiViewModel::clearConversation,
+                onAttachSuggestedPart = { criteriaId, part ->
+                    checklistViewModel.applyAiSuggestedPart(criteriaId = criteriaId, aiPart = part)
+                    navController.popBackStack()
+                },
+                onRequestPickTargetCriterion = aiViewModel::requestSelectTargetCriterion,
+                onDismissTargetCriterionPicker = aiViewModel::dismissTargetCriterionPicker,
+                onSnackbarShown = aiViewModel::consumeSnackbar,
             )
         }
 

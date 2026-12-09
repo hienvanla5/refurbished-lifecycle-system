@@ -8,6 +8,8 @@ import com.hienvla05.deviceinspection.data.remote.InspectionApiService
 import com.hienvla05.deviceinspection.data.remote.LanServerDiscovery
 import com.hienvla05.deviceinspection.data.remote.RetrofitClientFactory
 import com.hienvla05.deviceinspection.data.remote.ServerDiscoveryProvider
+import com.hienvla05.deviceinspection.data.remote.dto.AiDiagnoseRequestDto
+import com.hienvla05.deviceinspection.data.remote.dto.AiDiagnoseResponseDto
 import com.hienvla05.deviceinspection.data.remote.dto.ApiResponse
 import com.hienvla05.deviceinspection.data.remote.dto.AuthenticatedUserDto
 import com.hienvla05.deviceinspection.data.remote.dto.CompleteRefurbishPayloadDto
@@ -136,6 +138,12 @@ private open class StubInspectionApiService : InspectionApiService {
         ticketId: String,
         request: WarrantyTicketStatusUpdateRequestDto,
     ): Response<ApiResponse<WarrantyTicketItemDto>> {
+        throw UnsupportedOperationException()
+    }
+
+    override suspend fun diagnoseWithAi(
+        request: AiDiagnoseRequestDto,
+    ): Response<ApiResponse<AiDiagnoseResponseDto>> {
         throw UnsupportedOperationException()
     }
 }
