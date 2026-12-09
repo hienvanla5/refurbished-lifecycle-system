@@ -220,7 +220,7 @@
           "Authentication & RBAC"
         ],
         "summary": "Lấy thông tin tài khoản hiện hành",
-        "description": "Trả về thông tin tài khoản đang đăng nhập kèm vai trò RBAC.",
+        "description": "Trả về thông tin tài khoản đang đăng nhập kèm vai trò RBAC và cờ Quản trị gốc.",
         "operationId": "read_current_user_api_v1_auth_me_get",
         "responses": {
           "200": {
@@ -496,7 +496,7 @@
           "Users Management (FR-14)"
         ],
         "summary": "Tạo tài khoản nhân sự mới (Admin)",
-        "description": "Tạo mới tài khoản nhân sự, băm mật khẩu bằng bcrypt và ghi nhật ký `AuditLog`. Chặn trùng tên đăng nhập không phân biệt hoa thường (HTTP 409).",
+        "description": "Tạo mới tài khoản nhân sự, băm mật khẩu bằng bcrypt và ghi nhật ký `AuditLog`. Chặn trùng tên đăng nhập không phân biệt hoa thường (HTTP 409). Chỉ tài khoản Quản trị gốc (`is_root_admin = true`) mới được tạo thêm tài khoản `ADMIN` (Quản trị ủy quyền cố tạo `ADMIN` bị chặn HTTP 403).",
         "operationId": "create_user_api_v1_users_post",
         "security": [
           {
@@ -731,7 +731,7 @@
           "Users Management (FR-14)"
         ],
         "summary": "Cập nhật thông tin, vai trò, khóa/mở khóa hoặc đặt lại mật khẩu (Admin)",
-        "description": "Cập nhật họ tên, vai trò RBAC, trạng thái `is_active` hoặc đặt lại mật khẩu mới cho tài khoản nhân sự và ghi `AuditLog`. Chặn tự khóa/tự hạ vai trò quản trị đang đăng nhập và bảo vệ quản trị viên hoạt động cuối cùng (HTTP 409).",
+        "description": "Cập nhật họ tên, vai trò RBAC, trạng thái `is_active` hoặc đặt lại mật khẩu mới cho tài khoản nhân sự và ghi `AuditLog`. Áp dụng mô hình 1 Quản trị gốc + Quản trị ủy quyền: tài khoản Quản trị gốc bất khả xâm phạm (HTTP 403); Quản trị ủy quyền chỉ được quản lý Kinh doanh/Kỹ thuật viên và tự sửa thông tin bản thân (cố sửa/khóa ADMIN khác hoặc nâng vai trò lên ADMIN trả HTTP 403). Chặn tự khóa/tự hạ vai trò chính mình (HTTP 409).",
         "operationId": "update_user_api_v1_users__user_id__patch",
         "security": [
           {
@@ -7300,6 +7300,12 @@
           "is_active": {
             "type": "boolean",
             "title": "Is Active"
+          },
+          "is_root_admin": {
+            "type": "boolean",
+            "title": "Is Root Admin",
+            "description": "Đánh dấu tài khoản Quản trị gốc có thẩm quyền quản lý các Quản trị viên khác",
+            "default": false
           }
         },
         "type": "object",
@@ -12494,6 +12500,12 @@
           "is_active": {
             "type": "boolean",
             "title": "Is Active"
+          },
+          "is_root_admin": {
+            "type": "boolean",
+            "title": "Is Root Admin",
+            "description": "Tài khoản Quản trị gốc được bảo vệ (Protected Root Owner)",
+            "default": false
           },
           "created_at": {
             "type": "string",

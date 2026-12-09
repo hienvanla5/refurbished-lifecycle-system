@@ -10,6 +10,7 @@ export const WORST_CASE_USERS_LIST = [
       'Nguyễn Hoàng Bảo Ngọc Quỳnh Phương Anh — Trưởng ca Tiếp nhận & Hậu mãi Khu vực Miền Bắc',
     role: 'SALESPERSON',
     is_active: true,
+    is_root_admin: false,
     created_at: '2026-11-28T09:15:00Z',
   },
   {
@@ -18,6 +19,7 @@ export const WORST_CASE_USERS_LIST = [
     full_name: 'An',
     role: 'TECHNICIAN',
     is_active: false,
+    is_root_admin: false,
     created_at: '2026-10-12T14:40:00Z',
   },
   {
@@ -26,6 +28,7 @@ export const WORST_CASE_USERS_LIST = [
     full_name: 'Quản trị viên Hệ thống',
     role: 'ADMIN',
     is_active: true,
+    is_root_admin: true,
     created_at: '2026-09-01T08:00:00Z',
   },
   {
@@ -34,6 +37,7 @@ export const WORST_CASE_USERS_LIST = [
     full_name: 'Trần Quốc Huy (Chuyên sửa Bo mạch & IC Nguồn)',
     role: 'TECHNICIAN',
     is_active: true,
+    is_root_admin: false,
     created_at: '2026-12-01T16:25:00Z',
   },
   {
@@ -42,6 +46,7 @@ export const WORST_CASE_USERS_LIST = [
     full_name: 'Phạm Minh Quân',
     role: 'ADMIN',
     is_active: true,
+    is_root_admin: false,
     created_at: '2026-12-03T11:05:00Z',
   },
   {
@@ -50,6 +55,7 @@ export const WORST_CASE_USERS_LIST = [
     full_name: 'Lê Thị Mai Hương',
     role: 'SALESPERSON',
     is_active: false,
+    is_root_admin: false,
     created_at: '2025-12-30T17:59:00Z',
   },
 ];

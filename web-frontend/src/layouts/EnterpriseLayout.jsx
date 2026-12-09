@@ -387,7 +387,7 @@ function EnterpriseShellInner() {
                     {user?.full_name || 'Nhân sự'}
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }} className="safe-truncate">
-                    {roleInfo.label || 'Tài khoản nội bộ'}
+                    {user?.is_root_admin ? 'Quản trị gốc' : roleInfo.label || 'Tài khoản nội bộ'}
                   </div>
                 </div>
               )}

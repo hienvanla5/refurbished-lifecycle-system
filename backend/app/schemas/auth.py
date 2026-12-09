@@ -38,6 +38,10 @@ class AuthenticatedUserPayload(BaseModel):
     full_name: str
     role: UserRole
     is_active: bool
+    is_root_admin: bool = Field(
+        default=False,
+        description="Đánh dấu tài khoản Quản trị gốc có thẩm quyền quản lý các Quản trị viên khác",
+    )
 
 
 class LoginTokenPayload(BaseModel):

@@ -1,7 +1,12 @@
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ForbiddenError, UnauthorizedError
-from app.core.security import create_access_token, decode_access_token, verify_password
+from app.core.security import (
+    create_access_token,
+    decode_access_token,
+    is_root_admin_user,
+    verify_password,
+)
 from app.models import User, UserRole
 from app.repositories import UserRepository
 from app.schemas.auth import AuthenticatedUserPayload, ClientPlatform, LoginTokenPayload
@@ -33,6 +38,18 @@ class AuthService:
         if role not in allowed_roles:
             raise ForbiddenError(_PLATFORM_DENIED_MESSAGES[client_platform])
 
+    @staticmethod
+    def serialize_user(user: User) -> AuthenticatedUserPayload:
+        """Chuẩn hóa thông tin tài khoản đăng nhập kèm cờ Quản trị gốc (is_root_admin)."""
+        return AuthenticatedUserPayload(
+            user_id=user.user_id,
+            username=user.username,
+            full_name=user.full_name,
+            role=UserRole(user.role),
+            is_active=user.is_active,
+            is_root_admin=is_root_admin_user(user),
+        )
+
     @classmethod
     def authenticate(
         cls,
@@ -59,7 +76,7 @@ class AuthService:
             access_token=access_token,
             token_type="bearer",
             expires_in=expires_in,
-            user=AuthenticatedUserPayload.model_validate(user),
+            user=cls.serialize_user(user),
         )
 
     @classmethod

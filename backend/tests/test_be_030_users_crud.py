@@ -84,8 +84,14 @@ def test_rdl_01_us_006_tc_01_admin_crud_bcrypt_audit_and_locked_login_blocked(
 ) -> None:
     """RDL-01-US-006-TC-01: Admin CRUD nhân sự, băm bcrypt, AuditLog & chặn login khi khóa."""
     client, session_factory = users_test_context
-    admin_token = _login(client, "admin", "Admin@123", "WEB")["access_token"]
+    admin_login = _login(client, "admin", "Admin@123", "WEB")
+    assert admin_login["user"]["is_root_admin"] is True
+    admin_token = admin_login["access_token"]
     headers = _auth_headers(admin_token)
+
+    me_res = client.get("/api/v1/auth/me", headers=headers)
+    assert me_res.status_code == 200
+    assert me_res.json()["data"]["is_root_admin"] is True
 
     # 1. Tạo tài khoản nhân sự mới (SALESPERSON)
     create_res = client.post(
@@ -108,6 +114,7 @@ def test_rdl_01_us_006_tc_01_admin_crud_bcrypt_audit_and_locked_login_blocked(
     assert created_user["full_name"] == "Nguyễn Thùy Linh"
     assert created_user["role"] == "SALESPERSON"
     assert created_user["is_active"] is True
+    assert created_user["is_root_admin"] is False
     assert "password_hash" not in created_user
     assert "password" not in created_user
     created_user_id = created_user["user_id"]
@@ -130,6 +137,8 @@ def test_rdl_01_us_006_tc_01_admin_crud_bcrypt_audit_and_locked_login_blocked(
         assert create_log is not None
         assert create_log.payload_json is not None
         assert create_log.payload_json["username"] == "sales_linh"
+        assert create_log.payload_json["actor_is_root_admin"] is True
+        assert create_log.payload_json["target_is_root_admin"] is False
         assert "password" not in create_log.payload_json
         assert "password_hash" not in create_log.payload_json
 
@@ -137,6 +146,7 @@ def test_rdl_01_us_006_tc_01_admin_crud_bcrypt_audit_and_locked_login_blocked(
     new_user_login = _login(client, "sales_linh", "Sales@2026", "WEB")
     new_user_token = new_user_login["access_token"]
     assert new_user_login["user"]["user_id"] == created_user_id
+    assert new_user_login["user"]["is_root_admin"] is False
 
     # 2. Danh sách GET /api/v1/users kèm lọc search/role/is_active & thống kê nhanh
     list_res = client.get(
@@ -311,10 +321,182 @@ def test_rdl_01_us_006_tc_02_rbac_blocks_non_admin_and_unauthenticated(
         assert patch_res.json()["code"] == 403
 
 
+def test_be_030_root_admin_hierarchy_and_peer_admin_protection(
+    users_test_context: tuple[TestClient, sessionmaker[Session]],
+) -> None:
+    """Biến thể 1B: Bảo vệ tuyệt đối Quản trị gốc & phân cấp Quản trị ủy quyền (HTTP 403)."""
+    client, _ = users_test_context
+    root_login = _login(client, "admin", "Admin@123", "WEB")
+    root_id = root_login["user"]["user_id"]
+    root_headers = _auth_headers(root_login["access_token"])
+    assert root_login["user"]["is_root_admin"] is True
+
+    # 1. Quản trị gốc tạo 2 tài khoản Quản trị ủy quyền
+    del_1_res = client.post(
+        "/api/v1/users",
+        headers=root_headers,
+        json={
+            "username": "admin_ca_1",
+            "full_name": "Quản lý Ca Sáng",
+            "password": "AdminCa1@2026",
+            "role": "ADMIN",
+        },
+    )
+    assert del_1_res.status_code == 201
+    del_1 = del_1_res.json()["data"]
+    assert del_1["role"] == "ADMIN"
+    assert del_1["is_root_admin"] is False
+
+    del_2_res = client.post(
+        "/api/v1/users",
+        headers=root_headers,
+        json={
+            "username": "admin_ca_2",
+            "full_name": "Quản lý Ca Chiều",
+            "password": "AdminCa2@2026",
+            "role": "ADMIN",
+        },
+    )
+    assert del_2_res.status_code == 201
+    del_2 = del_2_res.json()["data"]
+    assert del_2["is_root_admin"] is False
+
+    # Đăng nhập bằng Quản trị ủy quyền 1 (admin_ca_1)
+    del_1_login = _login(client, "admin_ca_1", "AdminCa1@2026", "WEB")
+    assert del_1_login["user"]["is_root_admin"] is False
+    del_1_headers = _auth_headers(del_1_login["access_token"])
+
+    # 2. Quản trị ủy quyền KHÔNG được tạo thêm tài khoản ADMIN -> HTTP 403 (root_admin_required)
+    forbid_create_admin = client.post(
+        "/api/v1/users",
+        headers=del_1_headers,
+        json={
+            "username": "admin_illegal",
+            "full_name": "Tạo Admin trái phép",
+            "password": "Illegal@2026",
+            "role": "ADMIN",
+        },
+    )
+    assert forbid_create_admin.status_code == 403
+    assert forbid_create_admin.json()["errors"][0]["type"] == "root_admin_required"
+
+    # 3. Quản trị ủy quyền KHÔNG được nâng nhân sự thường lên ADMIN -> HTTP 403
+    forbid_promote = client.patch(
+        "/api/v1/users/usr-seed-sales-01",
+        headers=del_1_headers,
+        json={"role": "ADMIN"},
+    )
+    assert forbid_promote.status_code == 403
+    assert forbid_promote.json()["errors"][0]["type"] == "root_admin_required"
+
+    # 4. Quản trị ủy quyền KHÔNG được sửa/khóa/đổi MK/hạ quyền Quản trị gốc -> HTTP 403
+    for attempt_payload in (
+        {"is_active": False},
+        {"role": "SALESPERSON"},
+        {"full_name": "Cố đổi tên gốc"},
+        {"new_password": "HackedRoot@2026"},
+    ):
+        forbid_root = client.patch(
+            f"/api/v1/users/{root_id}",
+            headers=del_1_headers,
+            json=attempt_payload,
+        )
+        assert forbid_root.status_code == 403
+        assert forbid_root.json()["errors"][0]["type"] == "root_admin_protected"
+
+    # 5. Quản trị ủy quyền KHÔNG được sửa/khóa/hạ quyền Quản trị ủy quyền khác -> HTTP 403
+    for attempt_payload in (
+        {"is_active": False},
+        {"role": "SALESPERSON"},
+        {"full_name": "Cố sửa Admin ca chiều"},
+        {"new_password": "HackedPeer@2026"},
+    ):
+        forbid_peer = client.patch(
+            f"/api/v1/users/{del_2['user_id']}",
+            headers=del_1_headers,
+            json=attempt_payload,
+        )
+        assert forbid_peer.status_code == 403
+        assert forbid_peer.json()["errors"][0]["type"] == "cannot_manage_peer_admin"
+
+    # 6. Quản trị ủy quyền VẪN quản lý được SALESPERSON/TECHNICIAN và tự sửa thông tin chính mình
+    staff_create = client.post(
+        "/api/v1/users",
+        headers=del_1_headers,
+        json={
+            "username": "sales_by_delegate",
+            "full_name": "Nhân viên do Quản lý ca tạo",
+            "password": "SalesStaff@2026",
+            "role": "SALESPERSON",
+        },
+    )
+    assert staff_create.status_code == 201
+    staff_id = staff_create.json()["data"]["user_id"]
+
+    staff_lock = client.patch(
+        f"/api/v1/users/{staff_id}",
+        headers=del_1_headers,
+        json={"is_active": False},
+    )
+    assert staff_lock.status_code == 200
+    assert staff_lock.json()["data"]["is_active"] is False
+
+    self_rename = client.patch(
+        f"/api/v1/users/{del_1['user_id']}",
+        headers=del_1_headers,
+        json={"full_name": "Quản lý Ca Sáng (Đã cập nhật)"},
+    )
+    assert self_rename.status_code == 200
+    assert self_rename.json()["data"]["full_name"] == "Quản lý Ca Sáng (Đã cập nhật)"
+
+    # Quản trị ủy quyền vẫn không được tự khóa hoặc tự hạ vai trò -> HTTP 409
+    assert (
+        client.patch(
+            f"/api/v1/users/{del_1['user_id']}",
+            headers=del_1_headers,
+            json={"is_active": False},
+        ).status_code
+        == 409
+    )
+    assert (
+        client.patch(
+            f"/api/v1/users/{del_1['user_id']}",
+            headers=del_1_headers,
+            json={"role": "SALESPERSON"},
+        ).status_code
+        == 409
+    )
+
+    # 7. Quản trị gốc toàn quyền khóa/hạ vai trò/đặt lại MK/mở khóa Quản trị ủy quyền
+    root_lock_del_1 = client.patch(
+        f"/api/v1/users/{del_1['user_id']}",
+        headers=root_headers,
+        json={"is_active": False},
+    )
+    assert root_lock_del_1.status_code == 200
+    assert root_lock_del_1.json()["data"]["is_active"] is False
+
+    # Sau khi bị Quản trị gốc khóa, admin_ca_1 bị chặn đăng nhập ngay (403)
+    blocked_del_1 = client.post(
+        "/api/v1/auth/login",
+        json={"username": "admin_ca_1", "password": "AdminCa1@2026", "client_platform": "WEB"},
+    )
+    assert blocked_del_1.status_code == 403
+
+    # Quản trị gốc hạ vai trò admin_ca_2 xuống SALESPERSON thành công (200)
+    root_demote_del_2 = client.patch(
+        f"/api/v1/users/{del_2['user_id']}",
+        headers=root_headers,
+        json={"role": "SALESPERSON"},
+    )
+    assert root_demote_del_2.status_code == 200
+    assert root_demote_del_2.json()["data"]["role"] == "SALESPERSON"
+
+
 def test_be_030_users_guardrails_duplicate_self_lock_and_validation(
     users_test_context: tuple[TestClient, sessionmaker[Session]],
 ) -> None:
-    """Kiểm tra biên BE-030: trùng username, chặn tự khóa/hạ quyền, bảo vệ Admin cuối & 422/404."""
+    """Kiểm tra biên BE-030: trùng username, chặn tự khóa/hạ quyền & validation 422/404."""
     client, _ = users_test_context
     admin_login = _login(client, "admin", "Admin@123", "WEB")
     admin_id = admin_login["user"]["user_id"]
@@ -352,43 +534,20 @@ def test_be_030_users_guardrails_duplicate_self_lock_and_validation(
     assert self_demote_res.status_code == 409
     assert self_demote_res.json()["errors"][0]["type"] == "cannot_demote_self"
 
-    # 4. Tạo thêm Admin thứ 2 -> Admin thứ 2 có thể khóa Admin thứ 1 (còn 1 Admin hoạt động)
-    second_admin_res = client.post(
-        "/api/v1/users",
-        headers=headers,
-        json={
-            "username": "admin_backup",
-            "full_name": "Quản trị Dự phòng",
-            "password": "Backup@2026",
-            "role": "ADMIN",
-        },
-    )
-    assert second_admin_res.status_code == 201
-    second_admin_id = second_admin_res.json()["data"]["user_id"]
-    second_admin_token = _login(client, "admin_backup", "Backup@2026", "WEB")["access_token"]
-    second_headers = _auth_headers(second_admin_token)
-
-    lock_first_admin = client.patch(
-        f"/api/v1/users/{admin_id}",
-        headers=second_headers,
-        json={"is_active": False},
-    )
-    assert lock_first_admin.status_code == 200
-    assert lock_first_admin.json()["data"]["is_active"] is False
-
-    # Sau khi Admin 1 bị khóa, Admin 2 vẫn có thể tự cập nhật họ tên bình thường
+    # 4. Quản trị gốc vẫn có thể tự cập nhật họ tên của chính mình bình thường
     self_rename = client.patch(
-        f"/api/v1/users/{second_admin_id}",
-        headers=second_headers,
-        json={"full_name": "Quản trị Chính thức"},
+        f"/api/v1/users/{admin_id}",
+        headers=headers,
+        json={"full_name": "Quản trị gốc Hệ thống"},
     )
     assert self_rename.status_code == 200
-    assert self_rename.json()["data"]["full_name"] == "Quản trị Chính thức"
+    assert self_rename.json()["data"]["full_name"] == "Quản trị gốc Hệ thống"
+    assert self_rename.json()["data"]["is_root_admin"] is True
 
     # 5. Lỗi validation 422 & không tìm thấy 404
     invalid_username = client.post(
         "/api/v1/users",
-        headers=second_headers,
+        headers=headers,
         json={
             "username": "co khoang trang",
             "full_name": "Tên hợp lệ",
@@ -400,7 +559,7 @@ def test_be_030_users_guardrails_duplicate_self_lock_and_validation(
 
     short_password = client.post(
         "/api/v1/users",
-        headers=second_headers,
+        headers=headers,
         json={
             "username": "short_pw_user",
             "full_name": "Mật khẩu ngắn",
@@ -411,18 +570,18 @@ def test_be_030_users_guardrails_duplicate_self_lock_and_validation(
     assert short_password.status_code == 422
 
     empty_patch = client.patch(
-        f"/api/v1/users/{second_admin_id}",
-        headers=second_headers,
+        f"/api/v1/users/{admin_id}",
+        headers=headers,
         json={},
     )
     assert empty_patch.status_code == 422
 
-    missing_get = client.get("/api/v1/users/usr-not-found-999", headers=second_headers)
+    missing_get = client.get("/api/v1/users/usr-not-found-999", headers=headers)
     assert missing_get.status_code == 404
 
     missing_patch = client.patch(
         "/api/v1/users/usr-not-found-999",
-        headers=second_headers,
+        headers=headers,
         json={"full_name": "Không tồn tại"},
     )
     assert missing_patch.status_code == 404

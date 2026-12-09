@@ -39,6 +39,10 @@ class UserItemPayload(BaseModel):
     full_name: str
     role: UserRole
     is_active: bool
+    is_root_admin: bool = Field(
+        default=False,
+        description="Tài khoản Quản trị gốc được bảo vệ (Protected Root Owner)",
+    )
     created_at: datetime
 
 

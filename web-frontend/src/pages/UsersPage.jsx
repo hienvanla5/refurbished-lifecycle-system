@@ -17,6 +17,8 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Shield,
+  ShieldCheck,
   Unlock,
   UserCheck,
   UserX,
@@ -74,6 +76,30 @@ function getUserInitials(fullName, username) {
   }
   const fallback = extractFirstGrapheme(String(username || '').trim()).toUpperCase();
   return fallback || '?';
+}
+
+function RoleBadge({ roleKey, isRootAdmin }) {
+  if (isRootAdmin) {
+    return (
+      <span
+        className="status-pill status-pill--sm"
+        style={{
+          backgroundColor: '#CCFBF1',
+          borderColor: '#5EEAD4',
+          color: '#115E59',
+        }}
+      >
+        <ShieldCheck size={12} aria-hidden="true" />
+        Quản trị gốc
+      </span>
+    );
+  }
+  const meta = ROLE_META[roleKey] || { label: 'Nhân sự', tagColor: 'default' };
+  return (
+    <Tag color={meta.tagColor} style={{ margin: 0, whiteSpace: 'nowrap' }}>
+      {meta.label}
+    </Tag>
+  );
 }
 
 function AccountStatusPill({ isActive }) {
@@ -185,6 +211,7 @@ function UserIdentityCell({ record, isCurrentUser }) {
 export function UsersPage() {
   const { message } = AntApp.useApp();
   const { user: currentUser } = useAuth();
+  const isCurrentUserRootAdmin = Boolean(currentUser?.is_root_admin);
   const [searchParams, setSearchParams] = useSearchParams();
 
   const rawDataParam = import.meta.env.DEV ? searchParams.get('data') || 'live' : 'live';
@@ -442,10 +469,33 @@ export function UsersPage() {
   const renderRowActions = useCallback(
     (record, isMobile = false) => {
       const isSelf = Boolean(currentUser?.user_id && record.user_id === currentUser.user_id);
+      const isTargetRoot = Boolean(record.is_root_admin);
+      const isTargetAdmin = record.role === 'ADMIN';
+      const canEdit = isCurrentUserRootAdmin || isSelf || !isTargetAdmin;
+      const canToggle = !isSelf && !isTargetRoot && (isCurrentUserRootAdmin || !isTargetAdmin);
+
+      if (!canEdit && !canToggle) {
+        return (
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              fontSize: 12.5,
+              color: 'var(--text-muted)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <Shield size={13} aria-hidden="true" />
+            {isTargetRoot ? 'Được bảo vệ' : 'Chỉ Quản trị gốc'}
+          </span>
+        );
+      }
+
       const isConfirming = confirmToggleUserId === record.user_id;
       const isBusy = togglingUserId === record.user_id;
 
-      if (isConfirming) {
+      if (isConfirming && canToggle) {
         return (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
             <Button
@@ -480,19 +530,21 @@ export function UsersPage() {
             alignItems: 'center',
           }}
         >
-          <Button
-            size={isMobile ? 'middle' : 'small'}
-            icon={<Pencil size={13} />}
-            onClick={() => {
-              setConfirmToggleUserId(null);
-              setModalState({ open: true, user: record });
-            }}
-            className={isMobile ? 'app-touch-target wrap-text-btn' : undefined}
-          >
-            Sửa
-          </Button>
+          {canEdit ? (
+            <Button
+              size={isMobile ? 'middle' : 'small'}
+              icon={<Pencil size={13} />}
+              onClick={() => {
+                setConfirmToggleUserId(null);
+                setModalState({ open: true, user: record });
+              }}
+              className={isMobile ? 'app-touch-target wrap-text-btn' : undefined}
+            >
+              Sửa
+            </Button>
+          ) : null}
 
-          {!isSelf ? (
+          {canToggle ? (
             <Button
               size={isMobile ? 'middle' : 'small'}
               danger={record.is_active}
@@ -506,7 +558,13 @@ export function UsersPage() {
         </div>
       );
     },
-    [confirmToggleUserId, currentUser?.user_id, handleConfirmToggleStatus, togglingUserId],
+    [
+      confirmToggleUserId,
+      currentUser?.user_id,
+      handleConfirmToggleStatus,
+      isCurrentUserRootAdmin,
+      togglingUserId,
+    ],
   );
 
   const columns = useMemo(
@@ -528,14 +586,11 @@ export function UsersPage() {
         dataIndex: 'role',
         key: 'role',
         width: '20%',
-        render: (roleKey) => {
-          const meta = ROLE_META[roleKey] || { label: 'Nhân sự', tagColor: 'default' };
+        render: (roleKey, record) => {
           const platform = ROLE_AVATAR_STYLES[roleKey]?.platform || '';
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
-              <Tag color={meta.tagColor} style={{ margin: 0, whiteSpace: 'nowrap' }}>
-                {meta.label}
-              </Tag>
+              <RoleBadge roleKey={roleKey} isRootAdmin={Boolean(record.is_root_admin)} />
               {platform ? (
                 <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{platform}</span>
               ) : null}
@@ -851,7 +906,6 @@ export function UsersPage() {
 
             <div className="device-mobile-cards">
               {displayedResult.items.map((record) => {
-                const roleMeta = ROLE_META[record.role] || { label: 'Nhân sự', tagColor: 'default' };
                 const platform = ROLE_AVATAR_STYLES[record.role]?.platform || '';
                 const isSelf = Boolean(
                   currentUser?.user_id && record.user_id === currentUser.user_id,
@@ -894,9 +948,7 @@ export function UsersPage() {
                       }}
                     >
                       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-                        <Tag color={roleMeta.tagColor} style={{ margin: 0 }}>
-                          {roleMeta.label}
-                        </Tag>
+                        <RoleBadge roleKey={record.role} isRootAdmin={Boolean(record.is_root_admin)} />
                         {platform ? (
                           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                             {platform}
@@ -934,6 +986,7 @@ export function UsersPage() {
         open={modalState.open}
         editingUser={modalState.user}
         currentUserId={currentUser?.user_id || null}
+        canAssignAdminRole={isCurrentUserRootAdmin}
         devMode={devDataMode}
         onClose={() => setModalState({ open: false, user: null })}
         onSaved={handleUserSaved}

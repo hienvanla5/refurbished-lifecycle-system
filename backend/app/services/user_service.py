@@ -3,8 +3,8 @@ import math
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import ConflictError, NotFoundError
-from app.core.security import hash_password
+from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
+from app.core.security import hash_password, is_root_admin_user, is_root_admin_username
 from app.models import AuditLog, User, UserRole
 from app.models.common import generate_uuid_str
 from app.repositories import UserRepository
@@ -17,7 +17,19 @@ from app.schemas.user import (
 
 
 class UserService:
-    """Xử lý nghiệp vụ quản trị tài khoản nhân sự & ghi AuditLog cho ADMIN (BE-030)."""
+    """Quản trị tài khoản nhân sự theo Biến thể 1B: 1 Quản trị gốc + Quản trị ủy quyền (BE-030)."""
+
+    @staticmethod
+    def _serialize_user(user: User) -> UserItemPayload:
+        return UserItemPayload(
+            user_id=user.user_id,
+            username=user.username,
+            full_name=user.full_name,
+            role=UserRole(user.role),
+            is_active=user.is_active,
+            is_root_admin=is_root_admin_user(user),
+            created_at=user.created_at,
+        )
 
     @staticmethod
     def _build_user_not_found_error(user_id: str) -> NotFoundError:
@@ -79,7 +91,7 @@ class UserService:
         )
         total_pages = math.ceil(total / page_size) if total > 0 else 0
         return UserListPayload(
-            items=[UserItemPayload.model_validate(user) for user in users],
+            items=[cls._serialize_user(user) for user in users],
             total=total,
             all_total=all_total,
             page=page,
@@ -96,7 +108,7 @@ class UserService:
         user = UserRepository.get_by_id(session, user_id)
         if user is None:
             raise cls._build_user_not_found_error(user_id)
-        return UserItemPayload.model_validate(user)
+        return cls._serialize_user(user)
 
     @classmethod
     def create_user(
@@ -107,6 +119,30 @@ class UserService:
         actor: User,
     ) -> UserItemPayload:
         """Tạo tài khoản nhân sự mới với mật khẩu băm bcrypt và ghi AuditLog."""
+        actor_is_root = is_root_admin_user(actor)
+        if payload.role == UserRole.ADMIN and not actor_is_root:
+            raise ForbiddenError(
+                "Chỉ tài khoản Quản trị gốc mới có quyền tạo thêm tài khoản Quản trị viên",
+                errors=[
+                    {
+                        "field": "role",
+                        "message": "Quản trị ủy quyền chỉ được tạo Kinh doanh hoặc Kỹ thuật viên",
+                        "type": "root_admin_required",
+                    }
+                ],
+            )
+        if is_root_admin_username(payload.username) and not actor_is_root:
+            raise ForbiddenError(
+                "Tên đăng nhập này được dành riêng cho tài khoản Quản trị gốc",
+                errors=[
+                    {
+                        "field": "username",
+                        "message": "Không được phép tạo tài khoản trùng danh tính Quản trị gốc",
+                        "type": "root_admin_protected",
+                    }
+                ],
+            )
+
         existing = UserRepository.get_by_username_case_insensitive(session, payload.username)
         if existing is not None:
             raise cls._build_username_duplicate_error(payload.username)
@@ -131,6 +167,8 @@ class UserService:
                 "full_name": new_user.full_name,
                 "role": new_user.role,
                 "is_active": new_user.is_active,
+                "actor_is_root_admin": actor_is_root,
+                "target_is_root_admin": is_root_admin_user(new_user),
             },
         )
 
@@ -149,7 +187,7 @@ class UserService:
         session.commit()
         created = UserRepository.get_by_id(session, user_id)
         assert created is not None
-        return UserItemPayload.model_validate(created)
+        return cls._serialize_user(created)
 
     @classmethod
     def update_user(
@@ -160,13 +198,65 @@ class UserService:
         payload: UserUpdateRequest,
         actor: User,
     ) -> UserItemPayload:
-        """Cập nhật thông tin/vai trò/trạng thái/mật khẩu tài khoản nhân sự & ghi AuditLog."""
+        """Cập nhật thông tin/vai trò/trạng thái/mật khẩu nhân sự & ghi AuditLog."""
         target = UserRepository.get_by_id_for_update(session, user_id)
         if target is None:
             session.rollback()
             raise cls._build_user_not_found_error(user_id)
 
-        if target.user_id == actor.user_id:
+        actor_is_root = is_root_admin_user(actor)
+        target_is_root = is_root_admin_user(target)
+        is_self = target.user_id == actor.user_id
+
+        # 1. Bảo vệ tuyệt đối tài khoản Quản trị gốc trước mọi tài khoản khác
+        if target_is_root and not is_self:
+            session.rollback()
+            raise ForbiddenError(
+                "Không thể chỉnh sửa, đặt lại mật khẩu hoặc khóa tài khoản Quản trị gốc",
+                errors=[
+                    {
+                        "field": "user_id",
+                        "message": "Tài khoản Quản trị gốc được bảo vệ tuyệt đối",
+                        "type": "root_admin_protected",
+                    }
+                ],
+            )
+
+        # 2. Quản trị ủy quyền không được tác động tới Quản trị viên khác hoặc nâng quyền lên ADMIN
+        if not actor_is_root:
+            if not is_self and target.role == UserRole.ADMIN.value:
+                session.rollback()
+                raise ForbiddenError(
+                    "Chỉ tài khoản Quản trị gốc mới có quyền chỉnh sửa hoặc khóa "
+                    "Quản trị viên khác",
+                    errors=[
+                        {
+                            "field": "user_id",
+                            "message": (
+                                "Quản trị ủy quyền không thể tác động tới Quản trị viên khác"
+                            ),
+                            "type": "cannot_manage_peer_admin",
+                        }
+                    ],
+                )
+            if payload.role == UserRole.ADMIN and target.role != UserRole.ADMIN.value:
+                session.rollback()
+                raise ForbiddenError(
+                    "Chỉ tài khoản Quản trị gốc mới có quyền nâng vai trò lên Quản trị viên",
+                    errors=[
+                        {
+                            "field": "role",
+                            "message": (
+                                "Quản trị ủy quyền chỉ được phân quyền Kinh doanh hoặc "
+                                "Kỹ thuật viên"
+                            ),
+                            "type": "root_admin_required",
+                        }
+                    ],
+                )
+
+        # 3. Bảo vệ không tự khóa hoặc tự hạ vai trò tài khoản đang đăng nhập
+        if is_self:
             if payload.is_active is False:
                 session.rollback()
                 raise ConflictError(
@@ -192,6 +282,7 @@ class UserService:
                     ],
                 )
 
+        # 4. Bảo vệ luôn còn ít nhất 1 Quản trị viên đang hoạt động trong hệ thống
         target_next_role = payload.role.value if payload.role is not None else target.role
         target_next_active = (
             payload.is_active if payload.is_active is not None else target.is_active
@@ -259,6 +350,8 @@ class UserService:
                 "before": before_snapshot,
                 "after": after_snapshot,
                 "password_reset": payload.new_password is not None,
+                "actor_is_root_admin": actor_is_root,
+                "target_is_root_admin": target_is_root,
             },
         )
 
@@ -267,4 +360,4 @@ class UserService:
         session.expire_all()
         updated = UserRepository.get_by_id(session, user_id)
         assert updated is not None
-        return UserItemPayload.model_validate(updated)
+        return cls._serialize_user(updated)

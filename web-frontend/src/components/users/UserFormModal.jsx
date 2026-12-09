@@ -31,12 +31,14 @@ export function UserFormModal({
   open,
   editingUser = null,
   currentUserId = null,
+  canAssignAdminRole = false,
   devMode = 'live',
   onClose,
   onSaved,
 }) {
   const { message } = AntApp.useApp();
   const [form] = Form.useForm();
+  const watchedRole = Form.useWatch('role', form);
 
   const isEdit = Boolean(editingUser);
   const isEditingSelf = Boolean(isEdit && currentUserId && editingUser?.user_id === currentUserId);
@@ -45,14 +47,23 @@ export function UserFormModal({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
 
-  const roleOptions = useMemo(
-    () =>
-      ['SALESPERSON', 'TECHNICIAN', 'ADMIN'].map((roleKey) => ({
-        value: roleKey,
-        label: ROLE_META[roleKey]?.label || roleKey,
-        hint: ROLE_PLATFORM_HINTS[roleKey] || '',
-      })),
-    [],
+  const roleOptions = useMemo(() => {
+    const allowedRoleKeys =
+      canAssignAdminRole || (isEditingSelf && editingUser?.role === 'ADMIN')
+        ? ['SALESPERSON', 'TECHNICIAN', 'ADMIN']
+        : ['SALESPERSON', 'TECHNICIAN'];
+    return allowedRoleKeys.map((roleKey) => ({
+      value: roleKey,
+      label: ROLE_META[roleKey]?.label || roleKey,
+      hint: ROLE_PLATFORM_HINTS[roleKey] || '',
+    }));
+  }, [canAssignAdminRole, editingUser?.role, isEditingSelf]);
+
+  const showAdminDelegationNotice = Boolean(
+    canAssignAdminRole &&
+      !isEditingSelf &&
+      watchedRole === 'ADMIN' &&
+      (!isEdit || editingUser?.role !== 'ADMIN'),
   );
 
   useEffect(() => {
@@ -99,6 +110,7 @@ export function UserFormModal({
               full_name: String(values.full_name).trim(),
               role: values.role,
               is_active: Boolean(values.is_active),
+              is_root_admin: false,
               created_at: new Date().toISOString(),
             };
         message.success(
@@ -305,6 +317,8 @@ export function UserFormModal({
                   <ShieldAlert size={13} aria-hidden="true" />
                   Không thể tự đổi vai trò của tài khoản đang đăng nhập.
                 </span>
+              ) : !canAssignAdminRole ? (
+                'Chỉ Quản trị gốc mới có quyền cấp hoặc điều chỉnh vai trò Quản trị viên.'
               ) : (
                 'Kỹ thuật viên đăng nhập ứng dụng Android; hai vai trò còn lại thao tác trên Web.'
               )
@@ -326,6 +340,15 @@ export function UserFormModal({
               )}
             />
           </Form.Item>
+
+          {showAdminDelegationNotice ? (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              title="Quản trị viên được ủy quyền sẽ quản lý được Kinh doanh và Kỹ thuật viên, nhưng không thể sửa hay khóa Quản trị viên khác."
+            />
+          ) : null}
 
           {!isEdit ? (
             <>
