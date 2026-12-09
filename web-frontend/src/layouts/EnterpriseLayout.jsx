@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { devicesApi } from '../api/devicesApi';
+import { LogoutConfirmModal } from '../components/auth/LogoutConfirmModal';
 import { NavIcon } from '../components/common/NavIcon';
 import { normalizeScannerValue } from '../constants/deviceMeta';
 import {
@@ -83,6 +84,7 @@ function EnterpriseShellInner() {
   const showQuickSearch = screens.md !== false;
   const [collapsed, setCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState('');
   const [quickSearching, setQuickSearching] = useState(false);
 
@@ -396,9 +398,9 @@ function EnterpriseShellInner() {
             <Tooltip title={screens.sm === false ? 'Đăng xuất' : undefined}>
               <Button
                 className="app-touch-target interactive-surface"
-                icon={<LogOut size={15} />}
-                onClick={() => logout(null)}
-                aria-label="Đăng xuất khỏi hệ thống"
+                icon={<LogOut size={15} aria-hidden="true" />}
+                onClick={() => setLogoutModalOpen(true)}
+                aria-label={screens.sm === false ? 'Đăng xuất' : undefined}
               >
                 {screens.sm !== false ? 'Đăng xuất' : null}
               </Button>
@@ -417,6 +419,16 @@ function EnterpriseShellInner() {
           <Outlet />
         </Content>
       </Layout>
+
+      <LogoutConfirmModal
+        open={logoutModalOpen}
+        user={user}
+        onCancel={() => setLogoutModalOpen(false)}
+        onConfirm={() => {
+          setLogoutModalOpen(false);
+          logout(null);
+        }}
+      />
     </Layout>
   );
 }

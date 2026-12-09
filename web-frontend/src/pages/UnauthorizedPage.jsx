@@ -1,11 +1,14 @@
 import { Button, Card, Result } from 'antd';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { LogoutConfirmModal } from '../components/auth/LogoutConfirmModal';
 import { useAuth } from '../context/authContextStore';
 
 export function UnauthorizedPage() {
   const navigate = useNavigate();
   const { isAuthenticated, user, logout } = useAuth();
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
 
   return (
     <main
@@ -37,13 +40,22 @@ export function UnauthorizedPage() {
               </Button>
             ),
             isAuthenticated && (
-              <Button key="logout" onClick={() => logout(null)}>
+              <Button key="logout" onClick={() => setLogoutModalOpen(true)}>
                 Đổi tài khoản
               </Button>
             ),
           ]}
         />
       </Card>
+      <LogoutConfirmModal
+        open={logoutModalOpen}
+        user={user}
+        onCancel={() => setLogoutModalOpen(false)}
+        onConfirm={() => {
+          setLogoutModalOpen(false);
+          logout(null);
+        }}
+      />
     </main>
   );
 }
