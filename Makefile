@@ -13,7 +13,7 @@ NPM := npm
 GRADLE := ./android-app/gradlew -p android-app
 endif
 
-.PHONY: help up-db up down ssl-cert up-prod down-prod logs sync-wbs db-migrate db-seed db-seed-full export-openapi validate-specs validate test-be test-web test-android adb-reverse android-net check
+.PHONY: help up-db up down ssl-cert up-prod down-prod logs sync-wbs db-migrate db-seed db-seed-full export-openapi validate-specs validate test-be test-web test-android build-android-release adb-reverse android-net check
 
 help:
 	@echo Targets:
@@ -32,6 +32,7 @@ help:
 	@echo   make test-be         - Run pytest + ruff check on backend
 	@echo   make test-web        - Run eslint + vite build on web-frontend
 	@echo   make test-android    - Run Android unit tests + debug APK build
+	@echo   make build-android-release - Build R8-minified Android release APK (AND-018)
 	@echo   make adb-reverse     - Forward Android port 8000 (USB / Wireless Debugging) to host Backend
 	@echo   make android-net     - Show real PC Wi-Fi LAN URL (incl. non-RFC1918 like 172.172.x.x) and refresh adb reverse
 	@echo   make validate        - Sync WBS, export OpenAPI, and validate specs
@@ -86,6 +87,9 @@ test-web:
 
 test-android:
 	$(GRADLE) testDebugUnitTest assembleDebug
+
+build-android-release:
+	$(GRADLE) assembleRelease
 
 adb-reverse:
 	adb reverse tcp:8000 tcp:8000 && echo Forwarded Android port 8000 to host 127.0.0.1:8000
