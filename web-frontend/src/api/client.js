@@ -1,5 +1,7 @@
 import axios from 'axios';
 
+import { humanizeApiMessage } from '../constants/deviceMeta';
+
 export const TOKEN_STORAGE_KEY = 'rdl_access_token';
 export const USER_STORAGE_KEY = 'rdl_auth_user';
 
@@ -88,6 +90,24 @@ const HTTP_FALLBACK_MESSAGES = {
   503: 'Dịch vụ tạm thời gián đoạn, vui lòng thử lại sau.',
 };
 
+function sanitizeApiErrorDetails(errors) {
+  if (!Array.isArray(errors)) {
+    return [];
+  }
+  return errors.map((item) => {
+    if (!item || typeof item !== 'object') {
+      return item;
+    }
+    if (typeof item.message === 'string') {
+      return {
+        ...item,
+        message: humanizeApiMessage(item.message) || item.message,
+      };
+    }
+    return item;
+  });
+}
+
 function normalizeAxiosError(error) {
   if (!error.response) {
     return new ApiError(
@@ -103,11 +123,15 @@ function normalizeAxiosError(error) {
   const isEnvelope =
     payload && typeof payload === 'object' && ('message' in payload || 'errors' in payload);
 
-  const message =
+  const rawMessage =
     (isEnvelope && payload.message) ||
     HTTP_FALLBACK_MESSAGES[status] ||
     'Đã xảy ra lỗi không xác định từ máy chủ.';
-  const errors = isEnvelope && Array.isArray(payload.errors) ? payload.errors : [];
+  const message =
+    humanizeApiMessage(rawMessage) ||
+    HTTP_FALLBACK_MESSAGES[status] ||
+    'Đã xảy ra lỗi không xác định từ máy chủ.';
+  const errors = isEnvelope ? sanitizeApiErrorDetails(payload.errors) : [];
 
   return new ApiError(status, message, errors, false);
 }
@@ -147,11 +171,13 @@ apiClient.interceptors.response.use(
       'data' in payload
     ) {
       if (payload.success === false) {
+        const cleanMessage =
+          humanizeApiMessage(payload.message) || 'Yêu cầu xử lý thất bại.';
         return Promise.reject(
           new ApiError(
             payload.code || response.status,
-            payload.message || 'Yêu cầu xử lý thất bại.',
-            Array.isArray(payload.errors) ? payload.errors : [],
+            cleanMessage,
+            sanitizeApiErrorDetails(payload.errors),
           ),
         );
       }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { authApi } from '../api/authApi';
+import { humanizeApiMessage } from '../constants/deviceMeta';
 import { ROLE_META, getAccessibleNavItems } from '../constants/navigation';
 import { useAuth } from '../context/authContextStore';
 
@@ -35,7 +36,7 @@ export function WorkspaceHomePage() {
         loading: false,
         ready: false,
         statusText: 'Chưa kết nối được tới máy chủ',
-        error: err.message,
+        error: humanizeApiMessage(err.message) || 'Không kết nối được tới máy chủ.',
       });
     }
   }, []);
@@ -52,6 +53,7 @@ export function WorkspaceHomePage() {
     tagColor: 'default',
     scopeSummary: '',
   };
+  const displayRoleLabel = user?.is_root_admin ? 'Quản trị gốc' : roleMeta.label;
   const accessibleModules = useMemo(
     () => getAccessibleNavItems(user?.role).filter((item) => item.path !== '/admin'),
     [user?.role],
@@ -126,7 +128,7 @@ export function WorkspaceHomePage() {
             </Typography.Text>
           </div>
           <Tag color={roleMeta.tagColor} style={{ fontSize: 13, padding: '4px 10px', margin: 0 }}>
-            {roleMeta.label}
+            {displayRoleLabel}
           </Tag>
         </div>
 
@@ -135,7 +137,7 @@ export function WorkspaceHomePage() {
             <span>{user?.full_name || 'Chưa cập nhật'}</span>
           </Descriptions.Item>
           <Descriptions.Item label="Vai trò">
-            <span>{roleMeta.label}</span>
+            <span>{displayRoleLabel}</span>
           </Descriptions.Item>
           <Descriptions.Item label="Phiên làm việc">
             <Tag color="green" style={{ margin: 0 }}>

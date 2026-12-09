@@ -220,7 +220,7 @@
           "Authentication & RBAC"
         ],
         "summary": "Lấy thông tin tài khoản hiện hành",
-        "description": "Trả về thông tin tài khoản đang đăng nhập kèm vai trò RBAC.",
+        "description": "Trả về thông tin tài khoản đang đăng nhập kèm vai trò RBAC và cờ Quản trị gốc.",
         "operationId": "read_current_user_api_v1_auth_me_get",
         "responses": {
           "200": {
@@ -309,6 +309,559 @@
             "BearerAuth": []
           }
         ]
+      }
+    },
+    "/api/v1/users": {
+      "get": {
+        "tags": [
+          "Users Management (FR-14)"
+        ],
+        "summary": "Danh sách tài khoản nhân sự (Admin)",
+        "description": "Truy vấn danh sách tài khoản nhân sự có phân trang kèm thống kê theo trạng thái hoạt động và vai trò RBAC. Chỉ dành cho vai trò ADMIN.",
+        "operationId": "list_users_api_v1_users_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/UserRole"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lọc theo vai trò RBAC (ADMIN, SALESPERSON, TECHNICIAN)",
+              "title": "Role"
+            },
+            "description": "Lọc theo vai trò RBAC (ADMIN, SALESPERSON, TECHNICIAN)"
+          },
+          {
+            "name": "is_active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lọc theo trạng thái hoạt động (true: đang hoạt động, false: đã khóa)",
+              "title": "Is Active"
+            },
+            "description": "Lọc theo trạng thái hoạt động (true: đang hoạt động, false: đã khóa)"
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tìm theo tên đăng nhập hoặc họ tên nhân sự",
+              "title": "Search"
+            },
+            "description": "Tìm theo tên đăng nhập hoặc họ tên nhân sự"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Số trang (bắt đầu từ 1)",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Số trang (bắt đầu từ 1)"
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Số bản ghi mỗi trang",
+              "default": 20,
+              "title": "Page Size"
+            },
+            "description": "Số bản ghi mỗi trang"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_UserListPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Users Management (FR-14)"
+        ],
+        "summary": "Tạo tài khoản nhân sự mới (Admin)",
+        "description": "Tạo mới tài khoản nhân sự, băm mật khẩu bằng bcrypt và ghi nhật ký `AuditLog`. Chặn trùng tên đăng nhập không phân biệt hoa thường (HTTP 409). Chỉ tài khoản Quản trị gốc (`is_root_admin = true`) mới được tạo thêm tài khoản `ADMIN` (Quản trị ủy quyền cố tạo `ADMIN` bị chặn HTTP 403).",
+        "operationId": "create_user_api_v1_users_post",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCreateRequest"
+              },
+              "examples": {
+                "create_salesperson": {
+                  "summary": "1. Tạo tài khoản Nhân viên kinh doanh mới",
+                  "value": {
+                    "username": "sales_linh",
+                    "full_name": "Nguyễn Thùy Linh",
+                    "password": "Sales@2026",
+                    "role": "SALESPERSON",
+                    "is_active": true
+                  }
+                },
+                "create_technician": {
+                  "summary": "2. Tạo tài khoản Kỹ thuật viên mới",
+                  "value": {
+                    "username": "tech_huy",
+                    "full_name": "Trần Quốc Huy",
+                    "password": "Tech@2026",
+                    "role": "TECHNICIAN",
+                    "is_active": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_UserItemPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}": {
+      "get": {
+        "tags": [
+          "Users Management (FR-14)"
+        ],
+        "summary": "Chi tiết một tài khoản nhân sự (Admin)",
+        "description": "Trả về thông tin chi tiết một tài khoản nhân sự theo `user_id` (chỉ ADMIN).",
+        "operationId": "get_user_detail_api_v1_users__user_id__get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_UserItemPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Users Management (FR-14)"
+        ],
+        "summary": "Cập nhật thông tin, vai trò, khóa/mở khóa hoặc đặt lại mật khẩu (Admin)",
+        "description": "Cập nhật họ tên, vai trò RBAC, trạng thái `is_active` hoặc đặt lại mật khẩu mới cho tài khoản nhân sự và ghi `AuditLog`. Áp dụng mô hình 1 Quản trị gốc + Quản trị ủy quyền: tài khoản Quản trị gốc bất khả xâm phạm (HTTP 403); Quản trị ủy quyền chỉ được quản lý Kinh doanh/Kỹ thuật viên và tự sửa thông tin bản thân (cố sửa/khóa ADMIN khác hoặc nâng vai trò lên ADMIN trả HTTP 403). Chặn tự khóa/tự hạ vai trò chính mình (HTTP 409).",
+        "operationId": "update_user_api_v1_users__user_id__patch",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserUpdateRequest"
+              },
+              "examples": {
+                "deactivate_user": {
+                  "summary": "1. Khóa quyền truy cập tài khoản nhân sự",
+                  "value": {
+                    "is_active": false
+                  }
+                },
+                "change_role_and_name": {
+                  "summary": "2. Cập nhật họ tên & chuyển vai trò nhân sự",
+                  "value": {
+                    "full_name": "Nguyễn Thùy Linh (Trưởng ca)",
+                    "role": "ADMIN"
+                  }
+                },
+                "reset_password": {
+                  "summary": "3. Đặt lại mật khẩu mới cho nhân sự",
+                  "value": {
+                    "new_password": "NewPass@2026"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_UserItemPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/devices": {
@@ -6250,6 +6803,68 @@
         "type": "object",
         "title": "ApiResponse[StartInspectionPayload]"
       },
+      "ApiResponse_UserItemPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserItemPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[UserItemPayload]"
+      },
+      "ApiResponse_UserListPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserListPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[UserListPayload]"
+      },
       "ApiResponse_WarrantyLookupPayload_": {
         "properties": {
           "success": {
@@ -6685,6 +7300,12 @@
           "is_active": {
             "type": "boolean",
             "title": "Is Active"
+          },
+          "is_root_admin": {
+            "type": "boolean",
+            "title": "Is Root Admin",
+            "description": "Đánh dấu tài khoản Quản trị gốc có thẩm quyền quản lý các Quản trị viên khác",
+            "default": false
           }
         },
         "type": "object",
@@ -11803,6 +12424,167 @@
         "title": "SuggestedPartSummaryPayload",
         "description": "Thông tin linh kiện đề xuất gắn tại một hạng mục kiểm định FAIL_REPLACE."
       },
+      "UserCreateRequest": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 3,
+            "title": "Username",
+            "description": "Tên đăng nhập duy nhất (3–50 ký tự gồm chữ, số, '.', '_', '-')",
+            "examples": [
+              "sales_linh"
+            ]
+          },
+          "full_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Full Name",
+            "description": "Họ và tên đầy đủ của nhân sự",
+            "examples": [
+              "Nguyễn Thùy Linh"
+            ]
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 72,
+            "minLength": 8,
+            "title": "Password",
+            "description": "Mật khẩu khởi tạo tối thiểu 8 ký tự (băm bcrypt phía server)",
+            "examples": [
+              "Sales@2026"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole",
+            "description": "Vai trò RBAC (ADMIN, SALESPERSON, TECHNICIAN)",
+            "examples": [
+              "SALESPERSON"
+            ]
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "description": "Trạng thái kích hoạt ngay sau khi tạo tài khoản",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "full_name",
+          "password",
+          "role"
+        ],
+        "title": "UserCreateRequest",
+        "description": "Payload tạo tài khoản nhân sự mới (chỉ ADMIN)."
+      },
+      "UserItemPayload": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "is_root_admin": {
+            "type": "boolean",
+            "title": "Is Root Admin",
+            "description": "Tài khoản Quản trị gốc được bảo vệ (Protected Root Owner)",
+            "default": false
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "username",
+          "full_name",
+          "role",
+          "is_active",
+          "created_at"
+        ],
+        "title": "UserItemPayload",
+        "description": "Thông tin tài khoản nhân sự trả về cho Admin (tuyệt đối không chứa password_hash)."
+      },
+      "UserListPayload": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UserItemPayload"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "all_total": {
+            "type": "integer",
+            "title": "All Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total_pages": {
+            "type": "integer",
+            "title": "Total Pages"
+          },
+          "active_count": {
+            "type": "integer",
+            "title": "Active Count"
+          },
+          "inactive_count": {
+            "type": "integer",
+            "title": "Inactive Count"
+          },
+          "role_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Role Counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "all_total",
+          "page",
+          "page_size",
+          "total_pages",
+          "active_count",
+          "inactive_count",
+          "role_counts"
+        ],
+        "title": "UserListPayload",
+        "description": "Danh sách phân trang tài khoản nhân sự kèm thống kê nhanh trạng thái và vai trò."
+      },
       "UserRole": {
         "type": "string",
         "enum": [
@@ -11812,6 +12594,76 @@
         ],
         "title": "UserRole",
         "description": "Vai trò người dùng cho phân quyền RBAC."
+      },
+      "UserUpdateRequest": {
+        "properties": {
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name",
+            "description": "Họ và tên nhân sự mới",
+            "examples": [
+              "Nguyễn Thùy Linh"
+            ]
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRole"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vai trò RBAC mới (ADMIN, SALESPERSON, TECHNICIAN)",
+            "examples": [
+              "TECHNICIAN"
+            ]
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active",
+            "description": "Trạng thái hoạt động (false để khóa tài khoản, true để mở khóa)",
+            "examples": [
+              false
+            ]
+          },
+          "new_password": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 72,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Password",
+            "description": "Đặt lại mật khẩu mới cho nhân sự (tối thiểu 8 ký tự, tùy chọn)",
+            "examples": [
+              "Reset@2026"
+            ]
+          }
+        },
+        "type": "object",
+        "title": "UserUpdateRequest",
+        "description": "Payload cập nhật thông tin, vai trò, khóa/mở khóa hoặc đặt lại mật khẩu nhân sự."
       },
       "WarrantyInvoiceSummaryPayload": {
         "properties": {

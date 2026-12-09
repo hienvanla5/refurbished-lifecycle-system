@@ -93,6 +93,12 @@ from app.schemas.sales import (
     SalesInvoiceListPayload,
     SalesInvoicePayload,
 )
+from app.schemas.user import (
+    UserCreateRequest,
+    UserItemPayload,
+    UserListPayload,
+    UserUpdateRequest,
+)
 from app.schemas.warranty import (
     WarrantyCoverageStatus,
     WarrantyInvoiceSummaryPayload,
@@ -184,6 +190,10 @@ __all__ = [
     "StartInspectionPayload",
     "StockWarningLevel",
     "SuggestedPartSummaryPayload",
+    "UserCreateRequest",
+    "UserItemPayload",
+    "UserListPayload",
+    "UserUpdateRequest",
     "WarrantyCoverageStatus",
     "WarrantyInvoiceSummaryPayload",
     "WarrantyLookupPayload",

@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     )
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=480, ge=5)
+    ROOT_ADMIN_USERNAME: str = Field(default="admin", min_length=1, max_length=50)
 
     CORS_ORIGINS: list[str] = Field(
         default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
@@ -56,6 +57,12 @@ class Settings(BaseSettings):
     OPENAI_DISABLE_THINKING: bool = True
     OPENAI_API_KEY: str = Field(default="", repr=False)
     GEMINI_API_KEY: str = Field(default="", repr=False)
+
+    @field_validator("ROOT_ADMIN_USERNAME", mode="before")
+    @classmethod
+    def normalize_root_admin_username(cls, value: str | None) -> str:
+        cleaned = str(value or "admin").strip()
+        return cleaned or "admin"
 
     @field_validator("LLM_DEV_GATEWAY_TIMEOUT_SECONDS", mode="before")
     @classmethod

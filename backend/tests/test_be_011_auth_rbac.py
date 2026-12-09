@@ -120,7 +120,7 @@ def test_rdl_01_us_005_tc_02_platform_role_restriction_and_invalid_credentials(
     """RDL-01-US-005-TC-02: Chặn sai nền tảng Web/Android (403), sai mật khẩu (401) & khóa tk."""
     client, session_factory = auth_test_context
 
-    # TECHNICIAN cố đăng nhập Web Dashboard -> 403
+    # TECHNICIAN cố đăng nhập Web Dashboard -> 403 (thông báo thuần tiếng Việt, 0 mã role thô)
     tech_on_web = client.post(
         "/api/v1/auth/login",
         json={"username": "technician", "password": "Tech@123", "client_platform": "WEB"},
@@ -128,8 +128,12 @@ def test_rdl_01_us_005_tc_02_platform_role_restriction_and_invalid_credentials(
     assert tech_on_web.status_code == 403
     assert tech_on_web.json()["success"] is False
     assert tech_on_web.json()["code"] == 403
+    web_err_msg = tech_on_web.json()["message"]
+    assert "Kỹ thuật viên" in web_err_msg
+    for raw_role in ("TECHNICIAN", "SALESPERSON", "ADMIN"):
+        assert raw_role not in web_err_msg
 
-    # SALESPERSON hoặc ADMIN cố đăng nhập Android App -> 403
+    # SALESPERSON hoặc ADMIN cố đăng nhập Android App -> 403 (0 mã role thô)
     for username, password in (("salesperson", "Sales@123"), ("admin", "Admin@123")):
         on_android = client.post(
             "/api/v1/auth/login",
@@ -137,6 +141,10 @@ def test_rdl_01_us_005_tc_02_platform_role_restriction_and_invalid_credentials(
         )
         assert on_android.status_code == 403
         assert on_android.json()["code"] == 403
+        android_err_msg = on_android.json()["message"]
+        assert "Kỹ thuật viên" in android_err_msg
+        for raw_role in ("TECHNICIAN", "SALESPERSON", "ADMIN"):
+            assert raw_role not in android_err_msg
 
     # Sai mật khẩu hoặc username không tồn tại -> 401 đồng nhất
     for bad_username, bad_pw in (("admin", "WrongPass"), ("ghost_user", "Admin@123")):

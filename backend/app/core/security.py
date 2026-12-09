@@ -70,3 +70,16 @@ def decode_access_token(token: str) -> dict[str, Any]:
     if not payload.get("sub") or not payload.get("role"):
         raise UnauthorizedError("Token thiếu thông tin định danh hoặc vai trò")
     return payload
+
+
+def is_root_admin_username(username: str) -> bool:
+    """Kiểm tra username có khớp tài khoản Quản trị gốc cấu hình trong ROOT_ADMIN_USERNAME."""
+    root_username = settings.ROOT_ADMIN_USERNAME.strip().lower()
+    return bool(root_username) and username.strip().lower() == root_username
+
+
+def is_root_admin_user(user: Any) -> bool:
+    """Xác định tài khoản Quản trị gốc (Protected Root Owner — Biến thể 1B)."""
+    role_value = getattr(user, "role", None)
+    username = getattr(user, "username", "")
+    return role_value == "ADMIN" and is_root_admin_username(str(username or ""))

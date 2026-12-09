@@ -17,6 +17,7 @@ from app.services.part_service import PartService
 from app.services.privacy import build_masked_customer, mask_sensitive_tail
 from app.services.qr_passport_service import QRPassportService
 from app.services.sales_service import SalesService
+from app.services.user_service import UserService
 from app.services.warranty_service import WarrantyService
 
 __all__ = [
@@ -34,6 +35,7 @@ __all__ = [
     "QRPassportService",
     "SalesService",
     "ScoringItemInput",
+    "UserService",
     "WarrantyService",
     "build_masked_customer",
     "mask_sensitive_tail",

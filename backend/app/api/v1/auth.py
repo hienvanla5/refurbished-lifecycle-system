@@ -49,8 +49,8 @@ def login(
 def read_current_user(
     current_user: CurrentUser,
 ) -> ApiResponse[AuthenticatedUserPayload]:
-    """Trả về thông tin tài khoản đang đăng nhập kèm vai trò RBAC."""
+    """Trả về thông tin tài khoản đang đăng nhập kèm vai trò RBAC và cờ Quản trị gốc."""
     return success_response(
-        data=AuthenticatedUserPayload.model_validate(current_user),
+        data=AuthService.serialize_user(current_user),
         message="Lấy thông tin tài khoản thành công",
     )
