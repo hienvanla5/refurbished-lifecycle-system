@@ -134,7 +134,7 @@ class WarrantyService:
                 errors=[
                     {
                         "field": "technician_id",
-                        "message": "Tài khoản được chọn không thuộc vai trò TECHNICIAN",
+                        "message": "Tài khoản được chọn không thuộc vai trò Kỹ thuật viên",
                         "type": "invalid_technician_role",
                     }
                 ],

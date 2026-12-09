@@ -3,6 +3,7 @@ import { Lock, ShieldCheck, User } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
+import { humanizeApiMessage } from '../constants/deviceMeta';
 import { useAuth } from '../context/authContextStore';
 
 export function LoginPage() {
@@ -30,7 +31,9 @@ export function LoginPage() {
       const redirectTo = location.state?.from?.pathname || '/admin';
       navigate(redirectTo, { replace: true });
     } catch (err) {
-      setLoginError(err.message || 'Đăng nhập không thành công. Vui lòng thử lại.');
+      setLoginError(
+        humanizeApiMessage(err.message) || 'Đăng nhập không thành công. Vui lòng thử lại.',
+      );
     } finally {
       setSubmitting(false);
     }

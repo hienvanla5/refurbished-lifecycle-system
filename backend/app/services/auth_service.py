@@ -17,8 +17,8 @@ _PLATFORM_ALLOWED_ROLES: dict[str, set[str]] = {
 }
 
 _PLATFORM_DENIED_MESSAGES: dict[str, str] = {
-    "WEB": "Tài khoản TECHNICIAN chỉ được phép đăng nhập trên ứng dụng Android",
-    "ANDROID": "Ứng dụng Android chỉ dành riêng cho vai trò TECHNICIAN",
+    "WEB": "Tài khoản Kỹ thuật viên chỉ được phép đăng nhập trên ứng dụng Android",
+    "ANDROID": "Ứng dụng Android chỉ dành riêng cho vai trò Kỹ thuật viên",
 }
 
 

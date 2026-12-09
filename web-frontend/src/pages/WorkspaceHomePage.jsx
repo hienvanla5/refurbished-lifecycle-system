@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { authApi } from '../api/authApi';
+import { humanizeApiMessage } from '../constants/deviceMeta';
 import { ROLE_META, getAccessibleNavItems } from '../constants/navigation';
 import { useAuth } from '../context/authContextStore';
 
@@ -35,7 +36,7 @@ export function WorkspaceHomePage() {
         loading: false,
         ready: false,
         statusText: 'Chưa kết nối được tới máy chủ',
-        error: err.message,
+        error: humanizeApiMessage(err.message) || 'Không kết nối được tới máy chủ.',
       });
     }
   }, []);
