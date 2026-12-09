@@ -130,7 +130,7 @@ export const ADMIN_NAV_ITEMS = [
     label: 'Nhân sự & Phân quyền',
     iconName: 'Users',
     roles: ['ADMIN'],
-    phaseStatus: 'Đang phát triển',
+    phaseStatus: 'Sẵn sàng',
     description: 'Tạo tài khoản, phân vai trò làm việc và khóa tài khoản khi ngừng công tác.',
   },
   {

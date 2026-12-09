@@ -639,6 +639,15 @@ export function humanizeApiMessage(rawMessage) {
     .replace(/\bresolution_note\b/g, 'kết quả xử lý')
     .replace(/\bidx_warranty_open_unique\b/g, 'quy tắc không mở trùng phiếu bảo hành')
     .replace(/\bdevice_id\b/g, 'thiết bị')
+    .replace(/\buser_id\b/g, 'tài khoản nhân sự')
+    .replace(/\busername\b/g, 'tên đăng nhập')
+    .replace(/\bfull_name\b/g, 'họ tên nhân sự')
+    .replace(/\bis_active\b/g, 'trạng thái hoạt động')
+    .replace(/\bnew_password\b/g, 'mật khẩu mới')
+    .replace(/\bbảng users\b/gi, 'hệ thống')
+    .replace(/\busers\b/g, 'tài khoản nhân sự')
+    .replace(/\bcủa bcrypt\b/gi, 'cho phép')
+    .replace(/\bbcrypt\b/gi, 'mã hóa')
     .replace(/\s{2,}/g, ' ')
     .trim();
   return text;

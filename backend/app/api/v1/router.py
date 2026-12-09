@@ -11,6 +11,7 @@ from app.api.v1 import (
     parts,
     public,
     sales,
+    users,
     warranties,
 )
 from app.schemas.common import ErrorResponse
@@ -34,6 +35,7 @@ STANDARD_ERROR_RESPONSES = {
 api_router = APIRouter(responses=STANDARD_ERROR_RESPONSES)
 api_router.include_router(health.router)
 api_router.include_router(auth.router)
+api_router.include_router(users.router)
 api_router.include_router(devices.router)
 api_router.include_router(device_models.router)
 api_router.include_router(criteria.router)

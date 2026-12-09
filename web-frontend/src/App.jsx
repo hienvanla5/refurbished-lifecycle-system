@@ -35,6 +35,9 @@ const SalesPage = lazy(() =>
 const WarrantiesPage = lazy(() =>
   import('./pages/WarrantiesPage').then((m) => ({ default: m.WarrantiesPage })),
 );
+const UsersPage = lazy(() =>
+  import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })),
+);
 const PublicTracePage = lazy(() =>
   import('./pages/PublicTracePage').then((m) => ({ default: m.PublicTracePage })),
 );
@@ -118,7 +121,7 @@ function App() {
             path="users"
             element={
               <RequireWebRole allowedRoles={['ADMIN']}>
-                <ModuleScaffoldPage />
+                <UsersPage />
               </RequireWebRole>
             }
           />

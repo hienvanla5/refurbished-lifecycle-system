@@ -598,6 +598,16 @@ textarea::placeholder,
   background-color: #f0fdfa;
 }
 
+.parts-kpi-tile.is-success {
+  border-color: #bbf7d0;
+  background-color: #f0fdf4;
+}
+
+.parts-kpi-tile.is-success[aria-pressed='true'] {
+  border-color: #15803d;
+  background-color: #dcfce7;
+}
+
 .parts-kpi-tile.is-warning {
   border-color: #fed7aa;
   background-color: #fffbeb;
