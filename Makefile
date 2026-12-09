@@ -13,13 +13,16 @@ NPM := npm
 GRADLE := ./android-app/gradlew -p android-app
 endif
 
-.PHONY: help up-db up down logs sync-wbs db-migrate db-seed db-seed-full export-openapi validate-specs validate test-be test-web test-android adb-reverse android-net check
+.PHONY: help up-db up down ssl-cert up-prod down-prod logs sync-wbs db-migrate db-seed db-seed-full export-openapi validate-specs validate test-be test-web test-android adb-reverse android-net check
 
 help:
 	@echo Targets:
 	@echo   make up-db           - Start PostgreSQL container
-	@echo   make up              - Build and start Docker Compose services
-	@echo   make down            - Stop Docker Compose services
+	@echo   make up              - Build and start local dev Docker Compose services
+	@echo   make down            - Stop local dev Docker Compose services
+	@echo   make ssl-cert        - Generate local self-signed SSL cert in nginx/certs/ (BE-034)
+	@echo   make up-prod         - Build and start production stack (db + backend-api + nginx HTTPS)
+	@echo   make down-prod       - Stop production stack (docker-compose.prod.yml)
 	@echo   make sync-wbs        - Sync WBS Excel workbook into docs/wbs/*.md
 	@echo   make export-openapi  - Export docs/specs/openapi.json from FastAPI
 	@echo   make validate-specs  - Validate docs/specs/*.json and WBS markdown files
@@ -42,6 +45,15 @@ up:
 
 down:
 	docker compose down
+
+ssl-cert:
+	$(BACKEND_PY) scripts/generate_ssl_cert.py
+
+up-prod: ssl-cert
+	docker compose -f docker-compose.prod.yml up -d --build
+
+down-prod:
+	docker compose -f docker-compose.prod.yml down
 
 logs:
 	docker compose logs -f --tail=100
