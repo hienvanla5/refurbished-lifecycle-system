@@ -396,7 +396,7 @@ class AiAssistantViewModel(
             return when (category) {
                 "PIN" -> listOf(
                     "Pin chai dưới 80%, tụt nhanh khi dùng",
-                    "Máy nóng khi sạc, ăn dòng chờ bất thường",
+                    "Pin sạc nóng, tụt nhanh bất thường",
                     "Báo phần trăm pin ảo, tự sập nguồn",
                 )
                 "MAN_HINH" -> listOf(
