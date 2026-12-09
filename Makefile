@@ -13,7 +13,7 @@ NPM := npm
 GRADLE := ./android-app/gradlew -p android-app
 endif
 
-.PHONY: help up-db up down logs sync-wbs db-migrate db-seed export-openapi validate-specs validate test-be test-web test-android adb-reverse android-net check
+.PHONY: help up-db up down logs sync-wbs db-migrate db-seed db-seed-full export-openapi validate-specs validate test-be test-web test-android adb-reverse android-net check
 
 help:
 	@echo Targets:
@@ -24,7 +24,8 @@ help:
 	@echo   make export-openapi  - Export docs/specs/openapi.json from FastAPI
 	@echo   make validate-specs  - Validate docs/specs/*.json and WBS markdown files
 	@echo   make db-migrate      - Run Alembic migrations (alembic upgrade head)
-	@echo   make db-seed         - Run backend seed script (when available)
+	@echo   make db-seed         - Run backend base seed script (BE-010 + BE-017)
+	@echo   make db-seed-full    - Run full PI 4.2 sample data seed (BE-033 + AI-011)
 	@echo   make test-be         - Run pytest + ruff check on backend
 	@echo   make test-web        - Run eslint + vite build on web-frontend
 	@echo   make test-android    - Run Android unit tests + debug APK build
@@ -61,6 +62,9 @@ db-migrate:
 
 db-seed:
 	$(BACKEND_PY) -c "import os, subprocess, sys; target = 'backend/app/db/seed.py' if os.path.exists('backend/app/db/seed.py') else ('backend/scripts/seed.py' if os.path.exists('backend/scripts/seed.py') else None); target or sys.exit('ERROR: Seed script not created yet (scheduled BE-010/BE-017/BE-033)'); sys.exit(subprocess.call([sys.executable, os.path.abspath(target)], cwd='backend'))"
+
+db-seed-full:
+	$(BACKEND_PY) backend/scripts/seed_sample_data.py
 
 test-be:
 	$(BACKEND_PY) -c "import importlib.util, subprocess, sys; importlib.util.find_spec('pytest') or sys.exit('ERROR: pytest is not installed in backend/venv yet. Install pytest & ruff first.'); rc = subprocess.call([sys.executable, '-m', 'pytest', '-q'], cwd='backend'); rc == 0 or sys.exit(rc); importlib.util.find_spec('ruff') and sys.exit(subprocess.call([sys.executable, '-m', 'ruff', 'check', '.'], cwd='backend')); print('NOTE: ruff not installed yet; pytest passed')"
