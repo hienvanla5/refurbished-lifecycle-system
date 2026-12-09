@@ -15,6 +15,7 @@ from app.services.inspection_pricing_service import (
 )
 from app.services.inspection_service import InspectionService
 from app.services.lifecycle_timeline_service import LifecycleTimelineService
+from app.services.notification_service import NotificationService
 from app.services.part_service import PartService
 from app.services.privacy import build_masked_customer, mask_sensitive_tail
 from app.services.qr_passport_service import QRPassportService
@@ -35,6 +36,7 @@ __all__ = [
     "InspectionPricingService",
     "InspectionService",
     "LifecycleTimelineService",
+    "NotificationService",
     "PartService",
     "QRPassportService",
     "SalesService",

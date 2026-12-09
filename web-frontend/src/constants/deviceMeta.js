@@ -536,6 +536,43 @@ export function formatDateVi(dateValue) {
 }
 
 /**
+ * Hiển thị thời gian tương đối thân thiện tiếng Việt (xử lý đúng chuỗi UTC không hậu tố Z từ PostgreSQL).
+ */
+export function formatRelativeTimeVi(isoValue) {
+  if (!isoValue) {
+    return '—';
+  }
+  const raw = String(isoValue).trim();
+  const normalizedIso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(raw)
+    ? `${raw}Z`
+    : raw;
+  const parsed = new Date(normalizedIso);
+  if (Number.isNaN(parsed.getTime())) {
+    return '—';
+  }
+  const diffSeconds = Math.floor((Date.now() - parsed.getTime()) / 1000);
+  if (diffSeconds < 60) {
+    return 'Vừa xong';
+  }
+  const diffMinutes = Math.floor(diffSeconds / 60);
+  if (diffMinutes < 60) {
+    return `${diffMinutes} phút trước`;
+  }
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) {
+    return `${diffHours} giờ trước`;
+  }
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays === 1) {
+    return 'Hôm qua';
+  }
+  if (diffDays < 7) {
+    return `${diffDays} ngày trước`;
+  }
+  return formatDateVi(parsed.toISOString());
+}
+
+/**
  * Cộng số tháng lịch khớp tuyệt đối với SalesService.add_calendar_months ở Backend.
  */
 export function addCalendarMonthsLocal(startDate, months) {

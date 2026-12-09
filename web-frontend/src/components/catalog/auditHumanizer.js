@@ -184,6 +184,7 @@ export const AUDIT_ENTITY_META = {
   sales_invoices: 'Hóa đơn bán lẻ',
   warranty_tickets: 'Phiếu bảo hành',
   users: 'Tài khoản nhân sự',
+  notifications: 'Thông báo nội bộ',
 };
 
 const AUDIT_FIELD_LABELS = {
@@ -238,6 +239,16 @@ const AUDIT_FIELD_LABELS = {
   cccd_number: 'CCCD (đã che)',
   seller_phone: 'SĐT người bán (đã che)',
   buyer_cccd: 'CCCD người mua (đã che)',
+  notification_type: 'Nhóm thông báo',
+  marked_count: 'Số thông báo đã đọc',
+  reference_code: 'Mã tham chiếu',
+  title: 'Nội dung thông báo',
+};
+
+const NOTIFICATION_TYPE_LABELS = {
+  INSPECTION_REJECTED: 'Máy không đạt chuẩn',
+  WARRANTY_NEW: 'Phiếu bảo hành mới',
+  PART_LOW_STOCK: 'Cảnh báo tồn kho linh kiện',
 };
 
 const HIDDEN_TECHNICAL_KEYS = new Set([
@@ -264,6 +275,9 @@ const HIDDEN_TECHNICAL_KEYS = new Set([
   'actor_is_root_admin',
   'target_is_root_admin',
   'requires_refurbish',
+  'notification_id',
+  'notification_ids',
+  'part_stocks',
 ]);
 
 const CURRENCY_KEYS = new Set([
@@ -349,6 +363,12 @@ export function formatAuditValue(fieldKey, value) {
   }
   if (fieldKey === 'category') {
     return getPartCategoryMeta(value).label;
+  }
+  if (fieldKey === 'notification_type' && NOTIFICATION_TYPE_LABELS[value]) {
+    return NOTIFICATION_TYPE_LABELS[value];
+  }
+  if (fieldKey === 'marked_count' && Number.isFinite(Number(value))) {
+    return `${Number(value)} thông báo`;
   }
   if (
     (fieldKey === 'from_status' || fieldKey === 'to_status' || fieldKey === 'status') &&
