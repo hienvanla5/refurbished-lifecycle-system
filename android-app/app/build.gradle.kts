@@ -131,6 +131,42 @@ android {
         buildConfigField("String", "DEV_PC_HOSTNAME", "\"\"")
     }
 
+    val keystorePropsText = providers.fileContents(
+        rootProject.layout.projectDirectory.file("keystore.properties"),
+    ).asText.orNull
+    val keystoreProps = Properties().apply {
+        if (!keystorePropsText.isNullOrBlank()) {
+            load(keystorePropsText.reader())
+        }
+    }
+    val releaseStoreFilePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+        ?: keystoreProps.getProperty("storeFile")
+    val releaseStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
+        ?: keystoreProps.getProperty("storePassword")
+    val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
+        ?: keystoreProps.getProperty("keyAlias")
+    val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+        ?: keystoreProps.getProperty("keyPassword")
+    val resolvedKeystoreFile = releaseStoreFilePath
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?.let { path -> rootProject.file(path).takeIf { it.isFile } }
+    val hasReleaseSigning = resolvedKeystoreFile != null &&
+        !releaseStorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank()
+
+    if (hasReleaseSigning) {
+        signingConfigs {
+            create("release") {
+                storeFile = resolvedKeystoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         debug {
             val rawInfo = providers.of(DevLanNetworkInfoValueSource::class) {}.get()
@@ -145,9 +181,13 @@ android {
             buildConfigField("String", "DEV_PC_HOSTNAME", "\"$pcHostname\"")
         }
         release {
+            // AGP 9 full-app R8 optimization: enables code shrinking, obfuscation,
+            // resource shrinking and merges app/src/main/keepRules/rules.keep (AND-018).
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+            }
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
             }
         }
     }

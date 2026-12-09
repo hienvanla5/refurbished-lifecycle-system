@@ -1,12 +1,110 @@
-# Add project specific R8 rules here.
-# AGP will combine all keep rule files in src/main/keepRules to pass to R8
-#
-# For more details, see
-#   https://d.android.com/r/tools/r8/keep-rules
+# ==============================================================================
+# R8 / ProGuard Keep Rules — RefurbCheck Technician Android App (AND-018)
+# AGP 9.x automatically merges all *.keep files in app/src/main/keepRules/
+# when release optimization (code shrinking, obfuscation & resource shrinking)
+# is enabled.
+# ==============================================================================
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# ------------------------------------------------------------------------------
+# 1. Generic Signatures, Annotations & Diagnostics
+#    Required by Retrofit, Gson (ApiResponse<T>), Room and Kotlin reflection.
+# ------------------------------------------------------------------------------
+-keepattributes Signature
+-keepattributes InnerClasses, EnclosingMethod
+-keepattributes RuntimeVisibleAnnotations, RuntimeInvisibleAnnotations
+-keepattributes RuntimeVisibleParameterAnnotations, RuntimeInvisibleParameterAnnotations
+-keepattributes Exceptions, SourceFile, LineNumberTable
+-renamesourcefileattribute SourceFile
+
+# Preserve Kotlin metadata so Gson / Retrofit / Room / Compose runtime checks work safely
+-keep class kotlin.Metadata { *; }
+
+# ------------------------------------------------------------------------------
+# 2. Gson & All API / Offline-Cache DTOs (RDL-10-US-004-TC-01 / TC-02)
+#    Protects Retrofit JSON serialization AND Room offline JSON snapshots
+#    (DeviceDetailDto & SparePartItemDto stored in InspectionDraftEntity/DraftDetailEntity).
+# ------------------------------------------------------------------------------
+-keepclassmembers,allowobfuscation class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
+
+-keep,includedescriptorclasses class com.hienvla05.deviceinspection.data.remote.dto.** { *; }
+
+-keep class * extends com.google.gson.reflect.TypeToken
+-keep public class * implements java.lang.reflect.Type
+-keep class * extends com.google.gson.TypeAdapter {
+    public <init>();
+}
+
+# ------------------------------------------------------------------------------
+# 3. Retrofit & OkHttp
+#    Retains InspectionApiService dynamic proxy methods & suspend Continuation signatures.
+# ------------------------------------------------------------------------------
+-keep,includedescriptorclasses interface com.hienvla05.deviceinspection.data.remote.InspectionApiService { *; }
+
+-keepclassmembers,allowshrinking,allowobfuscation interface * {
+    @retrofit2.http.* <methods>;
+}
+
+# Retrofit / OkHttp optional JVM & TLS provider references not present on Android
+-dontwarn retrofit2.Platform$Java8
+-dontwarn kotlin.Unit
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
+
+# ------------------------------------------------------------------------------
+# 4. Room Database & KSP Generated Implementations (RDL-10-US-004-TC-01 / TC-02)
+#    Room.databaseBuilder loads <Database>_Impl via Class.forName reflection.
+# ------------------------------------------------------------------------------
+-keep class * extends androidx.room.RoomDatabase {
+    <init>(...);
+}
+-keep class com.hienvla05.deviceinspection.data.local.db.RefurbCheckDatabase { *; }
+-keep class com.hienvla05.deviceinspection.data.local.db.RefurbCheckDatabase_Impl { *; }
+-keep @androidx.room.Entity class com.hienvla05.deviceinspection.data.local.db.** { *; }
+-keep @androidx.room.Dao interface com.hienvla05.deviceinspection.data.local.db.** { *; }
+-keep class com.hienvla05.deviceinspection.data.local.db.*_Impl { *; }
+-keep class com.hienvla05.deviceinspection.data.local.db.*_Impl$* { *; }
+
+# ------------------------------------------------------------------------------
+# 5. WorkManager Background Sync Worker (RDL-10-US-004-TC-02)
+#    WorkerFactory instantiates InspectionSyncWorker(Context, WorkerParameters) reflectively.
+# ------------------------------------------------------------------------------
+-keep class com.hienvla05.deviceinspection.data.sync.InspectionSyncWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+
+# ------------------------------------------------------------------------------
+# 6. CameraX & ML Kit (Barcode Scanning + Text Recognition OCR — TC-01)
+#    Protects CameraX provider init and ML Kit JNI / native bridge callbacks.
+# ------------------------------------------------------------------------------
+-keep class * implements androidx.camera.core.CameraXConfig$Provider {
+    public <init>();
+}
+-keepclassmembers class * {
+    @com.google.android.apps.common.proguard.UsedByNative *;
+    @com.google.android.gms.common.annotation.KeepName *;
+}
+-keepclasseswithmembernames,includedescriptorclasses class com.google.mlkit.** {
+    native <methods>;
+}
+-keepclasseswithmembernames,includedescriptorclasses class com.google.android.libraries.barhopper.** {
+    native <methods>;
+}
+-keepclasseswithmembernames,includedescriptorclasses class com.google.android.libraries.vision.** {
+    native <methods>;
+}
+
+# ------------------------------------------------------------------------------
+# 7. Domain Enums (Scoring, Scanner & Navigation Safety)
+# ------------------------------------------------------------------------------
+-keepclassmembers enum com.hienvla05.deviceinspection.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
