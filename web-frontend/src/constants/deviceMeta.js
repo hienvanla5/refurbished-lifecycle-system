@@ -786,6 +786,24 @@ export function humanizeTimelineEvent(event) {
         actorDisplay,
         occurredAt: event.occurred_at,
       };
+    case 'RELEASE_INSPECTION': {
+      const holderName =
+        typeof meta.previous_holder_name === 'string' && meta.previous_holder_name.trim()
+          ? meta.previous_holder_name.trim()
+          : '';
+      const reasonText =
+        typeof meta.reason === 'string' && meta.reason.trim() ? ` Lý do: ${meta.reason.trim()}` : '';
+      return {
+        id: event.event_id,
+        color: '#D97706',
+        title: 'Nhả khóa kiểm định về hàng đợi',
+        description: holderName
+          ? `${actorDisplay} đã nhả khóa kiểm định từ ${holderName} để chuyển máy về hàng đợi.${reasonText}`
+          : `${actorDisplay} đã nhả khóa kiểm định và chuyển máy về hàng đợi.${reasonText}`,
+        actorDisplay,
+        occurredAt: event.occurred_at,
+      };
+    }
     case 'INSPECTION_RECORDED':
     case 'INSPECTION_SUBMIT': {
       const gradeLabel = OVERALL_GRADE_META[meta.overall_grade]?.label;

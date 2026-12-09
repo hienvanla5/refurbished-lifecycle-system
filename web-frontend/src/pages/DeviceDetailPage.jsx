@@ -21,6 +21,7 @@ import {
   ReceiptText,
   RefreshCw,
   ShieldCheck,
+  Unlock,
   Wrench,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -37,6 +38,7 @@ import { LinkButton } from '../components/common/LinkButton';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { FourAngleImageUploader } from '../components/devices/FourAngleImageUploader';
 import { QrLabelModal } from '../components/devices/QrLabelModal';
+import { ReleaseInspectionModal } from '../components/devices/ReleaseInspectionModal';
 import { SellerDecisionPanel } from '../components/devices/SellerDecisionPanel';
 import {
   WORST_CASE_DEVICE_DETAIL,
@@ -46,6 +48,7 @@ import {
   WORST_CASE_LOCKED_DETAIL,
   WORST_CASE_REJECTED_DETAIL,
   WORST_CASE_REJECTED_INSPECTION,
+  WORST_CASE_STUCK_INSPECTING_DETAIL,
 } from '../components/devices/devicesDevFixtures';
 import {
   DEVICE_TYPE_META,
@@ -66,6 +69,7 @@ const QR_ELIGIBLE_STATUSES = new Set(['LOCKED', 'READY_FOR_SALE', 'SOLD', 'IN_WA
 
 const DEV_BREAKUI_OPTIONS = [
   { label: 'Dữ liệu thật', value: 'live' },
+  { label: 'Kẹt kiểm định', value: 'stuck' },
   { label: 'Chờ thỏa thuận giá', value: 'gate2' },
   { label: 'Chờ duyệt xuất kho', value: 'gate3' },
   { label: 'Đã thay chờ khóa', value: 'refready' },
@@ -157,6 +161,7 @@ export function DeviceDetailPage() {
   const rawDataParam = import.meta.env.DEV ? searchParams.get('data') || 'live' : 'live';
   const devDataMode = [
     'live',
+    'stuck',
     'gate2',
     'gate3',
     'refready',
@@ -172,9 +177,11 @@ export function DeviceDetailPage() {
   const [devApproveOverride, setDevApproveOverride] = useState(null);
   const [devLockOverride, setDevLockOverride] = useState(null);
   const [devReadyOverride, setDevReadyOverride] = useState(null);
+  const [devReleaseOverride, setDevReleaseOverride] = useState(null);
   const [loadedInspection, setLoadedInspection] = useState(null);
   const [inspectionRefreshNonce, setInspectionRefreshNonce] = useState(0);
   const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [releaseModalOpen, setReleaseModalOpen] = useState(false);
   const [copiedImei, setCopiedImei] = useState(false);
   const [activeAnchor, setActiveAnchor] = useState('section-valuation');
   const [timelineExpanded, setTimelineExpanded] = useState(false);
@@ -217,6 +224,7 @@ export function DeviceDetailPage() {
       setDevApproveOverride(null);
       setDevLockOverride(null);
       setDevReadyOverride(null);
+      setDevReleaseOverride(null);
       setLoadedInspection(null);
       setTimelineExpanded(false);
     }, 0);
@@ -233,6 +241,40 @@ export function DeviceDetailPage() {
   }, [devDataMode, fetchDetail]);
 
   const devFixtureBundle = useMemo(() => {
+    if (devDataMode === 'stuck') {
+      if (devReleaseOverride) {
+        return {
+          device: {
+            ...WORST_CASE_STUCK_INSPECTING_DETAIL,
+            status: devReleaseOverride.status || 'PENDING_INSPECTION',
+            ready_for_inspection_queue: true,
+            timeline: [
+              ...(WORST_CASE_STUCK_INSPECTING_DETAIL.timeline || []),
+              {
+                event_id: 'ev-dev-release-inspection',
+                event_type: 'RELEASE_INSPECTION',
+                source_table: 'audit_logs',
+                source_id: 'log-dev-release-inspection',
+                title: 'Quản trị viên nhả khóa kiểm định',
+                description: devReleaseOverride.reason || 'Nhả khóa kiểm định về hàng đợi.',
+                actor_name: user?.full_name || 'Quản trị viên',
+                actor_role: user?.role || 'ADMIN',
+                occurred_at: devReleaseOverride.released_at || new Date().toISOString(),
+                metadata: {
+                  previous_holder_name: devReleaseOverride.previous_holder_name || null,
+                  reason: devReleaseOverride.reason || null,
+                },
+              },
+            ],
+          },
+          inspection: null,
+        };
+      }
+      return {
+        device: WORST_CASE_STUCK_INSPECTING_DETAIL,
+        inspection: null,
+      };
+    }
     if (devDataMode === 'refready') {
       const refReadyBase = APPROVALS_DEV_RECORDS_BY_DEVICE_ID['dev-app-ref-ready-06'];
       if (devLockOverride) {
@@ -396,6 +438,7 @@ export function DeviceDetailPage() {
     devDecisionOverride,
     devLockOverride,
     devReadyOverride,
+    devReleaseOverride,
     user?.full_name,
     user?.role,
   ]);
@@ -584,6 +627,24 @@ export function DeviceDetailPage() {
 
   const canOpenQr =
     Boolean(device.latest_inspection?.is_locked) && QR_ELIGIBLE_STATUSES.has(device.status);
+  const canReleaseInspection =
+    user?.role === 'ADMIN' && device.status === 'INSPECTING' && !device.latest_inspection;
+  const inspectionHolderInfo = (() => {
+    if (!canReleaseInspection || !Array.isArray(device.timeline)) {
+      return null;
+    }
+    const startEvents = device.timeline.filter(
+      (ev) => ev?.event_type === 'START_INSPECTION' || ev?.event_type === 'INSPECTION_START',
+    );
+    const latestStart = startEvents[startEvents.length - 1];
+    if (!latestStart) {
+      return null;
+    }
+    return {
+      name: latestStart.actor_name || null,
+      startedAt: latestStart.occurred_at || null,
+    };
+  })();
   const needsStickerConfirmation = device.status === 'LOCKED';
   const publicTracePath = device.qr_code ? `/trace/${encodeURIComponent(device.qr_code)}` : '';
   const replacementCount = Array.isArray(device.replacements) ? device.replacements.length : 0;
@@ -695,8 +756,17 @@ export function DeviceDetailPage() {
               ) : null}
 
               {device.serial_number ? (
-                <span>
-                  Serial: <span className="mono-nowrap">{device.serial_number}</span>
+                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                  Serial:{' '}
+                  <span
+                    style={{
+                      fontFamily: 'var(--font-mono)',
+                      fontVariantNumeric: 'tabular-nums',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    {device.serial_number}
+                  </span>
                 </span>
               ) : null}
 
@@ -742,6 +812,18 @@ export function DeviceDetailPage() {
                   </Button>
                 ) : null}
               </>
+            ) : null}
+
+            {canReleaseInspection ? (
+              <Button
+                icon={<Unlock size={15} />}
+                onClick={() => setReleaseModalOpen(true)}
+                data-testid="detail-release-inspection-btn"
+                className="app-touch-target"
+                style={{ borderColor: '#D97706', color: '#92400E', fontWeight: 600 }}
+              >
+                Nhả khóa kiểm định
+              </Button>
             ) : null}
 
             {user?.role === 'ADMIN' && ['WAITING_APPROVAL', 'REFURBISHING'].includes(device.status) ? (
@@ -1216,6 +1298,22 @@ export function DeviceDetailPage() {
         onMarkedReady={async (readyPayload) => {
           if (devDataMode !== 'live') {
             setDevReadyOverride(readyPayload);
+            return;
+          }
+          setInspectionRefreshNonce((n) => n + 1);
+          await fetchDetail();
+        }}
+      />
+
+      <ReleaseInspectionModal
+        open={releaseModalOpen}
+        device={device}
+        holderInfo={inspectionHolderInfo}
+        devMode={devDataMode}
+        onClose={() => setReleaseModalOpen(false)}
+        onReleased={async (releasePayload) => {
+          if (devDataMode !== 'live') {
+            setDevReleaseOverride(releasePayload);
             return;
           }
           setInspectionRefreshNonce((n) => n + 1);

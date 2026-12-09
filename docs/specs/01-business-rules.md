@@ -33,6 +33,7 @@ PENDING_INSPECTION
 
 **Lưu ý chuyển trạng thái nghiêm ngặt:**
 - Không được bỏ qua `LOCKED`.
+- Nếu thiết bị bị kẹt ở `INSPECTING` nhưng **chưa có phiếu kiểm định `BM-02`** nộp lên hệ thống (ví dụ kỹ thuật viên cũ nghỉ đột xuất), chỉ `ADMIN` mới được gọi `POST /api/v1/devices/{device_id}/release-inspection` (`SELECT ... FOR UPDATE`) để trả máy về `PENDING_INSPECTION` kèm nhật ký `RELEASE_INSPECTION`.
 - Nếu máy đang ở `REFURBISHING`, **bắt buộc** Kỹ thuật viên gọi `complete-refurbish` (ghi `replacement_history.replaced_by`, hoàn điểm mục thay đạt chuẩn và tính lại `OverallScore`/`OverallGrade`) trước khi Admin gọi `POST /lock`.
 - `GET /api/v1/devices/{device_id}/qr-label` là API chỉ đọc, KHÔNG tự chuyển sang `READY_FOR_SALE`.
 

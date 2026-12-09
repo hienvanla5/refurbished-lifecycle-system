@@ -47,6 +47,7 @@ Khi có lỗi validation/nghiệp vụ, dùng `errors` kèm mã HTTP từ Bảng
 |---|---|---|---|---|
 | `GET` | `/api/v1/criteria` | All Auth Roles | Bắt buộc | Danh mục 25 tiêu chí `CK01–CK25` (`FR-13`) |
 | `POST` | `/api/v1/devices/{device_id}/start-inspection` | `TECHNICIAN` | Bắt buộc | Khóa nhận máy nguyên tử `PENDING_INSPECTION -> INSPECTING` tránh 2 thợ kiểm trùng (`UC02` Bước 2, `TR-02`) |
+| `POST` | `/api/v1/devices/{device_id}/release-inspection` | `ADMIN` | Guardrail (T8) | Quản trị viên nhả khóa máy kẹt ở `INSPECTING` (chưa nộp `BM-02`) về lại `PENDING_INSPECTION` kèm `AuditLog` (`RELEASE_INSPECTION`) |
 | `POST` | `/api/v1/inspections` | `TECHNICIAN` | Bắt buộc | Nộp đủ 25/25 hạng mục (có `suggested_part_id`), idempotent theo `client_offline_id`, tự động chấm điểm/hạng/giá đề xuất & xử lý Cổng 1 (`TR-02`, `TR-03`) |
 | `GET` | `/api/v1/inspections/{record_id}` | All Auth Roles | Bắt buộc | Chi tiết phiếu kiểm định, điểm trừ và linh kiện đề xuất |
 | `POST` | `/api/v1/ai/diagnose` | `TECHNICIAN` | Quan trọng | Trợ lý AI chẩn đoán lỗi IC/Mainboard qua Function Calling + Fallback `5s` (`FR-04`, `NFR-07`) |
@@ -75,7 +76,7 @@ Khi có lỗi validation/nghiệp vụ, dùng `errors` kèm mã HTTP từ Bảng
 |---|---|---|---|---|
 | `GET` | `/api/v1/warranties/lookup` | All Auth Roles | Bắt buộc | Tra cứu thông tin hóa đơn & hạn bảo hành theo IMEI/QR (`FR-11`) |
 | `GET`, `POST` | `/api/v1/warranties/tickets` | `SALESPERSON`, `ADMIN`, `TECHNICIAN` | Bắt buộc | Danh sách phiếu (lọc theo thợ được giao/chưa nhận) & lập phiếu bảo hành (`IN_WARRANTY`, chặn trùng `TR-08`) |
-| `PATCH` | `/api/v1/warranties/tickets/{ticket_id}/status` | `TECHNICIAN`, `SALESPERSON` | Bắt buộc | Tự nhận (`DIAGNOSING`), cập nhật sửa chữa (`REPAIRING`) & đóng (`COMPLETED`/`REJECTED` -> trả máy `SOLD`) |
+| `PATCH` | `/api/v1/warranties/tickets/{ticket_id}/status` | `TECHNICIAN`, `SALESPERSON`, `ADMIN` | Bắt buộc | Tự nhận (`DIAGNOSING`), cập nhật sửa chữa (`REPAIRING`, chặn `409` nếu `technician_id IS NULL`) & đóng (`COMPLETED`/`REJECTED` -> trả máy `SOLD`) |
 | `GET` | `/api/v1/dashboard/stats` | `ADMIN` | Nên có (T8) | KPI tổng quan, tỷ lệ lỗi 7 nhóm, tồn kho thấp, doanh thu (`FR-12`) |
 | `GET`, `POST`, `PATCH` | `/api/v1/device-models` | `ADMIN` (`POST`/`PATCH`), All (`GET`) | Nên có (T8) | Quản trị danh mục dòng máy & `BaseMarketPrice` (`FR-13`) |
 | `PATCH` | `/api/v1/criteria/{criteria_id}` | `ADMIN` | Nên có (T8) | Cập nhật khung điểm trừ 25 tiêu chí `BM-02` (`FR-13`) |

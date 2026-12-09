@@ -2,6 +2,7 @@ import math
 from datetime import UTC, datetime
 
 from fastapi import UploadFile
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -20,10 +21,11 @@ from app.models import (
     OverallGrade,
     PaymentMethod,
     User,
+    UserRole,
     WarrantyTicketStatus,
 )
 from app.models.common import generate_uuid_str
-from app.repositories import DeviceRepository
+from app.repositories import DeviceRepository, InspectionRepository
 from app.schemas.device import (
     DeviceDetailPayload,
     DeviceImageItemPayload,
@@ -40,6 +42,8 @@ from app.schemas.device import (
     DeviceReplacementSummaryPayload,
     DeviceSalesSummaryPayload,
     DeviceWarrantySummaryPayload,
+    ReleaseInspectionPayload,
+    ReleaseInspectionRequest,
     StartInspectionPayload,
 )
 from app.services.image_storage import ImageStorageService
@@ -594,11 +598,19 @@ class DeviceService:
         )
 
     @classmethod
-    def get_device_detail(cls, session: Session, *, device_id: str) -> DeviceDetailPayload:
+    def get_device_detail(
+        cls,
+        session: Session,
+        *,
+        device_id: str,
+        actor: User | None = None,
+    ) -> DeviceDetailPayload:
         """Lấy chi tiết thiết bị, ảnh 4 góc, tóm tắt vòng đời, timeline & masking PII."""
         device = DeviceRepository.get_device_with_lifecycle(session, device_id)
         if device is None:
             raise cls._build_device_not_found_error(device_id)
+
+        hide_unit_cost = actor is not None and actor.role == UserRole.TECHNICIAN.value
 
         sorted_images = sorted(
             device.images,
@@ -645,7 +657,7 @@ class DeviceService:
                 part_name=rep.spare_part.part_name if rep.spare_part else rep.part_id,
                 criteria_id=rep.criteria_id,
                 quantity=rep.quantity,
-                unit_cost_snapshot=rep.unit_cost_snapshot,
+                unit_cost_snapshot=None if hide_unit_cost else rep.unit_cost_snapshot,
                 approved_by=rep.approved_by,
                 approved_by_name=rep.approver.full_name if rep.approver else None,
                 replaced_by=rep.replaced_by,
@@ -698,7 +710,11 @@ class DeviceService:
         ]
 
         audit_logs = DeviceRepository.list_device_audit_logs(session, device=device)
-        timeline = LifecycleTimelineService.build_timeline(device, audit_logs)
+        timeline = LifecycleTimelineService.build_timeline(
+            device,
+            audit_logs,
+            hide_unit_cost=hide_unit_cost,
+        )
 
         return DeviceDetailPayload(
             device_id=device.device_id,
@@ -841,6 +857,119 @@ class DeviceService:
             started_by_name=actor.full_name,
             started_at=audit_log.created_at,
             has_required_images=True,
+            device_model=DeviceModelSummaryPayload.model_validate(device_model),
+        )
+
+    @classmethod
+    def release_inspection(
+        cls,
+        session: Session,
+        *,
+        device_id: str,
+        payload: ReleaseInspectionRequest,
+        actor: User,
+    ) -> ReleaseInspectionPayload:
+        """Admin nhả khóa máy kẹt ở INSPECTING về PENDING_INSPECTION khi chưa nộp phiếu BM-02."""
+        device = DeviceRepository.get_device_for_update(session, device_id)
+        if device is None:
+            session.rollback()
+            raise cls._build_device_not_found_error(device_id)
+
+        if device.status != DeviceStatus.INSPECTING.value:
+            current_status = device.status
+            session.rollback()
+            raise ConflictError(
+                f"Chỉ có thể nhả khóa kiểm định khi thiết bị đang ở trạng thái 'INSPECTING' "
+                f"(hiện tại: '{current_status}')",
+                errors=[
+                    {
+                        "field": "status",
+                        "message": (
+                            f"Thiết bị ở trạng thái '{current_status}' không thể nhả khóa kiểm định"
+                        ),
+                        "type": "invalid_device_status_for_release_inspection",
+                    }
+                ],
+            )
+
+        existing_record = InspectionRepository.get_latest_record_by_device_id(
+            session,
+            device.device_id,
+        )
+        if existing_record is not None:
+            session.rollback()
+            raise ConflictError(
+                f"Thiết bị '{device.receipt_code}' đã có phiếu kiểm định nộp lên hệ thống, "
+                "không thể nhả khóa kiểm định về hàng đợi",
+                errors=[
+                    {
+                        "field": "status",
+                        "message": (
+                            "Phiếu kiểm định BM-02 đã được ghi nhận (đang chờ quyết định người bán)"
+                        ),
+                        "type": "inspection_already_submitted",
+                    }
+                ],
+            )
+
+        latest_start_log = DeviceRepository.get_latest_device_audit_log_by_action(
+            session,
+            device_id=device.device_id,
+            action="START_INSPECTION",
+        )
+        previous_holder_id = latest_start_log.actor_id if latest_start_log is not None else None
+        previous_holder_name = (
+            latest_start_log.actor.full_name
+            if latest_start_log is not None and latest_start_log.actor is not None
+            else None
+        )
+
+        present_types = DeviceRepository.get_uploaded_required_angle_types(
+            session,
+            device.device_id,
+        )
+        _, _, has_required = cls.evaluate_four_angle_status(present_types)
+
+        previous_status = DeviceStatus(device.status)
+        device.status = DeviceStatus.PENDING_INSPECTION.value
+        device.updated_at = func.current_timestamp()
+
+        audit_log = AuditLog(
+            log_id=generate_uuid_str(),
+            actor_id=actor.user_id,
+            action="RELEASE_INSPECTION",
+            entity_name="devices",
+            entity_id=device.device_id,
+            payload_json={
+                "device_id": device.device_id,
+                "receipt_code": device.receipt_code,
+                "from_status": previous_status.value,
+                "to_status": DeviceStatus.PENDING_INSPECTION.value,
+                "previous_holder_id": previous_holder_id,
+                "previous_holder_name": previous_holder_name,
+                "reason": payload.reason,
+            },
+        )
+        DeviceRepository.add_audit_log(session, audit_log)
+        device_model = cls._ensure_model_exists(session, device.model_id)
+        session.commit()
+        session.refresh(device)
+        session.refresh(audit_log)
+
+        return ReleaseInspectionPayload(
+            device_id=device.device_id,
+            receipt_code=device.receipt_code,
+            model_id=device.model_id,
+            imei_1=device.imei_1,
+            previous_status=previous_status,
+            status=DeviceStatus(device.status),
+            previous_holder_id=previous_holder_id,
+            previous_holder_name=previous_holder_name,
+            released_by=actor.user_id,
+            released_by_name=actor.full_name,
+            released_at=audit_log.created_at,
+            reason=payload.reason,
+            ready_for_inspection_queue=has_required,
             device_model=DeviceModelSummaryPayload.model_validate(device_model),
         )
 

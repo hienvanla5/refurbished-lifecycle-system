@@ -33,6 +33,12 @@ export const AUDIT_ACTION_META = {
     border: '#BAE6FD',
     text: '#0369A1',
   },
+  RELEASE_INSPECTION: {
+    label: 'Nhả khóa kiểm định',
+    bg: '#FFFBEB',
+    border: '#FDE68A',
+    text: '#92400E',
+  },
   INSPECTION_SUBMIT: {
     label: 'Nộp phiếu kiểm định',
     bg: '#F0FDFA',
@@ -233,6 +239,8 @@ const AUDIT_FIELD_LABELS = {
   is_active: 'Trạng thái tài khoản',
   password_reset: 'Đặt lại mật khẩu',
   note: 'Ghi chú',
+  reason: 'Lý do thực hiện',
+  previous_holder_name: 'Kỹ thuật viên giữ khóa trước',
   resolution_note: 'Kết quả xử lý',
   issue_description: 'Mô tả sự cố',
   phone_number: 'Số điện thoại (đã che)',
@@ -278,6 +286,7 @@ const HIDDEN_TECHNICAL_KEYS = new Set([
   'notification_id',
   'notification_ids',
   'part_stocks',
+  'previous_holder_id',
 ]);
 
 const CURRENCY_KEYS = new Set([

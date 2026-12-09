@@ -123,4 +123,19 @@ export const devicesApi = {
       },
     );
   },
+
+  /**
+   * Quản trị viên nhả khóa máy kẹt kiểm định về hàng đợi (POST /api/v1/devices/{id}/release-inspection).
+   */
+  releaseInspection(deviceId, { reason } = {}, config = {}) {
+    const body = reason && String(reason).trim() ? { reason: String(reason).trim() } : {};
+    return apiClient.post(
+      `/api/v1/devices/${encodeURIComponent(deviceId)}/release-inspection`,
+      body,
+      {
+        skipGlobalErrorHandler: true,
+        ...config,
+      },
+    );
+  },
 };
