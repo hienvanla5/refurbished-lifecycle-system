@@ -1,11 +1,30 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import InspectionCriterion
+from app.models import AuditLog, InspectionCriterion
 
 
 class CriteriaRepository:
     """Repository SQLAlchemy truy vấn danh mục 25 tiêu chí kiểm định BM-02."""
+
+    @staticmethod
+    def get_criterion_for_update(
+        session: Session,
+        criteria_id: str,
+    ) -> InspectionCriterion | None:
+        """Khóa hàng tiêu chí kiểm định bằng SELECT ... FOR UPDATE trước khi cập nhật."""
+        stmt = (
+            select(InspectionCriterion)
+            .where(InspectionCriterion.criteria_id == criteria_id)
+            .with_for_update(of=InspectionCriterion)
+            .execution_options(populate_existing=True)
+        )
+        return session.scalar(stmt)
+
+    @staticmethod
+    def add_audit_log(session: Session, audit_log: AuditLog) -> AuditLog:
+        session.add(audit_log)
+        return audit_log
 
     @staticmethod
     def list_criteria(

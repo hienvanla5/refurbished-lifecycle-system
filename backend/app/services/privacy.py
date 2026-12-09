@@ -5,21 +5,30 @@ from app.schemas.device import MaskedSellerPayload
 
 _MASKED_KEYS = frozenset(
     {
+        "phone",
         "phone_number",
         "buyer_phone",
         "seller_phone",
+        "customer_phone",
+        "cccd",
         "cccd_number",
         "buyer_cccd",
         "seller_cccd",
+        "customer_cccd",
     }
 )
 _REDACTED_KEYS = frozenset(
     {
         "address",
+        "buyer_address",
+        "seller_address",
+        "customer_address",
         "password",
+        "new_password",
         "password_hash",
         "access_token",
         "refresh_token",
+        "api_key",
         "secret",
     }
 )
@@ -45,6 +54,14 @@ def build_masked_customer(customer: Customer) -> MaskedSellerPayload:
     )
 
 
+def _sanitize_nested_value(value: Any) -> Any:
+    if isinstance(value, dict):
+        return sanitize_audit_metadata(value)
+    if isinstance(value, list):
+        return [_sanitize_nested_value(item) for item in value]
+    return value
+
+
 def sanitize_audit_metadata(payload_json: dict[str, Any] | None) -> dict[str, Any] | None:
     """Lọc/che mọi trường PII hoặc secret nếu vô tình xuất hiện trong audit_logs.payload_json."""
     if payload_json is None:
@@ -58,8 +75,5 @@ def sanitize_audit_metadata(payload_json: dict[str, Any] | None) -> dict[str, An
         if lowered in _MASKED_KEYS:
             sanitized[key] = mask_sensitive_tail(str(value)) if value is not None else None
             continue
-        if isinstance(value, dict):
-            sanitized[key] = sanitize_audit_metadata(value)
-        else:
-            sanitized[key] = value
+        sanitized[key] = _sanitize_nested_value(value)
     return sanitized

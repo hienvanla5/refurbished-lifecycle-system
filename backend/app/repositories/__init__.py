@@ -1,5 +1,6 @@
 """Package chứa tầng Repository truy vấn SQLAlchemy tới CSDL."""
 
+from app.repositories.audit_log_repository import AuditLogRepository
 from app.repositories.criteria_repository import CriteriaRepository
 from app.repositories.dashboard_repository import DashboardRepository
 from app.repositories.device_repository import DeviceRepository
@@ -10,6 +11,7 @@ from app.repositories.user_repository import UserRepository
 from app.repositories.warranty_repository import WarrantyRepository
 
 __all__ = [
+    "AuditLogRepository",
     "CriteriaRepository",
     "DashboardRepository",
     "DeviceRepository",

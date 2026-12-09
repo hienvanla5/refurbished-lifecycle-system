@@ -213,7 +213,7 @@ class DeviceReceiveRequest(BaseModel):
 
 
 class DeviceModelSummaryPayload(BaseModel):
-    """Thông tin dòng máy tham chiếu gắn kèm phiếu tiếp nhận."""
+    """Thông tin dòng máy tham chiếu gắn kèm phiếu tiếp nhận & danh mục quản trị."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -223,6 +223,137 @@ class DeviceModelSummaryPayload(BaseModel):
     model_name: str
     storage_capacity: str
     base_market_price: Decimal
+    updated_at: datetime | None = None
+
+
+class DeviceModelCreateRequest(BaseModel):
+    """Payload thêm mới dòng máy & giá tham chiếu thị trường (POST /api/v1/device-models)."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "device_type": "SMARTPHONE",
+                "brand": "Apple",
+                "model_name": "iPhone 16 Pro",
+                "storage_capacity": "256GB",
+                "base_market_price": "24500000.00",
+            }
+        }
+    )
+
+    device_type: DeviceType = Field(
+        description="Loại thiết bị được hỗ trợ (SMARTPHONE hoặc TABLET_SIM)",
+    )
+    brand: str = Field(
+        min_length=1,
+        max_length=50,
+        description="Tên hãng sản xuất (vd: Apple, Samsung, Xiaomi)",
+    )
+    model_name: str = Field(
+        min_length=1,
+        max_length=100,
+        description="Tên dòng máy thương mại",
+    )
+    storage_capacity: str = Field(
+        min_length=1,
+        max_length=20,
+        description="Dung lượng bộ nhớ (vd: 128GB, 256GB, 512GB, 1TB)",
+    )
+    base_market_price: Decimal = Field(
+        ge=Decimal("0"),
+        max_digits=12,
+        decimal_places=2,
+        description="Giá tham chiếu thị trường gốc (VNĐ, >= 0) dùng tính SuggestedPrice (BR-03)",
+    )
+
+    @field_validator("brand", "model_name", "storage_capacity")
+    @classmethod
+    def validate_required_catalog_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Trường thông tin danh mục dòng máy không được để trống")
+        return cleaned
+
+    @field_validator("base_market_price")
+    @classmethod
+    def normalize_base_market_price(cls, value: Decimal) -> Decimal:
+        return value.quantize(Decimal("0.01"))
+
+
+class DeviceModelUpdateRequest(BaseModel):
+    """Payload cập nhật dòng máy / BaseMarketPrice (PATCH /api/v1/device-models/{model_id})."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "base_market_price": "16500000.00",
+            }
+        }
+    )
+
+    device_type: DeviceType | None = Field(
+        default=None,
+        description="Cập nhật loại thiết bị (SMARTPHONE hoặc TABLET_SIM)",
+    )
+    brand: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=50,
+        description="Cập nhật tên hãng sản xuất",
+    )
+    model_name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+        description="Cập nhật tên dòng máy",
+    )
+    storage_capacity: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=20,
+        description="Cập nhật dung lượng lưu trữ",
+    )
+    base_market_price: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0"),
+        max_digits=12,
+        decimal_places=2,
+        description="Cập nhật giá tham chiếu thị trường (>= 0); chỉ áp dụng cho phiếu sau",
+    )
+
+    @field_validator("brand", "model_name", "storage_capacity")
+    @classmethod
+    def validate_optional_catalog_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Trường thông tin danh mục dòng máy không được để trống")
+        return cleaned
+
+    @field_validator("base_market_price")
+    @classmethod
+    def normalize_optional_price(cls, value: Decimal | None) -> Decimal | None:
+        if value is None:
+            return None
+        return value.quantize(Decimal("0.01"))
+
+    @model_validator(mode="after")
+    def validate_has_any_field(self) -> "DeviceModelUpdateRequest":
+        if not self.model_fields_set:
+            raise ValueError("Cần cung cấp ít nhất một trường để cập nhật dòng máy")
+        if all(
+            getattr(self, field_name) is None
+            for field_name in (
+                "device_type",
+                "brand",
+                "model_name",
+                "storage_capacity",
+                "base_market_price",
+            )
+        ):
+            raise ValueError("Cần cung cấp ít nhất một giá trị hợp lệ để cập nhật dòng máy")
+        return self
 
 
 class MaskedSellerPayload(BaseModel):

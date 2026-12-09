@@ -1015,6 +1015,246 @@
         }
       }
     },
+    "/api/v1/audit-logs": {
+      "get": {
+        "tags": [
+          "Audit Logs"
+        ],
+        "summary": "Tra cứu nhật ký thao tác đối soát trách nhiệm (ADMIN)",
+        "description": "Chỉ `ADMIN` được tra cứu nhật ký thao tác (`audit_logs`) có phân trang và bộ lọc theo hành động, đối tượng dữ liệu, nhân sự thực hiện, khoảng ngày hoặc từ khóa; mọi dữ liệu PII/bí mật trong `payload_json` đều được làm sạch trước khi trả về.",
+        "operationId": "list_audit_logs_api_v1_audit_logs_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Trang hiện tại (bắt đầu từ 1)",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Trang hiện tại (bắt đầu từ 1)"
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Số bản ghi mỗi trang",
+              "default": 20,
+              "title": "Page Size"
+            },
+            "description": "Số bản ghi mỗi trang"
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lọc theo mã hành động (vd: INSPECTION_LOCK)",
+              "title": "Action"
+            },
+            "description": "Lọc theo mã hành động (vd: INSPECTION_LOCK)"
+          },
+          {
+            "name": "entity_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lọc theo đối tượng dữ liệu (vd: device_models)",
+              "title": "Entity Name"
+            },
+            "description": "Lọc theo đối tượng dữ liệu (vd: device_models)"
+          },
+          {
+            "name": "actor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 36
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lọc theo mã tài khoản nhân sự thực hiện",
+              "title": "Actor Id"
+            },
+            "description": "Lọc theo mã tài khoản nhân sự thực hiện"
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Từ ngày (YYYY-MM-DD)",
+              "title": "Date From"
+            },
+            "description": "Từ ngày (YYYY-MM-DD)"
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Đến ngày (YYYY-MM-DD)",
+              "title": "Date To"
+            },
+            "description": "Đến ngày (YYYY-MM-DD)"
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tìm theo tên nhân sự, tên đăng nhập, mã đối tượng hoặc chi tiết thay đổi",
+              "title": "Search"
+            },
+            "description": "Tìm theo tên nhân sự, tên đăng nhập, mã đối tượng hoặc chi tiết thay đổi"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_AuditLogListPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/devices": {
       "get": {
         "tags": [
@@ -2099,7 +2339,7 @@
           "Device Catalog"
         ],
         "summary": "Danh mục dòng máy hỗ trợ tiếp nhận BM-01",
-        "description": "Trả về danh sách các dòng máy (Smartphone / Tablet hỗ trợ SIM) đã khai báo trong bảng `device_models` kèm dung lượng và `base_market_price` phục vụ lựa chọn model trên biểu mẫu tiếp nhận BM-01.",
+        "description": "Trả về danh sách các dòng máy (Smartphone / Tablet hỗ trợ SIM) đã khai báo trong bảng `device_models` kèm dung lượng và `base_market_price` phục vụ lựa chọn model trên biểu mẫu tiếp nhận BM-01 và quản trị danh mục.",
         "operationId": "list_device_models_api_v1_device_models_get",
         "security": [
           {
@@ -2152,6 +2392,233 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponse_DeviceModelListPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Device Catalog"
+        ],
+        "summary": "Thêm mới dòng máy & giá tham chiếu thị trường (ADMIN)",
+        "description": "Chỉ `ADMIN` được thêm dòng máy mới vào bảng `device_models` kèm giá tham chiếu `base_market_price >= 0` (chặn trùng tổ hợp hãng + tên dòng máy + dung lượng HTTP 409) và ghi nhật ký đối soát `DEVICE_MODEL_CREATE`.",
+        "operationId": "create_device_model_api_v1_device_models_post",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceModelCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_DeviceModelSummaryPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/device-models/{model_id}": {
+      "patch": {
+        "tags": [
+          "Device Catalog"
+        ],
+        "summary": "Cập nhật dòng máy & giá tham chiếu thị trường (ADMIN)",
+        "description": "Chỉ `ADMIN` được chỉnh sửa thông tin dòng máy hoặc `base_market_price` (`>= 0`). Giá tham chiếu mới tự động áp dụng cho các phiếu kiểm định tiếp theo, không sửa ngược các phiếu đã lập trước đó, và ghi nhật ký `DEVICE_MODEL_UPDATE`.",
+        "operationId": "update_device_model_api_v1_device_models__model_id__patch",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "description": "Mã dòng máy",
+              "title": "Model Id"
+            },
+            "description": "Mã dòng máy"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceModelUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_DeviceModelSummaryPayload_"
                 }
               }
             }
@@ -2288,6 +2755,128 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponse_CriteriaListPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/criteria/{criteria_id}": {
+      "patch": {
+        "tags": [
+          "Technical Inspection (BM-02)"
+        ],
+        "summary": "Cập nhật khung điểm & tiêu chuẩn đạt cho tiêu chí BM-02 (ADMIN)",
+        "description": "Chỉ `ADMIN` được chỉnh sửa tên tiêu chí, tiêu chuẩn đạt, khung điểm trừ (`0 <= min_deduction <= max_deduction <= 100`, vi phạm trả HTTP 422) hoặc cờ điểm liệt `is_critical`, kèm ghi nhật ký đối soát `CRITERIA_UPDATE`.",
+        "operationId": "update_criterion_api_v1_criteria__criteria_id__patch",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "criteria_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 10,
+              "description": "Mã tiêu chí BM-02 (ví dụ CK01..CK25)",
+              "title": "Criteria Id"
+            },
+            "description": "Mã tiêu chí BM-02 (ví dụ CK01..CK25)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspectionCriterionUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_InspectionCriterionPayload_"
                 }
               }
             }
@@ -6179,6 +6768,37 @@
         "type": "object",
         "title": "ApiResponse[ApprovePartsPayload]"
       },
+      "ApiResponse_AuditLogListPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditLogListPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[AuditLogListPayload]"
+      },
       "ApiResponse_AuthenticatedUserPayload_": {
         "properties": {
           "success": {
@@ -6427,6 +7047,37 @@
         "type": "object",
         "title": "ApiResponse[DeviceModelListPayload]"
       },
+      "ApiResponse_DeviceModelSummaryPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviceModelSummaryPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[DeviceModelSummaryPayload]"
+      },
       "ApiResponse_DeviceQrLabelPayload_": {
         "properties": {
           "success": {
@@ -6550,6 +7201,37 @@
         },
         "type": "object",
         "title": "ApiResponse[HealthPayload]"
+      },
+      "ApiResponse_InspectionCriterionPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InspectionCriterionPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[InspectionCriterionPayload]"
       },
       "ApiResponse_InspectionRecordPayload_": {
         "properties": {
@@ -7461,6 +8143,161 @@
         ],
         "title": "ApprovedReplacementItemPayload",
         "description": "Thông tin một dòng replacement_history vừa tạo kèm tồn kho còn lại sau xuất kho."
+      },
+      "AuditLogActorOptionPayload": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "username",
+          "full_name",
+          "role"
+        ],
+        "title": "AuditLogActorOptionPayload",
+        "description": "Tùy chọn nhân sự để lọc danh sách nhật ký thao tác hệ thống."
+      },
+      "AuditLogItemPayload": {
+        "properties": {
+          "log_id": {
+            "type": "string",
+            "title": "Log Id"
+          },
+          "actor_id": {
+            "type": "string",
+            "title": "Actor Id"
+          },
+          "actor_username": {
+            "type": "string",
+            "title": "Actor Username"
+          },
+          "actor_full_name": {
+            "type": "string",
+            "title": "Actor Full Name"
+          },
+          "actor_role": {
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "entity_name": {
+            "type": "string",
+            "title": "Entity Name"
+          },
+          "entity_id": {
+            "type": "string",
+            "title": "Entity Id"
+          },
+          "payload_json": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload Json"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "log_id",
+          "actor_id",
+          "actor_username",
+          "actor_full_name",
+          "actor_role",
+          "action",
+          "entity_name",
+          "entity_id",
+          "created_at"
+        ],
+        "title": "AuditLogItemPayload",
+        "description": "Một bản ghi nhật ký đối soát trách nhiệm đã được lọc sạch PII và bí mật."
+      },
+      "AuditLogListPayload": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total_pages": {
+            "type": "integer",
+            "title": "Total Pages"
+          },
+          "available_actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Available Actions"
+          },
+          "available_entities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Available Entities"
+          },
+          "available_actors": {
+            "items": {
+              "$ref": "#/components/schemas/AuditLogActorOptionPayload"
+            },
+            "type": "array",
+            "title": "Available Actors"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditLogItemPayload"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "page",
+          "page_size",
+          "total_pages",
+          "available_actions",
+          "available_entities",
+          "available_actors",
+          "items"
+        ],
+        "title": "AuditLogListPayload",
+        "description": "Danh sách nhật ký hệ thống phân trang kèm các giá trị bộ lọc khả dụng."
       },
       "AuthenticatedUserPayload": {
         "properties": {
@@ -9144,6 +9981,65 @@
         "title": "DeviceListPayload",
         "description": "Dữ liệu phân trang trả về cho GET /api/v1/devices."
       },
+      "DeviceModelCreateRequest": {
+        "properties": {
+          "device_type": {
+            "$ref": "#/components/schemas/DeviceType",
+            "description": "Loại thiết bị được hỗ trợ (SMARTPHONE hoặc TABLET_SIM)"
+          },
+          "brand": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Brand",
+            "description": "Tên hãng sản xuất (vd: Apple, Samsung, Xiaomi)"
+          },
+          "model_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Model Name",
+            "description": "Tên dòng máy thương mại"
+          },
+          "storage_capacity": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Storage Capacity",
+            "description": "Dung lượng bộ nhớ (vd: 128GB, 256GB, 512GB, 1TB)"
+          },
+          "base_market_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Base Market Price",
+            "description": "Giá tham chiếu thị trường gốc (VNĐ, >= 0) dùng tính SuggestedPrice (BR-03)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_type",
+          "brand",
+          "model_name",
+          "storage_capacity",
+          "base_market_price"
+        ],
+        "title": "DeviceModelCreateRequest",
+        "description": "Payload thêm mới dòng máy & giá tham chiếu thị trường (POST /api/v1/device-models).",
+        "example": {
+          "base_market_price": "24500000.00",
+          "brand": "Apple",
+          "device_type": "SMARTPHONE",
+          "model_name": "iPhone 16 Pro",
+          "storage_capacity": "256GB"
+        }
+      },
       "DeviceModelListPayload": {
         "properties": {
           "total": {
@@ -9190,6 +10086,18 @@
           "base_market_price": {
             "type": "string",
             "title": "Base Market Price"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "type": "object",
@@ -9202,7 +10110,86 @@
           "base_market_price"
         ],
         "title": "DeviceModelSummaryPayload",
-        "description": "Thông tin dòng máy tham chiếu gắn kèm phiếu tiếp nhận."
+        "description": "Thông tin dòng máy tham chiếu gắn kèm phiếu tiếp nhận & danh mục quản trị."
+      },
+      "DeviceModelUpdateRequest": {
+        "properties": {
+          "device_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviceType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cập nhật loại thiết bị (SMARTPHONE hoặc TABLET_SIM)"
+          },
+          "brand": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand",
+            "description": "Cập nhật tên hãng sản xuất"
+          },
+          "model_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Name",
+            "description": "Cập nhật tên dòng máy"
+          },
+          "storage_capacity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storage Capacity",
+            "description": "Cập nhật dung lượng lưu trữ"
+          },
+          "base_market_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Market Price",
+            "description": "Cập nhật giá tham chiếu thị trường (>= 0); chỉ áp dụng cho phiếu sau"
+          }
+        },
+        "type": "object",
+        "title": "DeviceModelUpdateRequest",
+        "description": "Payload cập nhật dòng máy / BaseMarketPrice (PATCH /api/v1/device-models/{model_id}).",
+        "example": {
+          "base_market_price": "16500000.00"
+        }
       },
       "DeviceQrLabelPayload": {
         "properties": {
@@ -10473,6 +11460,86 @@
         ],
         "title": "InspectionCriterionPayload",
         "description": "Thông tin một hạng mục trong danh mục 25 tiêu chí kiểm định BM-02."
+      },
+      "InspectionCriterionUpdateRequest": {
+        "properties": {
+          "criteria_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criteria Name",
+            "description": "Tên hạng mục kiểm định"
+          },
+          "pass_standard": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pass Standard",
+            "description": "Tiêu chuẩn đạt (PASS) hiển thị cho kỹ thuật viên"
+          },
+          "min_deduction": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Deduction",
+            "description": "Điểm trừ tối thiểu (>= 0)"
+          },
+          "max_deduction": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Deduction",
+            "description": "Điểm trừ tối đa (>= min_deduction, <= 100)"
+          },
+          "is_critical": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Critical",
+            "description": "Đánh dấu tiêu chí điểm liệt (nếu FAIL_REPLACE sẽ loại máy ở Cổng 1)"
+          }
+        },
+        "type": "object",
+        "title": "InspectionCriterionUpdateRequest",
+        "description": "Payload cập nhật cấu hình khung điểm cho 1 tiêu chí (PATCH /api/v1/criteria/{id}).",
+        "example": {
+          "max_deduction": 10,
+          "min_deduction": 4,
+          "pass_standard": "Dung lượng pin còn từ 85% trở lên, không phồng pin."
+        }
       },
       "InspectionDetailItemPayload": {
         "properties": {

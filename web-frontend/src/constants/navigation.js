@@ -141,7 +141,7 @@ export const ADMIN_NAV_ITEMS = [
     label: 'Nhật ký & Danh mục',
     iconName: 'FileClock',
     roles: ['ADMIN'],
-    phaseStatus: 'Đang phát triển',
+    phaseStatus: 'Sẵn sàng',
     description: 'Tra cứu lịch sử thao tác, cập nhật bảng giá dòng máy và danh mục kiểm định.',
   },
 ];
