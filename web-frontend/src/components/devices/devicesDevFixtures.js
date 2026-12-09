@@ -756,3 +756,35 @@ export const WORST_CASE_LOCKED_DETAIL = {
   warranty_tickets: [],
   timeline: WORST_CASE_DEVICE_DETAIL.timeline.slice(0, 5),
 };
+
+export const WORST_CASE_STUCK_INSPECTING_DETAIL = {
+  ...WORST_CASE_DEVICE_DETAIL,
+  device_id: 'dev-worst-stuck-inspecting',
+  receipt_code: 'REC-20261209-0901',
+  status: 'INSPECTING',
+  qr_code: null,
+  latest_inspection: null,
+  replacements: [],
+  sales_invoice: null,
+  warranty_tickets: [],
+  timeline: [
+    ...WORST_CASE_DEVICE_DETAIL.timeline.slice(0, 2),
+    {
+      event_id: 'ev-stuck-start',
+      event_type: 'START_INSPECTION',
+      source_table: 'audit_logs',
+      source_id: 'log-stuck-start',
+      title: 'Kỹ thuật viên nhận máy kiểm định',
+      description: 'Kỹ thuật viên khóa nhận máy để kiểm định kỹ thuật',
+      actor_id: 'usr-tech-worst',
+      actor_name: 'Aleksandra Wiśniewska-Kowalczyk',
+      actor_role: 'TECHNICIAN',
+      occurred_at: '2026-12-08T09:15:00Z',
+      metadata: {
+        receipt_code: 'REC-20261209-0901',
+        from_status: 'PENDING_INSPECTION',
+        to_status: 'INSPECTING',
+      },
+    },
+  ],
+};

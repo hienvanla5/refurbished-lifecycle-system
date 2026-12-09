@@ -20,6 +20,7 @@ from app.models import (
     ReplacementHistory,
     SparePart,
     User,
+    UserRole,
 )
 from app.models.common import generate_uuid_str
 from app.repositories import DeviceRepository, InspectionRepository
@@ -1583,6 +1584,7 @@ class InspectionService:
                 rep.replacement_id,
             ),
         )
+        hide_unit_cost = actor.role == UserRole.TECHNICIAN.value
         response_items: list[RefurbishedReplacementItemPayload] = []
         for rep in ordered_replacements:
             part = parts_map.get(rep.part_id)
@@ -1597,7 +1599,7 @@ class InspectionService:
                     part_name=part.part_name if part else rep.part_id,
                     category=part.category if part else "",
                     quantity=rep.quantity,
-                    unit_cost_snapshot=rep.unit_cost_snapshot,
+                    unit_cost_snapshot=None if hide_unit_cost else rep.unit_cost_snapshot,
                     approved_by=rep.approved_by,
                     approved_by_name=approver.full_name if approver else None,
                     replaced_by=rep.replaced_by,

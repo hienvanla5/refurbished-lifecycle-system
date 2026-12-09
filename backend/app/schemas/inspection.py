@@ -363,7 +363,10 @@ class RefurbishedReplacementItemPayload(BaseModel):
     part_name: str
     category: str
     quantity: int
-    unit_cost_snapshot: Decimal
+    unit_cost_snapshot: Decimal | None = Field(
+        default=None,
+        description="Đơn giá vốn linh kiện tại thời điểm xuất kho (ẩn thành null với TECHNICIAN)",
+    )
     approved_by: str
     approved_by_name: str | None = None
     replaced_by: str | None = None

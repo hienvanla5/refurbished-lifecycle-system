@@ -175,10 +175,31 @@ function WarrantyTicketUpdateForm({
         </Radio.Group>
       </Form.Item>
 
-      <Form.Item name="technician_id" label="Kỹ thuật viên phụ trách">
+      <Form.Item
+        name="technician_id"
+        label="Kỹ thuật viên phụ trách"
+        rules={[
+          {
+            validator: (_, val) => {
+              if (selectedTargetStatus === 'REPAIRING' && !val && !ticket.technician_id) {
+                return Promise.reject(
+                  new Error(
+                    'Chọn kỹ thuật viên phụ trách trước khi chuyển phiếu sang đang sửa chữa.',
+                  ),
+                );
+              }
+              return Promise.resolve();
+            },
+          },
+        ]}
+      >
         <Select
-          allowClear
-          placeholder="Để trống nếu để kỹ thuật viên tự nhận"
+          allowClear={!ticket.technician_id || selectedTargetStatus !== 'REPAIRING'}
+          placeholder={
+            selectedTargetStatus === 'REPAIRING'
+              ? 'Chọn kỹ thuật viên phụ trách (bắt buộc khi sửa chữa)'
+              : 'Để trống nếu để kỹ thuật viên tự nhận'
+          }
           options={techOptions}
         />
       </Form.Item>

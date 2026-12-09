@@ -10,6 +10,7 @@ _EVENT_SORT_ORDER: dict[str, int] = {
     "DEVICE_IMAGE_UPLOAD": 20,
     "START_INSPECTION": 30,
     "INSPECTION_START": 30,
+    "RELEASE_INSPECTION": 35,
     "INSPECTION_RECORDED": 40,
     "INSPECTION_SUBMIT": 42,
     "GATE1_REJECTED": 45,
@@ -30,6 +31,7 @@ _AUDIT_ACTION_TITLES: dict[str, str] = {
     "DEVICE_IMAGE_UPLOAD": "Tải ảnh thiết bị",
     "START_INSPECTION": "Kỹ thuật viên nhận máy kiểm định",
     "INSPECTION_START": "Kỹ thuật viên nhận máy kiểm định",
+    "RELEASE_INSPECTION": "Quản trị viên nhả khóa kiểm định",
     "INSPECTION_SUBMIT": "Ghi nhận phiếu kiểm định BM-02",
     "GATE1_REJECTED": "Cổng 1 tự động hoàn trả thiết bị không đạt chuẩn (REJECTED)",
     "SELLER_DECISION": "Cập nhật quyết định người bán (Cổng 2)",
@@ -95,6 +97,8 @@ class LifecycleTimelineService:
         cls,
         device: Device,
         audit_logs: Sequence[AuditLog],
+        *,
+        hide_unit_cost: bool = False,
     ) -> list[DeviceTimelineEventPayload]:
         """Dựng danh sách sự kiện theo thứ tự thời gian từ DB records và audit_logs."""
         events: list[DeviceTimelineEventPayload] = []
@@ -138,7 +142,7 @@ class LifecycleTimelineService:
         )
 
         cls._append_inspection_events(events, device)
-        cls._append_replacement_events(events, device)
+        cls._append_replacement_events(events, device, hide_unit_cost=hide_unit_cost)
         cls._append_sales_event(events, device)
         cls._append_warranty_events(events, device)
         cls._append_audit_events(events, device, audit_logs)
@@ -224,6 +228,8 @@ class LifecycleTimelineService:
     def _append_replacement_events(
         events: list[DeviceTimelineEventPayload],
         device: Device,
+        *,
+        hide_unit_cost: bool = False,
     ) -> None:
         sorted_replacements = sorted(
             device.replacement_histories,
@@ -235,6 +241,26 @@ class LifecycleTimelineService:
             actor = rep.replacer or rep.approver
             fallback_actor_id = rep.replaced_by or rep.approved_by
             stage_text = "Đã hoàn tất thay thế" if rep.replaced_by else "Đã duyệt xuất kho"
+            if hide_unit_cost:
+                description = f"{part_name} (SL: {rep.quantity}) • {stage_text}"
+                metadata: dict[str, object] = {
+                    "part_id": rep.part_id,
+                    "part_code": part_code,
+                    "criteria_id": rep.criteria_id,
+                    "quantity": rep.quantity,
+                }
+            else:
+                description = (
+                    f"{part_name} (SL: {rep.quantity}, đơn giá: {rep.unit_cost_snapshot}) "
+                    f"• {stage_text}"
+                )
+                metadata = {
+                    "part_id": rep.part_id,
+                    "part_code": part_code,
+                    "criteria_id": rep.criteria_id,
+                    "quantity": rep.quantity,
+                    "unit_cost_snapshot": str(rep.unit_cost_snapshot),
+                }
 
             events.append(
                 _make_event(
@@ -242,20 +268,11 @@ class LifecycleTimelineService:
                     source_table="replacement_history",
                     source_id=rep.replacement_id,
                     title=f"Thay thế linh kiện {part_code}",
-                    description=(
-                        f"{part_name} (SL: {rep.quantity}, đơn giá: {rep.unit_cost_snapshot}) "
-                        f"• {stage_text}"
-                    ),
+                    description=description,
                     occurred_at=rep.replaced_at,
                     actor=actor,
                     fallback_actor_id=fallback_actor_id,
-                    metadata={
-                        "part_id": rep.part_id,
-                        "part_code": part_code,
-                        "criteria_id": rep.criteria_id,
-                        "quantity": rep.quantity,
-                        "unit_cost_snapshot": str(rep.unit_cost_snapshot),
-                    },
+                    metadata=metadata,
                 )
             )
 
@@ -394,6 +411,17 @@ class LifecycleTimelineService:
                 img_type = payload.get("image_type", "")
                 title = f"Tải ảnh thiết bị ({img_type})"
                 description = f"Lưu ảnh {img_type} vào hệ thống ({payload.get('image_url', '')})"
+            elif log.action == "RELEASE_INSPECTION" and payload:
+                title = _AUDIT_ACTION_TITLES["RELEASE_INSPECTION"]
+                actor_label = log.actor.full_name if log.actor else log.actor_id
+                previous_holder = payload.get("previous_holder_name")
+                reason = payload.get("reason")
+                holder_part = f" từ {previous_holder}" if previous_holder else ""
+                reason_part = f": {reason}" if reason else ""
+                description = (
+                    f"{actor_label} nhả khóa kiểm định{holder_part} "
+                    f"và trả thiết bị về hàng đợi{reason_part}"
+                )
             elif log.action == "WARRANTY_TICKET_UPDATE" and payload:
                 ticket_code = payload.get("ticket_code", "")
                 to_status = payload.get("to_status", "")

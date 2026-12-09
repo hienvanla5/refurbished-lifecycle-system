@@ -714,6 +714,23 @@ class WarrantyService:
                 session.rollback()
                 raise
 
+        if target_status == WarrantyTicketStatus.REPAIRING and ticket.technician_id is None:
+            session.rollback()
+            raise ConflictError(
+                "Cần phân công kỹ thuật viên phụ trách trước khi chuyển phiếu bảo hành "
+                "sang trạng thái đang sửa chữa",
+                errors=[
+                    {
+                        "field": "technician_id",
+                        "message": (
+                            "Không thể chuyển phiếu bảo hành sang REPAIRING khi chưa gán "
+                            "kỹ thuật viên phụ trách"
+                        ),
+                        "type": "warranty_technician_required_for_repairing",
+                    }
+                ],
+            )
+
         if payload.resolution_note is not None:
             ticket.resolution_note = payload.resolution_note
 

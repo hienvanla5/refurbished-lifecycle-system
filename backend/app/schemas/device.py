@@ -501,7 +501,10 @@ class DeviceReplacementSummaryPayload(BaseModel):
     part_name: str
     criteria_id: str | None = None
     quantity: int
-    unit_cost_snapshot: Decimal
+    unit_cost_snapshot: Decimal | None = Field(
+        default=None,
+        description="Đơn giá vốn linh kiện tại thời điểm xuất kho (ẩn thành null với TECHNICIAN)",
+    )
     approved_by: str
     approved_by_name: str | None = None
     replaced_by: str | None = None
@@ -617,4 +620,39 @@ class StartInspectionPayload(BaseModel):
     started_by_name: str
     started_at: datetime
     has_required_images: bool
+    device_model: DeviceModelSummaryPayload
+
+
+class ReleaseInspectionRequest(BaseModel):
+    """Payload Quản trị viên nhả khóa máy kẹt ở INSPECTING về PENDING_INSPECTION."""
+
+    reason: str | None = Field(
+        default=None,
+        max_length=500,
+        examples=["Kỹ thuật viên nghỉ đột xuất, trả thiết bị về hàng đợi để phân công lại"],
+        description="Lý do nhả khóa kiểm định (tùy chọn, lưu vào nhật ký hệ thống)",
+    )
+
+    @field_validator("reason")
+    @classmethod
+    def strip_reason(cls, value: str | None) -> str | None:
+        return _strip_optional_text(value)
+
+
+class ReleaseInspectionPayload(BaseModel):
+    """Kết quả Quản trị viên nhả khóa máy kẹt kiểm định (INSPECTING -> PENDING_INSPECTION)."""
+
+    device_id: str
+    receipt_code: str
+    model_id: str
+    imei_1: str
+    previous_status: DeviceStatus
+    status: DeviceStatus
+    previous_holder_id: str | None = None
+    previous_holder_name: str | None = None
+    released_by: str
+    released_by_name: str
+    released_at: datetime
+    reason: str | None = None
+    ready_for_inspection_queue: bool
     device_model: DeviceModelSummaryPayload

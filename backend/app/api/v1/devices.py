@@ -18,6 +18,8 @@ from app.schemas import (
     DeviceReplacementsByImeiPayload,
     MarkDeviceReadyPayload,
     MarkDeviceReadyRequest,
+    ReleaseInspectionPayload,
+    ReleaseInspectionRequest,
     StartInspectionPayload,
     success_response,
 )
@@ -212,8 +214,11 @@ def get_device_detail(
     db: Annotated[Session, Depends(get_db)],
 ) -> ApiResponse[DeviceDetailPayload]:
     """Endpoint xem chi tiết thiết bị & timeline dành cho mọi vai trò đã xác thực."""
-    _ = current_user
-    detail_payload = DeviceService.get_device_detail(db, device_id=device_id)
+    detail_payload = DeviceService.get_device_detail(
+        db,
+        device_id=device_id,
+        actor=current_user,
+    )
     return success_response(
         data=detail_payload,
         message="Lấy chi tiết thiết bị thành công",
@@ -342,6 +347,59 @@ def start_inspection(
     return success_response(
         data=start_payload,
         message="Đã khóa nhận máy và bắt đầu kiểm định kỹ thuật",
+        code=http_status.HTTP_200_OK,
+    )
+
+
+@router.post(
+    "/{device_id}/release-inspection",
+    response_model=ApiResponse[ReleaseInspectionPayload],
+    status_code=http_status.HTTP_200_OK,
+    summary="Admin nhả khóa máy kẹt kiểm định (INSPECTING -> PENDING_INSPECTION)",
+    description=(
+        "Chỉ dành cho `ADMIN`. Khóa hàng nguyên tử `SELECT ... FOR UPDATE` để đưa thiết bị "
+        "đang bị giữ ở `INSPECTING` (chưa có phiếu kiểm định `BM-02` nộp lên hệ thống) trở lại "
+        "`PENDING_INSPECTION` cho kỹ thuật viên khác tiếp nhận, đồng thời ghi `AuditLog` "
+        "(`RELEASE_INSPECTION`). Trả HTTP 409 nếu máy không ở `INSPECTING` hoặc đã nộp phiếu."
+    ),
+)
+def release_inspection(
+    device_id: str,
+    current_user: Annotated[
+        User,
+        Depends(require_roles(UserRole.ADMIN)),
+    ],
+    db: Annotated[Session, Depends(get_db)],
+    payload: Annotated[
+        ReleaseInspectionRequest | None,
+        Body(
+            openapi_examples={
+                "with_reason": {
+                    "summary": "Nhả khóa có ghi rõ lý do điều phối lại",
+                    "value": {
+                        "reason": (
+                            "Kỹ thuật viên nghỉ đột xuất, trả thiết bị về hàng đợi để phân công lại"
+                        )
+                    },
+                },
+                "empty_body": {
+                    "summary": "Nhả khóa nhanh không kèm lý do",
+                    "value": {},
+                },
+            },
+        ),
+    ] = None,
+) -> ApiResponse[ReleaseInspectionPayload]:
+    """Endpoint Quản trị viên nhả khóa máy kẹt ở INSPECTING về lại hàng đợi kiểm định."""
+    release_payload = DeviceService.release_inspection(
+        session=db,
+        device_id=device_id,
+        payload=payload or ReleaseInspectionRequest(),
+        actor=current_user,
+    )
+    return success_response(
+        data=release_payload,
+        message="Đã nhả khóa kiểm định và đưa thiết bị trở lại hàng đợi chờ kiểm định",
         code=http_status.HTTP_200_OK,
     )
 

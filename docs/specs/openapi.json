@@ -2336,6 +2336,143 @@
         }
       }
     },
+    "/api/v1/devices/{device_id}/release-inspection": {
+      "post": {
+        "tags": [
+          "Device Intake & Lifecycle (BM-01)"
+        ],
+        "summary": "Admin nhả khóa máy kẹt kiểm định (INSPECTING -> PENDING_INSPECTION)",
+        "description": "Chỉ dành cho `ADMIN`. Khóa hàng nguyên tử `SELECT ... FOR UPDATE` để đưa thiết bị đang bị giữ ở `INSPECTING` (chưa có phiếu kiểm định `BM-02` nộp lên hệ thống) trở lại `PENDING_INSPECTION` cho kỹ thuật viên khác tiếp nhận, đồng thời ghi `AuditLog` (`RELEASE_INSPECTION`). Trả HTTP 409 nếu máy không ở `INSPECTING` hoặc đã nộp phiếu.",
+        "operationId": "release_inspection_api_v1_devices__device_id__release_inspection_post",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReleaseInspectionRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              },
+              "examples": {
+                "with_reason": {
+                  "summary": "Nhả khóa có ghi rõ lý do điều phối lại",
+                  "value": {
+                    "reason": "Kỹ thuật viên nghỉ đột xuất, trả thiết bị về hàng đợi để phân công lại"
+                  }
+                },
+                "empty_body": {
+                  "summary": "Nhả khóa nhanh không kèm lý do",
+                  "value": {}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ReleaseInspectionPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/devices/{device_id}/qr-label": {
       "get": {
         "tags": [
@@ -6278,7 +6415,7 @@
           "Electronic Warranty Management"
         ],
         "summary": "Cập nhật tiến độ xử lý & đóng phiếu bảo hành trả máy về SOLD (BE-029)",
-        "description": "Chuyển trạng thái tuần tự `RECEIVED -> DIAGNOSING -> REPAIRING -> COMPLETED/REJECTED` (hoặc đóng `REJECTED` ngay từ `RECEIVED`/`DIAGNOSING` nếu phát hiện lỗi người dùng). Nếu phiếu chưa có kỹ thuật viên và Kỹ thuật viên cập nhật sang `DIAGNOSING`, hệ thống tự gán `technician_id`. Khi đóng `COMPLETED`/`REJECTED`, bắt buộc ghi `resolution_note`, đặt `closed_at` và tự động trả thiết bị từ `IN_WARRANTY` về `SOLD`.",
+        "description": "Chuyển trạng thái tuần tự `RECEIVED -> DIAGNOSING -> REPAIRING -> COMPLETED/REJECTED` (hoặc đóng `REJECTED` ngay từ `RECEIVED`/`DIAGNOSING` nếu phát hiện lỗi người dùng). Nếu phiếu chưa có kỹ thuật viên và Kỹ thuật viên cập nhật sang `DIAGNOSING`, hệ thống tự gán `technician_id`. Chặn chuyển sang `REPAIRING` với HTTP 409 nếu phiếu vẫn chưa có kỹ thuật viên phụ trách (`technician_id IS NULL`). Khi đóng `COMPLETED`/`REJECTED`, bắt buộc ghi `resolution_note`, đặt `closed_at` và tự động trả thiết bị từ `IN_WARRANTY` về `SOLD`.",
         "operationId": "update_warranty_ticket_status_api_v1_warranties_tickets__ticket_id__status_patch",
         "security": [
           {
@@ -7790,6 +7927,37 @@
         },
         "type": "object",
         "title": "ApiResponse[PublicTracePayload]"
+      },
+      "ApiResponse_ReleaseInspectionPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseInspectionPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[ReleaseInspectionPayload]"
       },
       "ApiResponse_SalesInvoiceListPayload_": {
         "properties": {
@@ -11122,8 +11290,16 @@
             "title": "Quantity"
           },
           "unit_cost_snapshot": {
-            "type": "string",
-            "title": "Unit Cost Snapshot"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Cost Snapshot",
+            "description": "Đơn giá vốn linh kiện tại thời điểm xuất kho (ẩn thành null với TECHNICIAN)"
           },
           "approved_by": {
             "type": "string",
@@ -11176,7 +11352,6 @@
           "part_code",
           "part_name",
           "quantity",
-          "unit_cost_snapshot",
           "approved_by",
           "replaced_at"
         ],
@@ -13681,8 +13856,16 @@
             "title": "Quantity"
           },
           "unit_cost_snapshot": {
-            "type": "string",
-            "title": "Unit Cost Snapshot"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Cost Snapshot",
+            "description": "Đơn giá vốn linh kiện tại thời điểm xuất kho (ẩn thành null với TECHNICIAN)"
           },
           "approved_by": {
             "type": "string",
@@ -13743,7 +13926,6 @@
           "part_name",
           "category",
           "quantity",
-          "unit_cost_snapshot",
           "approved_by",
           "replaced_at",
           "is_completed",
@@ -13751,6 +13933,124 @@
         ],
         "title": "RefurbishedReplacementItemPayload",
         "description": "Thông tin một dòng replacement_history sau bước xác nhận hoàn tất thay thế (TR-05)."
+      },
+      "ReleaseInspectionPayload": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "receipt_code": {
+            "type": "string",
+            "title": "Receipt Code"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "imei_1": {
+            "type": "string",
+            "title": "Imei 1"
+          },
+          "previous_status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "previous_holder_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Holder Id"
+          },
+          "previous_holder_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Holder Name"
+          },
+          "released_by": {
+            "type": "string",
+            "title": "Released By"
+          },
+          "released_by_name": {
+            "type": "string",
+            "title": "Released By Name"
+          },
+          "released_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Released At"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "ready_for_inspection_queue": {
+            "type": "boolean",
+            "title": "Ready For Inspection Queue"
+          },
+          "device_model": {
+            "$ref": "#/components/schemas/DeviceModelSummaryPayload"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "receipt_code",
+          "model_id",
+          "imei_1",
+          "previous_status",
+          "status",
+          "released_by",
+          "released_by_name",
+          "released_at",
+          "ready_for_inspection_queue",
+          "device_model"
+        ],
+        "title": "ReleaseInspectionPayload",
+        "description": "Kết quả Quản trị viên nhả khóa máy kẹt kiểm định (INSPECTING -> PENDING_INSPECTION)."
+      },
+      "ReleaseInspectionRequest": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Lý do nhả khóa kiểm định (tùy chọn, lưu vào nhật ký hệ thống)",
+            "examples": [
+              "Kỹ thuật viên nghỉ đột xuất, trả thiết bị về hàng đợi để phân công lại"
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ReleaseInspectionRequest",
+        "description": "Payload Quản trị viên nhả khóa máy kẹt ở INSPECTING về PENDING_INSPECTION."
       },
       "SalesInvoiceCreateRequest": {
         "properties": {

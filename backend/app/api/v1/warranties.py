@@ -277,8 +277,10 @@ def create_warranty_ticket(
         "Chuyển trạng thái tuần tự `RECEIVED -> DIAGNOSING -> REPAIRING -> COMPLETED/REJECTED` "
         "(hoặc đóng `REJECTED` ngay từ `RECEIVED`/`DIAGNOSING` nếu phát hiện lỗi người dùng). "
         "Nếu phiếu chưa có kỹ thuật viên và Kỹ thuật viên cập nhật sang `DIAGNOSING`, hệ thống "
-        "tự gán `technician_id`. Khi đóng `COMPLETED`/`REJECTED`, bắt buộc ghi `resolution_note`, "
-        "đặt `closed_at` và tự động trả thiết bị từ `IN_WARRANTY` về `SOLD`."
+        "tự gán `technician_id`. Chặn chuyển sang `REPAIRING` với HTTP 409 nếu phiếu vẫn chưa "
+        "có kỹ thuật viên phụ trách (`technician_id IS NULL`). Khi đóng `COMPLETED`/`REJECTED`, "
+        "bắt buộc ghi `resolution_note`, đặt `closed_at` và tự động trả thiết bị từ `IN_WARRANTY` "
+        "về `SOLD`."
     ),
 )
 def update_warranty_ticket_status(

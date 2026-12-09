@@ -59,6 +59,8 @@ from app.schemas.device import (
     DeviceTimelineEventPayload,
     DeviceWarrantySummaryPayload,
     MaskedSellerPayload,
+    ReleaseInspectionPayload,
+    ReleaseInspectionRequest,
     SellerReceiveInput,
     StartInspectionPayload,
 )
@@ -228,6 +230,8 @@ __all__ = [
     "PublicTraceWarrantyHistoryItemPayload",
     "PublicTraceWarrantyPayload",
     "RefurbishedReplacementItemPayload",
+    "ReleaseInspectionPayload",
+    "ReleaseInspectionRequest",
     "SalesInvoiceCreateRequest",
     "SalesInvoiceListPayload",
     "SalesInvoicePayload",
