@@ -8,7 +8,9 @@ import com.hienvla05.deviceinspection.data.local.TokenStorage
 import com.hienvla05.deviceinspection.data.remote.EnvelopeParser
 import com.hienvla05.deviceinspection.data.remote.InspectionApiService
 import com.hienvla05.deviceinspection.data.remote.NetworkFailoverExecutor
+import com.hienvla05.deviceinspection.data.remote.NoOpServerDiscoveryProvider
 import com.hienvla05.deviceinspection.data.remote.RetrofitClientFactory
+import com.hienvla05.deviceinspection.data.remote.ServerDiscoveryProvider
 import com.hienvla05.deviceinspection.data.remote.dto.CompleteRefurbishPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.CompleteRefurbishRequestDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceImageUploadPayloadDto
@@ -65,6 +67,8 @@ class InspectionRepository(
     isPhysicalDeviceProvider: () -> Boolean = { !DeviceEnvironment.isEmulator() },
     devLanUrlProvider: () -> String = { DataStoreTokenStorage.buildDevLanUrl() },
     isDebugBuildProvider: () -> Boolean = { BuildConfig.DEBUG },
+    extraDevLanUrlsProvider: () -> List<String> = { emptyList() },
+    serverDiscovery: ServerDiscoveryProvider = NoOpServerDiscoveryProvider,
 ) {
     private val networkExecutor = NetworkFailoverExecutor(
         tokenStorage = tokenStorage,
@@ -72,6 +76,8 @@ class InspectionRepository(
         isPhysicalDeviceProvider = isPhysicalDeviceProvider,
         devLanUrlProvider = devLanUrlProvider,
         isDebugBuildProvider = isDebugBuildProvider,
+        extraDevLanUrlsProvider = extraDevLanUrlsProvider,
+        serverDiscovery = serverDiscovery,
     )
 
     suspend fun currentBaseUrl(): String = tokenStorage.getBaseUrl()

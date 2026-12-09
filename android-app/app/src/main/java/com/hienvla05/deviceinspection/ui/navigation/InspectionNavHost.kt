@@ -152,6 +152,7 @@ fun InspectionNavHost(
                 onTestConnection = authViewModel::testServerConnection,
                 onSubmitLogin = authViewModel::submitLogin,
                 onSnackbarShown = authViewModel::consumeSnackbar,
+                onAutoDiscoverServer = authViewModel::autoDiscoverServer,
             )
         }
 

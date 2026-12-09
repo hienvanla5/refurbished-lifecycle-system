@@ -79,6 +79,7 @@ fun LoginScreen(
     onTestConnection: (String) -> Unit,
     onSubmitLogin: (String) -> Unit,
     onSnackbarShown: () -> Unit,
+    onAutoDiscoverServer: () -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
@@ -347,6 +348,10 @@ fun LoginScreen(
                             focusManager.clearFocus()
                             onTestConnection(url)
                         },
+                        onAutoDiscoverServer = {
+                            focusManager.clearFocus()
+                            onAutoDiscoverServer()
+                        },
                     )
                 }
             }
@@ -364,6 +369,7 @@ private fun DebugServerConfigSection(
     onEditableBaseUrlChange: (String) -> Unit,
     onSaveApiBaseUrl: (String) -> Unit,
     onTestConnection: (String) -> Unit,
+    onAutoDiscoverServer: () -> Unit,
 ) {
     val compactCurrentHost = uiState.apiBaseUrl
         .removePrefix("http://")
@@ -448,6 +454,24 @@ private fun DebugServerConfigSection(
                                 modifier = Modifier.heightIn(min = 48.dp),
                             )
                         }
+                        uiState.recentServerUrls
+                            .filter {
+                                it != uiState.devLanApiUrl &&
+                                    it != DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL &&
+                                    it != DataStoreTokenStorage.EMULATOR_LOOPBACK_URL
+                            }
+                            .take(3)
+                            .forEach { recentUrl ->
+                                val shortRecent = recentUrl
+                                    .removePrefix("http://")
+                                    .removePrefix("https://")
+                                    .removeSuffix("/")
+                                AssistChip(
+                                    onClick = { onSaveApiBaseUrl(recentUrl) },
+                                    label = { Text("Gần đây: $shortRecent") },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                )
+                            }
                         AssistChip(
                             onClick = { onSaveApiBaseUrl(DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL) },
                             label = { Text("Cáp USB (127.0.0.1:8000)") },
@@ -526,8 +550,24 @@ private fun DebugServerConfigSection(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         OutlinedButton(
+                            onClick = onAutoDiscoverServer,
+                            enabled = !uiState.isDiscoveringServer && !uiState.isTestingConnection,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            if (uiState.isDiscoveringServer) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Đang dò Wi-Fi...")
+                            } else {
+                                Text("Tự tìm máy chủ")
+                            }
+                        }
+                        OutlinedButton(
                             onClick = { onTestConnection(editableBaseUrl) },
-                            enabled = !uiState.isTestingConnection,
+                            enabled = !uiState.isTestingConnection && !uiState.isDiscoveringServer,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {
                             if (uiState.isTestingConnection) {
@@ -543,6 +583,7 @@ private fun DebugServerConfigSection(
                         }
                         OutlinedButton(
                             onClick = { onSaveApiBaseUrl(editableBaseUrl) },
+                            enabled = !uiState.isDiscoveringServer,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {
                             Text("Lưu địa chỉ")

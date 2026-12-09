@@ -13,7 +13,7 @@ NPM := npm
 GRADLE := ./android-app/gradlew -p android-app
 endif
 
-.PHONY: help up-db up down logs sync-wbs db-migrate db-seed export-openapi validate-specs validate test-be test-web test-android adb-reverse check
+.PHONY: help up-db up down logs sync-wbs db-migrate db-seed export-openapi validate-specs validate test-be test-web test-android adb-reverse android-net check
 
 help:
 	@echo Targets:
@@ -29,6 +29,7 @@ help:
 	@echo   make test-web        - Run eslint + vite build on web-frontend
 	@echo   make test-android    - Run Android unit tests + debug APK build
 	@echo   make adb-reverse     - Forward Android port 8000 (USB / Wireless Debugging) to host Backend
+	@echo   make android-net     - Show real PC Wi-Fi LAN URL (incl. non-RFC1918 like 172.172.x.x) and refresh adb reverse
 	@echo   make validate        - Sync WBS, export OpenAPI, and validate specs
 	@echo   make check           - Run validate + test-web + test-be
 
@@ -72,5 +73,8 @@ test-android:
 
 adb-reverse:
 	adb reverse tcp:8000 tcp:8000 && echo Forwarded Android port 8000 to host 127.0.0.1:8000
+
+android-net:
+	$(HOST_PY) -c "import socket, subprocess; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.connect(('8.8.8.8',80)); ip=s.getsockname()[0]; s.close(); print(f'PC LAN Backend URL: http://{ip}:8000/'); rc=subprocess.call(['adb','reverse','tcp:8000','tcp:8000']); print('adb reverse OK (127.0.0.1:8000 ready)' if rc==0 else 'No ADB device attached (use PC LAN URL over Wi-Fi)')"
 
 check: validate test-web test-be

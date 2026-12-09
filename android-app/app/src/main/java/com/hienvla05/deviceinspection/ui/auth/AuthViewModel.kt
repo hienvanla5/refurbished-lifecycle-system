@@ -22,6 +22,7 @@ data class AuthUiState(
     val isDebugMode: Boolean = BuildConfig.DEBUG,
     val isPhysicalDevice: Boolean = false,
     val devLanApiUrl: String = "",
+    val recentServerUrls: List<String> = emptyList(),
     val username: String = "",
     val password: String = "",
     val apiBaseUrl: String = BuildConfig.API_BASE_URL,
@@ -34,6 +35,7 @@ data class AuthUiState(
     val healthError: String? = null,
     val isCheckingHealth: Boolean = false,
     val isTestingConnection: Boolean = false,
+    val isDiscoveringServer: Boolean = false,
     val connectionTestSuccess: Boolean? = null,
     val connectionTestNotice: String? = null,
 )
@@ -77,12 +79,14 @@ class AuthViewModel(
         viewModelScope.launch {
             val result = authRepository.restoreAndVerifySession()
             val resolvedBaseUrl = authRepository.currentBaseUrl()
+            val recentUrls = authRepository.recentServerUrls()
             when (result) {
                 is SessionRestoreResult.Authenticated -> {
                     _uiState.update {
                         it.copy(
                             isBootstrapping = false,
                             apiBaseUrl = resolvedBaseUrl,
+                            recentServerUrls = recentUrls,
                             authenticatedUser = result.user,
                             isOfflineSession = false,
                             errorMessage = null,
@@ -96,6 +100,7 @@ class AuthViewModel(
                         it.copy(
                             isBootstrapping = false,
                             apiBaseUrl = resolvedBaseUrl,
+                            recentServerUrls = recentUrls,
                             authenticatedUser = result.user,
                             isOfflineSession = true,
                             errorMessage = null,
@@ -108,6 +113,7 @@ class AuthViewModel(
                         it.copy(
                             isBootstrapping = false,
                             apiBaseUrl = resolvedBaseUrl,
+                            recentServerUrls = recentUrls,
                             authenticatedUser = null,
                             errorMessage = result.message,
                             isNetworkError = false,
@@ -119,6 +125,7 @@ class AuthViewModel(
                         it.copy(
                             isBootstrapping = false,
                             apiBaseUrl = resolvedBaseUrl,
+                            recentServerUrls = recentUrls,
                             authenticatedUser = null,
                         )
                     }
@@ -138,9 +145,11 @@ class AuthViewModel(
     fun onApiBaseUrlSave(rawUrl: String) {
         viewModelScope.launch {
             val updated = authRepository.updateBaseUrl(rawUrl)
+            val recentUrls = authRepository.recentServerUrls()
             _uiState.update {
                 it.copy(
                     apiBaseUrl = updated,
+                    recentServerUrls = recentUrls,
                     errorMessage = null,
                     isNetworkError = false,
                     connectionTestSuccess = null,
@@ -151,8 +160,54 @@ class AuthViewModel(
         }
     }
 
+    fun autoDiscoverServer() {
+        if (_uiState.value.isDiscoveringServer || _uiState.value.isTestingConnection) return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isDiscoveringServer = true,
+                    connectionTestSuccess = null,
+                    connectionTestNotice = null,
+                )
+            }
+            val discoveryResult = authRepository.discoverBackendServer()
+            val resolvedUrl = authRepository.currentBaseUrl()
+            val recentUrls = authRepository.recentServerUrls()
+            discoveryResult.fold(
+                onSuccess = { foundUrl ->
+                    _uiState.update {
+                        it.copy(
+                            apiBaseUrl = foundUrl,
+                            recentServerUrls = recentUrls,
+                            isDiscoveringServer = false,
+                            isNetworkError = false,
+                            errorMessage = null,
+                            connectionTestSuccess = true,
+                            connectionTestNotice = "Đã tự tìm thấy và kết nối máy chủ ($foundUrl).",
+                            snackbarMessage = "Đã kết nối máy chủ mới.",
+                        )
+                    }
+                },
+                onFailure = { exc ->
+                    _uiState.update {
+                        it.copy(
+                            apiBaseUrl = resolvedUrl,
+                            recentServerUrls = recentUrls,
+                            isDiscoveringServer = false,
+                            isNetworkError = true,
+                            connectionTestSuccess = false,
+                            connectionTestNotice = exc.message
+                                ?: "Không tự tìm thấy máy chủ trong mạng Wi-Fi hiện tại.",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
     fun testServerConnection(overrideBaseUrl: String? = null) {
-        if (_uiState.value.isTestingConnection) return
+        if (_uiState.value.isTestingConnection || _uiState.value.isDiscoveringServer) return
 
         viewModelScope.launch {
             val effectiveUrl = syncBaseUrlIfNeeded(overrideBaseUrl)
@@ -166,6 +221,7 @@ class AuthViewModel(
             }
             val healthResult = authRepository.checkBackendHealth()
             val resolvedUrl = authRepository.currentBaseUrl()
+            val recentUrls = authRepository.recentServerUrls()
             healthResult.fold(
                 onSuccess = {
                     val notice = if (authRepository.isDebugBuild()) {
@@ -176,6 +232,7 @@ class AuthViewModel(
                     _uiState.update {
                         it.copy(
                             apiBaseUrl = resolvedUrl,
+                            recentServerUrls = recentUrls,
                             isTestingConnection = false,
                             isNetworkError = false,
                             errorMessage = null,
@@ -188,6 +245,7 @@ class AuthViewModel(
                     _uiState.update {
                         it.copy(
                             apiBaseUrl = resolvedUrl,
+                            recentServerUrls = recentUrls,
                             isTestingConnection = false,
                             isNetworkError = (exc as? ApiException)?.isNetworkError ?: true,
                             connectionTestSuccess = false,
@@ -215,11 +273,13 @@ class AuthViewModel(
             }
             val result = authRepository.login(current.username, current.password)
             val resolvedUrl = authRepository.currentBaseUrl()
+            val recentUrls = authRepository.recentServerUrls()
             result.fold(
                 onSuccess = { user ->
                     _uiState.update {
                         it.copy(
                             apiBaseUrl = resolvedUrl,
+                            recentServerUrls = recentUrls,
                             isSubmitting = false,
                             password = "",
                             authenticatedUser = user,
@@ -236,6 +296,7 @@ class AuthViewModel(
                     _uiState.update {
                         it.copy(
                             apiBaseUrl = resolvedUrl,
+                            recentServerUrls = recentUrls,
                             isSubmitting = false,
                             isNetworkError = (exc as? ApiException)?.isNetworkError ?: false,
                             errorMessage = exc.message ?: "Đăng nhập không thành công.",

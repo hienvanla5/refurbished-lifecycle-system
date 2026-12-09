@@ -5,7 +5,9 @@ import com.hienvla05.deviceinspection.data.local.TokenStorage
 import com.hienvla05.deviceinspection.data.remote.ApiException
 import com.hienvla05.deviceinspection.data.remote.EnvelopeParser
 import com.hienvla05.deviceinspection.data.remote.InspectionApiService
+import com.hienvla05.deviceinspection.data.remote.LanServerDiscovery
 import com.hienvla05.deviceinspection.data.remote.RetrofitClientFactory
+import com.hienvla05.deviceinspection.data.remote.ServerDiscoveryProvider
 import com.hienvla05.deviceinspection.data.remote.dto.ApiResponse
 import com.hienvla05.deviceinspection.data.remote.dto.AuthenticatedUserDto
 import com.hienvla05.deviceinspection.data.remote.dto.CompleteRefurbishPayloadDto
@@ -140,10 +142,12 @@ private open class StubInspectionApiService : InspectionApiService {
 
 private class InMemoryTokenStorage(
     initialBaseUrl: String = "http://127.0.0.1:8000/",
+    initialRecentUrls: List<String> = emptyList(),
 ) : TokenStorage {
     private val tokenState = MutableStateFlow<String?>(null)
     private val userState = MutableStateFlow<AuthenticatedUserDto?>(null)
     private val baseUrlState = MutableStateFlow(initialBaseUrl)
+    private var recentUrls: List<String> = initialRecentUrls
 
     override val accessTokenFlow: Flow<String?> = tokenState.asStateFlow()
     override val currentUserFlow: Flow<AuthenticatedUserDto?> = userState.asStateFlow()
@@ -152,6 +156,7 @@ private class InMemoryTokenStorage(
     override suspend fun getAccessToken(): String? = tokenState.value
     override suspend fun getStoredUser(): AuthenticatedUserDto? = userState.value
     override suspend fun getBaseUrl(): String = baseUrlState.value
+    override suspend fun getRecentServerUrls(): List<String> = recentUrls
 
     override suspend fun saveSession(token: String, user: AuthenticatedUserDto) {
         tokenState.value = token
@@ -159,7 +164,12 @@ private class InMemoryTokenStorage(
     }
 
     override suspend fun saveBaseUrl(baseUrl: String, isCustomOverride: Boolean) {
-        baseUrlState.value = DataStoreTokenStorage.normalizeBaseUrl(baseUrl)
+        val normalized = DataStoreTokenStorage.normalizeBaseUrl(baseUrl)
+        baseUrlState.value = normalized
+        recentUrls = DataStoreTokenStorage.mergeRecentServerUrls(
+            existingRaw = recentUrls.joinToString(","),
+            newUrl = normalized,
+        )
     }
 
     override suspend fun clearSession() {
@@ -894,5 +904,231 @@ class NetworkAuthUnitTest {
         assertTrue(!DataStoreTokenStorage.isLocalDevServerUrl("http://172.32.0.1:8000/"))
         assertTrue(!DataStoreTokenStorage.isLocalDevServerUrl("https://192.168.1.8:8000/"))
         assertTrue(!DataStoreTokenStorage.isLocalDevServerUrl("https://api.example.com/"))
+    }
+
+    @Test
+    fun test_non_rfc1918_campus_lan_ip_172_172_is_auto_managed_and_upgrades() {
+        // Mạng trường/cơ quan cấp 172.172.20.47 (ngoài RFC1918) hoặc hostname .local phải được tự nhận diện
+        assertTrue(DataStoreTokenStorage.isAutoManagedDevServerUrl("http://172.172.20.47:8000/"))
+        assertTrue(DataStoreTokenStorage.isAutoManagedDevServerUrl("http://100.64.12.9:8000/"))
+        assertTrue(DataStoreTokenStorage.isAutoManagedDevServerUrl("http://WARIO.local:8000/"))
+        assertTrue(!DataStoreTokenStorage.isAutoManagedDevServerUrl("https://api.example.com/"))
+        assertTrue(!DataStoreTokenStorage.isAutoManagedDevServerUrl("http://api.example.com:8000/"))
+
+        // Đổi từ Wi-Fi trường (172.172.20.47) sang Wi-Fi nhà (192.168.1.15) và ngược lại
+        assertEquals(
+            "http://172.172.20.47:8000/",
+            DataStoreTokenStorage.resolveEffectiveBaseUrl(
+                savedUrl = "http://127.0.0.1:8000/",
+                isUserCustomUrl = false,
+                isPhysicalDevice = true,
+                isDebugBuild = true,
+                currentAutoLanUrl = "http://172.172.20.47:8000/",
+                fallbackUrl = "http://172.172.20.47:8000/",
+            ),
+        )
+        assertEquals(
+            "http://192.168.1.15:8000/",
+            DataStoreTokenStorage.resolveEffectiveBaseUrl(
+                savedUrl = "http://172.172.20.47:8000/",
+                isUserCustomUrl = false,
+                isPhysicalDevice = true,
+                isDebugBuild = true,
+                currentAutoLanUrl = "http://192.168.1.15:8000/",
+                fallbackUrl = "http://192.168.1.15:8000/",
+            ),
+        )
+    }
+
+    @Test
+    fun test_wifi_switch_without_rebuild_uses_runtime_lan_discovery_and_heals() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    {
+                      "success": true,
+                      "code": 200,
+                      "message": "Đăng nhập thành công",
+                      "data": {
+                        "access_token": "jwt.tech.discovered",
+                        "token_type": "bearer",
+                        "expires_in": 28800,
+                        "user": {
+                          "user_id": "usr-seed-tech-01",
+                          "username": "technician",
+                          "full_name": "Kỹ thuật viên Kiểm định",
+                          "role": "TECHNICIAN",
+                          "is_active": true
+                        }
+                      }
+                    }
+                    """.trimIndent(),
+                ),
+        )
+
+        val discoveredUrl = DataStoreTokenStorage.normalizeBaseUrl(server.url("/").toString())
+        val staleSavedUrl = "http://192.168.1.8:8000/"
+        val staleBuildLanUrl = "http://172.172.20.47:8000/"
+        val attemptedUrls = mutableListOf<String>()
+        val storage = InMemoryTokenStorage(initialBaseUrl = staleSavedUrl)
+
+        val fakeDiscovery = object : ServerDiscoveryProvider {
+            override suspend fun discoverBackendUrl(
+                excludeUrls: Set<String>,
+                priorityUrls: List<String>,
+            ): String {
+                assertTrue(staleSavedUrl in excludeUrls)
+                assertTrue(staleBuildLanUrl in excludeUrls)
+                assertTrue(DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL in excludeUrls)
+                return discoveredUrl
+            }
+        }
+
+        val repo = AuthRepository(
+            tokenStorage = storage,
+            apiServiceFactory = { targetUrl ->
+                attemptedUrls += targetUrl
+                if (targetUrl != discoveredUrl) {
+                    object : StubInspectionApiService() {
+                        override suspend fun login(
+                            request: LoginRequestDto,
+                        ): Response<ApiResponse<LoginTokenPayloadDto>> {
+                            throw ConnectException("Failed to connect to $targetUrl")
+                        }
+                    }
+                } else {
+                    RetrofitClientFactory.createApiService(
+                        baseUrl = targetUrl,
+                        tokenProvider = { storage.getAccessToken() },
+                        enableLogging = false,
+                    )
+                }
+            },
+            isPhysicalDeviceProvider = { true },
+            devLanUrlProvider = { staleBuildLanUrl },
+            isDebugBuildProvider = { true },
+            serverDiscovery = fakeDiscovery,
+        )
+
+        val loginResult = repo.login("technician", "Tech@123")
+        assertTrue(loginResult.isSuccess)
+        assertEquals(
+            listOf(
+                staleSavedUrl,
+                staleBuildLanUrl,
+                DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL,
+                discoveredUrl,
+            ),
+            attemptedUrls,
+        )
+        assertEquals(discoveredUrl, storage.getBaseUrl())
+        assertTrue(discoveredUrl in storage.getRecentServerUrls())
+    }
+
+    @Test
+    fun test_recent_server_urls_failover_switches_between_home_and_campus_wifi() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    {
+                      "success": true,
+                      "code": 200,
+                      "message": "Backend API đang hoạt động",
+                      "data": {
+                        "status": "ok",
+                        "app_name": "Refurbished Device Lifecycle & Inspection API",
+                        "environment": "development",
+                        "version": "1.0.0",
+                        "database": "connected"
+                      }
+                    }
+                    """.trimIndent(),
+                ),
+        )
+
+        val homeWifiUrl = "http://192.168.1.15:8000/"
+        val campusWifiUrl = "http://172.172.20.47:8000/"
+        val attemptedUrls = mutableListOf<String>()
+        val storage = InMemoryTokenStorage(
+            initialBaseUrl = homeWifiUrl,
+            initialRecentUrls = listOf(homeWifiUrl, campusWifiUrl),
+        )
+
+        val repo = AuthRepository(
+            tokenStorage = storage,
+            apiServiceFactory = { targetUrl ->
+                attemptedUrls += targetUrl
+                if (targetUrl == campusWifiUrl) {
+                    RetrofitClientFactory.createApiService(
+                        baseUrl = server.url("/").toString(),
+                        tokenProvider = { storage.getAccessToken() },
+                        enableLogging = false,
+                    )
+                } else {
+                    object : StubInspectionApiService() {
+                        override suspend fun checkHealth(
+                            checkDb: Boolean,
+                        ): Response<ApiResponse<HealthPayloadDto>> {
+                            throw ConnectException("Unreachable: $targetUrl")
+                        }
+                    }
+                }
+            },
+            isPhysicalDeviceProvider = { true },
+            devLanUrlProvider = { homeWifiUrl },
+            isDebugBuildProvider = { true },
+        )
+
+        val health = repo.checkBackendHealth()
+        assertTrue(health.isSuccess)
+        assertEquals(listOf(homeWifiUrl, campusWifiUrl), attemptedUrls)
+        assertEquals(campusWifiUrl, storage.getBaseUrl())
+    }
+
+    @Test
+    fun test_lan_discovery_subnet_candidates_and_health_probe() = runTest {
+        // Mạng /24 gia đình -> sinh đúng 253 host (bỏ self, ưu tiên .1 lên đầu)
+        val homeHosts = LanServerDiscovery.buildSubnetScanHosts("192.168.1.45", 24)
+        assertEquals("192.168.1.1", homeHosts.first())
+        assertTrue("192.168.1.45" !in homeHosts)
+        assertEquals(253, homeHosts.size)
+
+        // Mạng trường /19 (172.172.1.143/19) -> vẫn giới hạn gọn <= 255 host (không nổ 8,190 socket),
+        // ưu tiên gateway .1.1 và gateway mạng lớn 172.172.0.1
+        val campusHosts = LanServerDiscovery.buildSubnetScanHosts("172.172.1.143", 19)
+        assertEquals("172.172.1.1", campusHosts[0])
+        assertEquals("172.172.0.1", campusHosts[1])
+        assertTrue(campusHosts.size in 250..255)
+        assertTrue("172.172.1.143" !in campusHosts)
+
+        // Xác minh chữ ký JSON /api/v1/health của Backend thật
+        assertTrue(
+            LanServerDiscovery.isExpectedBackendHealthBody(
+                """{"success":true,"code":200,"data":{"status":"ok","app_name":"Refurbished Device Lifecycle & Inspection API"}}""",
+            ),
+        )
+        assertTrue(
+            !LanServerDiscovery.isExpectedBackendHealthBody("""<html><body>Other service</body></html>"""),
+        )
+
+        // Kiểm chứng LanServerDiscovery.discoverBackendUrl gọi thật tới MockWebServer qua priorityUrls
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """{"success":true,"code":200,"data":{"status":"ok","app_name":"Refurbished Device Lifecycle & Inspection API"}}""",
+                ),
+        )
+        val mockUrl = DataStoreTokenStorage.normalizeBaseUrl(server.url("/").toString())
+        val discovery = LanServerDiscovery(
+            pcHostnameProvider = { "" },
+            localIpv4Provider = { null },
+        )
+        val found = discovery.discoverBackendUrl(priorityUrls = listOf(mockUrl))
+        assertEquals(mockUrl, found)
     }
 }

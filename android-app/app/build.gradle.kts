@@ -1,6 +1,7 @@
 import org.gradle.api.provider.ValueSource
 import org.gradle.api.provider.ValueSourceParameters
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.NetworkInterface
 import java.util.Properties
 
@@ -11,52 +12,77 @@ plugins {
 }
 
 /**
- * Dùng Gradle ValueSource để IP LAN của máy tính luôn được kiểm tra lại mỗi lần build,
- * tránh việc Configuration Cache giữ cứng IP cũ khi DHCP đổi địa chỉ Wi-Fi.
+ * Dùng Gradle ValueSource để danh sách IP LAN của máy tính luôn được làm mới mỗi lần build,
+ * chấp nhận mọi IPv4 unicast trên card vật lý (kể cả dải mạng trường/cơ quan như 172.172.x.x
+ * hoặc CGNAT 100.64.x.x vốn bị `InetAddress.isSiteLocalAddress` bỏ qua).
  */
-abstract class DevLanApiUrlValueSource : ValueSource<String, ValueSourceParameters.None> {
+abstract class DevLanNetworkInfoValueSource : ValueSource<String, ValueSourceParameters.None> {
     override fun obtain(): String {
         val virtualKeywords = listOf(
             "vmware", "vmnet", "virtual", "vethernet", "hyper-v",
             "wsl", "docker", "vbox", "loopback", "tap-", "tap ", "tun",
             "openvpn", "zerotier", "tailscale", "wireguard", "nordlynx",
-            "bluetooth", "radmin", "hamachi",
+            "bluetooth", "radmin", "hamachi", "npcap", "meta",
         )
         data class Candidate(val priority: Int, val ipPriority: Int, val ip: String)
         val candidates = mutableListOf<Candidate>()
 
         val interfaces = runCatching { NetworkInterface.getNetworkInterfaces() }.getOrNull()
-            ?: return ""
-        while (interfaces.hasMoreElements()) {
-            val nic = interfaces.nextElement()
-            val isUsable = runCatching { nic.isUp && !nic.isLoopback && !nic.isVirtual }.getOrDefault(false)
-            if (!isUsable) continue
-            val label = "${nic.name.orEmpty()} ${nic.displayName.orEmpty()}".lowercase()
-            if (virtualKeywords.any { label.contains(it) }) continue
+        if (interfaces != null) {
+            while (interfaces.hasMoreElements()) {
+                val nic = interfaces.nextElement()
+                val isUsable = runCatching {
+                    nic.isUp && !nic.isLoopback && !nic.isVirtual && !nic.isPointToPoint
+                }.getOrDefault(false)
+                if (!isUsable) continue
+                val label = "${nic.name.orEmpty()} ${nic.displayName.orEmpty()}".lowercase()
+                if (virtualKeywords.any { label.contains(it) }) continue
 
-            val nicPriority = when {
-                label.contains("wlan") || label.contains("wi-fi") || label.contains("wifi") -> 0
-                label.contains("eth") || label.contains("en") || label.contains("ethernet") -> 1
-                else -> 2
-            }
+                val nicPriority = when {
+                    label.contains("wlan") || label.contains("wi-fi") || label.contains("wifi") -> 0
+                    label.contains("eth") || label.contains("en") || label.contains("ethernet") -> 1
+                    else -> 2
+                }
 
-            val addrs = nic.inetAddresses
-            while (addrs.hasMoreElements()) {
-                val addr = addrs.nextElement()
-                if (addr is Inet4Address && !addr.isLoopbackAddress && addr.isSiteLocalAddress) {
-                    val host = addr.hostAddress ?: continue
-                    val ipPriority = when {
-                        host.startsWith("192.168.") -> 0
-                        host.startsWith("10.") -> 1
-                        else -> 2
+                val addrs = nic.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (
+                        addr is Inet4Address &&
+                        !addr.isLoopbackAddress &&
+                        !addr.isLinkLocalAddress &&
+                        !addr.isMulticastAddress &&
+                        !addr.isAnyLocalAddress
+                    ) {
+                        val host = addr.hostAddress ?: continue
+                        val octets = host.split('.').mapNotNull { it.toIntOrNull() }
+                        if (octets.size != 4) continue
+                        val ipPriority = when {
+                            octets[0] == 192 && octets[1] == 168 -> 0
+                            octets[0] == 10 -> 1
+                            octets[0] == 172 && octets[1] in 16..31 -> 2
+                            octets[0] == 100 && octets[1] in 64..127 -> 3
+                            else -> 4
+                        }
+                        candidates += Candidate(nicPriority, ipPriority, host)
                     }
-                    candidates += Candidate(nicPriority, ipPriority, host)
                 }
             }
         }
 
-        val best = candidates.minWithOrNull(compareBy<Candidate> { it.priority }.thenBy { it.ipPriority })
-        return best?.let { "http://${it.ip}:8000/" }.orEmpty()
+        val orderedUrls = candidates
+            .sortedWith(compareBy<Candidate> { it.priority }.thenBy { it.ipPriority }.thenBy { it.ip })
+            .map { "http://${it.ip}:8000/" }
+            .distinct()
+            .take(4)
+
+        val hostName = runCatching { InetAddress.getLocalHost().hostName }
+            .getOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && !it.equals("localhost", ignoreCase = true) }
+            .orEmpty()
+
+        return "${orderedUrls.joinToString(",")}|$hostName"
     }
 }
 
@@ -101,12 +127,22 @@ android {
         val apiBaseUrl = resolveConfiguredApiBaseUrl()
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         buildConfigField("String", "DEV_LAN_URL", "\"\"")
+        buildConfigField("String", "DEV_LAN_CANDIDATES", "\"\"")
+        buildConfigField("String", "DEV_PC_HOSTNAME", "\"\"")
     }
 
     buildTypes {
         debug {
-            val detectedLanUrl = providers.of(DevLanApiUrlValueSource::class) {}.get()
-            buildConfigField("String", "DEV_LAN_URL", "\"$detectedLanUrl\"")
+            val rawInfo = providers.of(DevLanNetworkInfoValueSource::class) {}.get()
+            val parts = rawInfo.split("|", limit = 2)
+            val candidatesCsv = parts.getOrElse(0) { "" }
+            val primaryLanUrl = candidatesCsv.split(",").firstOrNull { it.isNotBlank() }.orEmpty()
+            val pcHostname = parts.getOrElse(1) { "" }
+                .replace("\"", "")
+                .replace("\\", "")
+            buildConfigField("String", "DEV_LAN_URL", "\"$primaryLanUrl\"")
+            buildConfigField("String", "DEV_LAN_CANDIDATES", "\"$candidatesCsv\"")
+            buildConfigField("String", "DEV_PC_HOSTNAME", "\"$pcHostname\"")
         }
         release {
             optimization {

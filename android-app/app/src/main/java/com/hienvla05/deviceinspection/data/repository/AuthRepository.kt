@@ -9,7 +9,9 @@ import com.hienvla05.deviceinspection.data.remote.ApiException
 import com.hienvla05.deviceinspection.data.remote.EnvelopeParser
 import com.hienvla05.deviceinspection.data.remote.InspectionApiService
 import com.hienvla05.deviceinspection.data.remote.NetworkFailoverExecutor
+import com.hienvla05.deviceinspection.data.remote.NoOpServerDiscoveryProvider
 import com.hienvla05.deviceinspection.data.remote.RetrofitClientFactory
+import com.hienvla05.deviceinspection.data.remote.ServerDiscoveryProvider
 import com.hienvla05.deviceinspection.data.remote.dto.AuthenticatedUserDto
 import com.hienvla05.deviceinspection.data.remote.dto.HealthPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.LoginRequestDto
@@ -31,6 +33,8 @@ class AuthRepository(
     isPhysicalDeviceProvider: () -> Boolean = { !DeviceEnvironment.isEmulator() },
     devLanUrlProvider: () -> String = { DataStoreTokenStorage.buildDevLanUrl() },
     isDebugBuildProvider: () -> Boolean = { BuildConfig.DEBUG },
+    extraDevLanUrlsProvider: () -> List<String> = { emptyList() },
+    serverDiscovery: ServerDiscoveryProvider = NoOpServerDiscoveryProvider,
 ) {
     private val networkExecutor = NetworkFailoverExecutor(
         tokenStorage = tokenStorage,
@@ -38,6 +42,8 @@ class AuthRepository(
         isPhysicalDeviceProvider = isPhysicalDeviceProvider,
         devLanUrlProvider = devLanUrlProvider,
         isDebugBuildProvider = isDebugBuildProvider,
+        extraDevLanUrlsProvider = extraDevLanUrlsProvider,
+        serverDiscovery = serverDiscovery,
     )
 
     private val _sessionExpiredEvents = MutableSharedFlow<String>(extraBufferCapacity = 1)
@@ -55,6 +61,10 @@ class AuthRepository(
     }
 
     suspend fun currentBaseUrl(): String = tokenStorage.getBaseUrl()
+
+    suspend fun recentServerUrls(): List<String> = networkExecutor.recentServerUrls()
+
+    suspend fun discoverBackendServer(): Result<String> = networkExecutor.discoverAndSaveBackendUrl()
 
     suspend fun updateBaseUrl(newBaseUrl: String): String {
         val normalized = DataStoreTokenStorage.normalizeBaseUrl(newBaseUrl)
