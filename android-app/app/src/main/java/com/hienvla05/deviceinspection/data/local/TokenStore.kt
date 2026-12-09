@@ -25,6 +25,7 @@ interface TokenStorage {
     suspend fun getAccessToken(): String?
     suspend fun getStoredUser(): AuthenticatedUserDto?
     suspend fun getBaseUrl(): String
+    suspend fun getRecentServerUrls(): List<String> = emptyList()
     suspend fun saveSession(token: String, user: AuthenticatedUserDto)
     suspend fun saveBaseUrl(baseUrl: String, isCustomOverride: Boolean = false)
     suspend fun clearSession()
@@ -56,6 +57,11 @@ class DataStoreTokenStorage(
 
     override suspend fun getBaseUrl(): String = baseUrlFlow.first()
 
+    override suspend fun getRecentServerUrls(): List<String> {
+        val raw = context.authDataStore.data.first()[KEY_RECENT_BASE_URLS].orEmpty()
+        return parseRecentServerUrls(raw)
+    }
+
     override suspend fun saveSession(token: String, user: AuthenticatedUserDto) {
         context.authDataStore.edit { prefs ->
             prefs[KEY_ACCESS_TOKEN] = token
@@ -75,6 +81,11 @@ class DataStoreTokenStorage(
         context.authDataStore.edit { prefs ->
             prefs[KEY_BASE_URL] = normalized
             prefs[KEY_USER_CUSTOM_BASE_URL] = markAsCustom
+            val updatedRecent = mergeRecentServerUrls(
+                existingRaw = prefs[KEY_RECENT_BASE_URLS],
+                newUrl = normalized,
+            )
+            prefs[KEY_RECENT_BASE_URLS] = updatedRecent.joinToString(",")
         }
     }
 
@@ -114,10 +125,51 @@ class DataStoreTokenStorage(
         private val KEY_IS_ACTIVE = booleanPreferencesKey("is_active")
         private val KEY_BASE_URL = stringPreferencesKey("api_base_url")
         private val KEY_USER_CUSTOM_BASE_URL = booleanPreferencesKey("user_custom_base_url")
+        private val KEY_RECENT_BASE_URLS = stringPreferencesKey("recent_api_base_urls")
+        private const val MAX_RECENT_SERVER_URLS = 6
 
         fun buildDevLanUrl(): String {
             val raw = BuildConfig.DEV_LAN_URL.trim()
             return if (raw.isEmpty()) "" else normalizeBaseUrl(raw, "")
+        }
+
+        fun buildDevLanCandidateUrls(): List<String> {
+            return buildList {
+                val primary = buildDevLanUrl()
+                if (primary.isNotBlank()) add(primary)
+                BuildConfig.DEV_LAN_CANDIDATES
+                    .split(',')
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .map { normalizeBaseUrl(it, "") }
+                    .filter { it.isNotBlank() && it !in this }
+                    .forEach { add(it) }
+            }
+        }
+
+        fun buildDevPcHostname(): String = BuildConfig.DEV_PC_HOSTNAME.trim()
+
+        fun parseRecentServerUrls(raw: String?): List<String> {
+            if (raw.isNullOrBlank()) return emptyList()
+            return raw.split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .map { normalizeBaseUrl(it, "") }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(MAX_RECENT_SERVER_URLS)
+        }
+
+        fun mergeRecentServerUrls(existingRaw: String?, newUrl: String): List<String> {
+            val normalizedNew = normalizeBaseUrl(newUrl, "")
+            val existing = parseRecentServerUrls(existingRaw)
+            if (normalizedNew.isBlank() || normalizedNew == EMULATOR_LOOPBACK_URL) {
+                return existing
+            }
+            return buildList {
+                add(normalizedNew)
+                existing.filter { it != normalizedNew }.forEach { add(it) }
+            }.take(MAX_RECENT_SERVER_URLS)
         }
 
         fun resolveDefaultBaseUrl(isPhysicalDevice: Boolean): String {
@@ -157,13 +209,34 @@ class DataStoreTokenStorage(
                 isDebugBuild &&
                 !isUserCustomUrl &&
                 !normalizedCurrentAuto.isNullOrBlank() &&
-                isLocalDevServerUrl(savedNormalized) &&
+                isAutoManagedDevServerUrl(savedNormalized) &&
                 savedNormalized != normalizedCurrentAuto
             ) {
                 return normalizedCurrentAuto
             }
 
             return savedNormalized
+        }
+
+        /**
+         * Nhận diện các URL thử nghiệm cục bộ được phép tự động cập nhật / failover ở bản debug
+         * khi đổi mạng Wi-Fi (bao gồm cả dải IPv4 mạng trường/cơ quan như 172.172.x.x và *.local,
+         * nhưng tuyệt đối không áp dụng cho domain thật hay HTTPS).
+         */
+        fun isAutoManagedDevServerUrl(rawUrl: String): Boolean {
+            if (isLocalDevServerUrl(rawUrl)) return true
+            val trimmed = rawUrl.trim()
+            if (trimmed.isEmpty()) return false
+            val normalized = normalizeBaseUrl(trimmed, "")
+            val uri = runCatching { java.net.URI(normalized) }.getOrNull() ?: return false
+            if (!uri.scheme.equals("http", ignoreCase = true)) return false
+            val host = uri.host?.lowercase()?.trim().orEmpty()
+            if (host.isEmpty()) return false
+            if (host.endsWith(".local")) return true
+            val parts = host.split('.')
+            if (parts.size != 4) return false
+            val octets = parts.map { it.toIntOrNull() ?: return false }
+            return octets.all { it in 0..255 }
         }
 
         fun isLocalDevServerUrl(rawUrl: String): Boolean {

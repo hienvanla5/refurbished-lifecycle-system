@@ -8,6 +8,7 @@ import com.hienvla05.deviceinspection.data.local.db.RefurbCheckDatabase
 import com.hienvla05.deviceinspection.data.local.db.RoomInspectionCatalogCache
 import com.hienvla05.deviceinspection.data.local.db.RoomInspectionDraftStore
 import com.hienvla05.deviceinspection.data.remote.InspectionApiService
+import com.hienvla05.deviceinspection.data.remote.LanServerDiscovery
 import com.hienvla05.deviceinspection.data.remote.RetrofitClientFactory
 import com.hienvla05.deviceinspection.data.repository.AuthRepository
 import com.hienvla05.deviceinspection.data.repository.DeviceRepository
@@ -56,22 +57,32 @@ class AppContainer private constructor(context: Context) {
                 )
             }
         }
+        val lanDiscovery = LanServerDiscovery()
+        val devLanCandidatesProvider = { DataStoreTokenStorage.buildDevLanCandidateUrls() }
         authRepository = AuthRepository(
             tokenStorage = tokenStorage,
             apiServiceFactory = apiServiceFactory,
+            extraDevLanUrlsProvider = devLanCandidatesProvider,
+            serverDiscovery = lanDiscovery,
         )
         deviceRepository = DeviceRepository(
             tokenStorage = tokenStorage,
             apiServiceFactory = apiServiceFactory,
+            extraDevLanUrlsProvider = devLanCandidatesProvider,
+            serverDiscovery = lanDiscovery,
         )
         inspectionRepository = InspectionRepository(
             tokenStorage = tokenStorage,
             apiServiceFactory = apiServiceFactory,
             catalogCache = catalogCache,
+            extraDevLanUrlsProvider = devLanCandidatesProvider,
+            serverDiscovery = lanDiscovery,
         )
         warrantyRepository = WarrantyRepository(
             tokenStorage = tokenStorage,
             apiServiceFactory = apiServiceFactory,
+            extraDevLanUrlsProvider = devLanCandidatesProvider,
+            serverDiscovery = lanDiscovery,
         )
         offlineSyncEngine = OfflineInspectionSyncEngine(
             draftStore = draftStore,

@@ -17,6 +17,8 @@ class NetworkFailoverExecutor(
     private val isPhysicalDeviceProvider: () -> Boolean = { !DeviceEnvironment.isEmulator() },
     private val devLanUrlProvider: () -> String = { DataStoreTokenStorage.buildDevLanUrl() },
     private val isDebugBuildProvider: () -> Boolean = { BuildConfig.DEBUG },
+    private val extraDevLanUrlsProvider: () -> List<String> = { emptyList() },
+    private val serverDiscovery: ServerDiscoveryProvider = NoOpServerDiscoveryProvider,
 ) {
     fun isPhysicalDevice(): Boolean = isPhysicalDeviceProvider()
 
@@ -25,6 +27,54 @@ class NetworkFailoverExecutor(
     fun isDebugBuild(): Boolean = isDebugBuildProvider()
 
     suspend fun currentBaseUrl(): String = tokenStorage.getBaseUrl()
+
+    suspend fun recentServerUrls(): List<String> = tokenStorage.getRecentServerUrls()
+
+    suspend fun discoverAndSaveBackendUrl(): Result<String> {
+        val current = tokenStorage.getBaseUrl()
+        val recent = tokenStorage.getRecentServerUrls()
+        val priorityCandidates = buildList {
+            devLanUrlProvider()
+                .takeIf { it.isNotBlank() }
+                ?.let { DataStoreTokenStorage.normalizeBaseUrl(it) }
+                ?.let { add(it) }
+            extraDevLanUrlsProvider().forEach { url ->
+                val norm = DataStoreTokenStorage.normalizeBaseUrl(url, "")
+                if (norm.isNotBlank() && norm !in this) add(norm)
+            }
+            recent.forEach { url ->
+                val norm = DataStoreTokenStorage.normalizeBaseUrl(url, "")
+                if (norm.isNotBlank() && norm !in this) add(norm)
+            }
+            if (current.isNotBlank() &&
+                current != DataStoreTokenStorage.EMULATOR_LOOPBACK_URL &&
+                current !in this
+            ) {
+                add(current)
+            }
+            if (DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL !in this) {
+                add(DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL)
+            }
+        }
+
+        val discovered = serverDiscovery.discoverBackendUrl(
+            excludeUrls = emptySet(),
+            priorityUrls = priorityCandidates,
+        )
+        return if (!discovered.isNullOrBlank()) {
+            tokenStorage.saveBaseUrl(discovered, isCustomOverride = false)
+            Result.success(tokenStorage.getBaseUrl())
+        } else {
+            Result.failure(
+                ApiException(
+                    statusCode = 0,
+                    message = "Không tự tìm thấy máy chủ trong mạng Wi-Fi hiện tại. " +
+                        "Hãy kiểm tra máy tính đang bật Backend cổng 8000 cùng Wi-Fi, hoặc nhập trực tiếp địa chỉ IP của máy tính.",
+                    isNetworkError = true,
+                ),
+            )
+        }
+    }
 
     suspend fun <T> execute(
         block: suspend (InspectionApiService) -> T,
@@ -38,11 +88,14 @@ class NetworkFailoverExecutor(
         block: suspend (InspectionApiService) -> T,
     ): Result<T> {
         val normalizedPrimary = DataStoreTokenStorage.normalizeBaseUrl(baseUrl)
-        val candidates = resolveCandidateUrls(normalizedPrimary)
+        val recentUrls = tokenStorage.getRecentServerUrls()
+        val candidates = resolveCandidateUrls(normalizedPrimary, recentUrls)
+        val attemptedUrls = mutableListOf<String>()
         var lastIoException: IOException? = null
         var lastAttemptedUrl = normalizedPrimary
 
         for (candidate in candidates) {
+            attemptedUrls += candidate
             lastAttemptedUrl = candidate
             try {
                 val api = apiServiceFactory(candidate)
@@ -77,31 +130,76 @@ class NetworkFailoverExecutor(
             }
         }
 
+        // Nếu mọi địa chỉ đã biết đều không phản hồi trên máy thật (bản debug),
+        // tự động dò tìm máy chủ Backend mới trong mạng Wi-Fi hiện tại.
+        if (shouldRunRuntimeLanDiscovery(normalizedPrimary)) {
+            val discoveredUrl = serverDiscovery.discoverBackendUrl(
+                excludeUrls = attemptedUrls.toSet(),
+                priorityUrls = emptyList(),
+            )
+            if (!discoveredUrl.isNullOrBlank()) {
+                val normalizedDiscovered = DataStoreTokenStorage.normalizeBaseUrl(discoveredUrl)
+                attemptedUrls += normalizedDiscovered
+                lastAttemptedUrl = normalizedDiscovered
+                try {
+                    val api = apiServiceFactory(normalizedDiscovered)
+                    val result = block(api)
+                    tokenStorage.saveBaseUrl(normalizedDiscovered, isCustomOverride = false)
+                    return Result.success(result)
+                } catch (exc: ApiException) {
+                    tokenStorage.saveBaseUrl(normalizedDiscovered, isCustomOverride = false)
+                    return Result.failure(exc)
+                } catch (exc: IOException) {
+                    lastIoException = exc
+                } catch (exc: Exception) {
+                    return Result.failure(
+                        ApiException(
+                            statusCode = 0,
+                            message = EnvelopeParser.humanizeApiMessage(exc.message)
+                                .ifBlank { "Không thể kết nối tới máy chủ lúc này." },
+                        ),
+                    )
+                }
+            }
+        }
+
         val ioErr = lastIoException
-            ?: IOException("Không thể kết nối tới ${candidates.joinToString(", ")}")
+            ?: IOException("Không thể kết nối tới ${attemptedUrls.joinToString(", ")}")
         return Result.failure(
             classifyConnectionException(
                 exc = ioErr,
                 primaryUrl = normalizedPrimary,
                 lastAttemptedUrl = lastAttemptedUrl,
-                attemptedUrls = candidates,
+                attemptedUrls = attemptedUrls,
             ),
         )
     }
 
-    private fun resolveCandidateUrls(primaryUrl: String): List<String> {
+    private fun shouldRunRuntimeLanDiscovery(normalizedPrimary: String): Boolean {
+        if (!isDebugBuildProvider() || !isPhysicalDeviceProvider()) return false
+        return DataStoreTokenStorage.isAutoManagedDevServerUrl(normalizedPrimary)
+    }
+
+    private fun resolveCandidateUrls(
+        primaryUrl: String,
+        recentUrls: List<String> = emptyList(),
+    ): List<String> {
         val normalizedPrimary = DataStoreTokenStorage.normalizeBaseUrl(primaryUrl)
         val devLan = devLanUrlProvider().let {
             if (it.isBlank()) "" else DataStoreTokenStorage.normalizeBaseUrl(it)
         }
+        val extraDevUrls = extraDevLanUrlsProvider()
+            .map { DataStoreTokenStorage.normalizeBaseUrl(it, "") }
+            .filter { it.isNotBlank() }
         val autoKnownUrls = buildSet {
             add(DataStoreTokenStorage.EMULATOR_LOOPBACK_URL)
             add(DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL)
             if (devLan.isNotBlank()) add(devLan)
+            addAll(extraDevUrls)
         }
         val allowDebugLocalLanFailover = isDebugBuildProvider() &&
             isPhysicalDeviceProvider() &&
-            DataStoreTokenStorage.isLocalDevServerUrl(normalizedPrimary)
+            DataStoreTokenStorage.isAutoManagedDevServerUrl(normalizedPrimary)
 
         if (normalizedPrimary !in autoKnownUrls && !allowDebugLocalLanFailover) {
             return listOf(normalizedPrimary)
@@ -133,6 +231,18 @@ class NetworkFailoverExecutor(
             if (devLan.isNotBlank() && devLan !in this) {
                 add(devLan)
             }
+            extraDevUrls.forEach { candidate ->
+                if (candidate !in this) add(candidate)
+            }
+            recentUrls
+                .map { DataStoreTokenStorage.normalizeBaseUrl(it, "") }
+                .filter {
+                    it.isNotBlank() &&
+                        it != DataStoreTokenStorage.EMULATOR_LOOPBACK_URL &&
+                        DataStoreTokenStorage.isAutoManagedDevServerUrl(it) &&
+                        it !in this
+                }
+                .forEach { add(it) }
             if (DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL !in this) {
                 add(DataStoreTokenStorage.PHYSICAL_ADB_REVERSE_URL)
             }
