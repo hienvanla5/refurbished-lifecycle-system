@@ -14,6 +14,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { devicesApi } from '../api/devicesApi';
 import { LogoutConfirmModal } from '../components/auth/LogoutConfirmModal';
 import { NavIcon } from '../components/common/NavIcon';
+import { NotificationBell } from '../components/notifications/NotificationBell';
 import { normalizeScannerValue } from '../constants/deviceMeta';
 import {
   ROLE_META,
@@ -320,7 +321,15 @@ function EnterpriseShellInner() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0, minWidth: 0 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: isDesktop ? 12 : 8,
+              flexShrink: 0,
+              minWidth: 0,
+            }}
+          >
             {showQuickSearch ? (
               <Input
                 ref={quickSearchRef}
@@ -354,6 +363,8 @@ function EnterpriseShellInner() {
                 />
               </Tooltip>
             )}
+
+            <NotificationBell />
 
             <div
               style={{

@@ -247,6 +247,7 @@ export function WarrantiesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const initialQuery = searchParams.get('query') || '';
+  const initialTicketSearch = searchParams.get('q') || '';
   const initialTab = searchParams.get('tab');
   const devDataMode = import.meta.env.DEV ? searchParams.get('data') || 'live' : 'live';
   const showDevSwitcher = import.meta.env.DEV && searchParams.get('dev') === '1';
@@ -273,8 +274,8 @@ export function WarrantiesPage() {
   const [technicians, setTechnicians] = useState([]);
   const [statusFilter, setStatusFilter] = useState('OPEN');
   const [techFilter, setTechFilter] = useState('');
-  const [ticketSearchInput, setTicketSearchInput] = useState('');
-  const [ticketSearchApplied, setTicketSearchApplied] = useState('');
+  const [ticketSearchInput, setTicketSearchInput] = useState(initialTicketSearch);
+  const [ticketSearchApplied, setTicketSearchApplied] = useState(initialTicketSearch);
   const [ticketPage, setTicketPage] = useState(1);
   const [ticketsState, setTicketsState] = useState({
     loading: true,
@@ -412,6 +413,20 @@ export function WarrantiesPage() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [devDataMode, initialQuery, runLookup]);
+
+  useEffect(() => {
+    if (devDataMode !== 'live' || !initialTicketSearch) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setActiveTab('tickets');
+      setStatusFilter('ALL');
+      setTicketPage(1);
+      setTicketSearchInput(initialTicketSearch);
+      setTicketSearchApplied(initialTicketSearch);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [devDataMode, initialTicketSearch]);
 
   const effectiveLookup = useMemo(() => {
     if (devDataMode === 'lookup-active') {

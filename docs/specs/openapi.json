@@ -1255,6 +1255,254 @@
         }
       }
     },
+    "/api/v1/notifications": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Lấy danh sách thông báo nội bộ In-app (Tất cả vai trò đăng nhập)",
+        "description": "Tổng hợp thời gian thực trên 14 bảng chuẩn 3NF (không chứa PII khách hàng): cảnh báo máy không đạt chuẩn `REJECTED` (UC02-E2) cho `ADMIN`/`SALESPERSON`, phiếu bảo hành mới `RECEIVED` (UC05) theo vai trò, và cảnh báo tồn kho linh kiện dưới ngưỡng cho `ADMIN`.",
+        "operationId": "list_notifications_api_v1_notifications_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "unread_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Chỉ lấy các thông báo chưa đọc của người dùng hiện hành",
+              "default": false,
+              "title": "Unread Only"
+            },
+            "description": "Chỉ lấy các thông báo chưa đọc của người dùng hiện hành"
+          },
+          {
+            "name": "notification_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/NotificationType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lọc theo nhóm sự kiện: INSPECTION_REJECTED, WARRANTY_NEW, PART_LOW_STOCK",
+              "title": "Notification Type"
+            },
+            "description": "Lọc theo nhóm sự kiện: INSPECTION_REJECTED, WARRANTY_NEW, PART_LOW_STOCK"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "description": "Số thông báo tối đa trả về (1..50)",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Số thông báo tối đa trả về (1..50)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_NotificationListPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Đánh dấu đã đọc một hoặc toàn bộ thông báo (Tất cả vai trò đăng nhập)",
+        "description": "Ghi nhận trạng thái đã đọc theo từng tài khoản vào `audit_logs` (`NOTIFICATION_READ` hoặc `NOTIFICATION_READ_ALL`), hỗ trợ gọi lặp lại idempotent.",
+        "operationId": "mark_notifications_read_api_v1_notifications_patch",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationReadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_NotificationReadResultPayload_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Yêu cầu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không đủ quyền RBAC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi validation Pydantic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dịch vụ tạm gián đoạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/devices": {
       "get": {
         "tags": [
@@ -7357,6 +7605,68 @@
         "type": "object",
         "title": "ApiResponse[MarkDeviceReadyPayload]"
       },
+      "ApiResponse_NotificationListPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationListPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[NotificationListPayload]"
+      },
+      "ApiResponse_NotificationReadResultPayload_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "Thành công"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationReadResultPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[NotificationReadResultPayload]"
+      },
       "ApiResponse_PartCompatibilityAssignPayload_": {
         "properties": {
           "success": {
@@ -12388,6 +12698,192 @@
         ],
         "title": "MaskedSellerPayload",
         "description": "Thông tin người bán đã masking SĐT/CCCD theo quy tắc bảo vệ PII (BR-06, NFR-03)."
+      },
+      "NotificationItemPayload": {
+        "properties": {
+          "notification_id": {
+            "type": "string",
+            "title": "Notification Id"
+          },
+          "notification_type": {
+            "$ref": "#/components/schemas/NotificationType"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/NotificationSeverity"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "reference_id": {
+            "type": "string",
+            "title": "Reference Id"
+          },
+          "reference_code": {
+            "type": "string",
+            "title": "Reference Code"
+          },
+          "target_url": {
+            "type": "string",
+            "title": "Target Url"
+          },
+          "is_read": {
+            "type": "boolean",
+            "title": "Is Read"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notification_id",
+          "notification_type",
+          "severity",
+          "title",
+          "message",
+          "reference_id",
+          "reference_code",
+          "target_url",
+          "is_read",
+          "created_at"
+        ],
+        "title": "NotificationItemPayload",
+        "description": "Một mục thông báo nội bộ sạch PII phục vụ Chuông thông báo và kiểm soát tiến độ."
+      },
+      "NotificationListPayload": {
+        "properties": {
+          "unread_count": {
+            "type": "integer",
+            "title": "Unread Count"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "by_type_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Type Counts"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationItemPayload"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unread_count",
+          "total",
+          "by_type_counts",
+          "items"
+        ],
+        "title": "NotificationListPayload",
+        "description": "Danh sách thông báo nội bộ của nhân sự hiện hành kèm tổng số chưa đọc."
+      },
+      "NotificationReadRequest": {
+        "properties": {
+          "notification_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notification Id",
+            "description": "Mã thông báo cần đánh dấu đã đọc (bỏ trống khi mark_all=true)"
+          },
+          "mark_all": {
+            "type": "boolean",
+            "title": "Mark All",
+            "description": "Đặt true để đánh dấu đã đọc toàn bộ thông báo chưa đọc của người dùng",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "NotificationReadRequest",
+        "description": "Payload đánh dấu đã đọc một thông báo cụ thể hoặc toàn bộ thông báo đang hiện hành."
+      },
+      "NotificationReadResultPayload": {
+        "properties": {
+          "marked_count": {
+            "type": "integer",
+            "title": "Marked Count"
+          },
+          "unread_count": {
+            "type": "integer",
+            "title": "Unread Count"
+          },
+          "marked_notification_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marked Notification Id"
+          },
+          "mark_all": {
+            "type": "boolean",
+            "title": "Mark All",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "marked_count",
+          "unread_count"
+        ],
+        "title": "NotificationReadResultPayload",
+        "description": "Kết quả cập nhật trạng thái đã đọc thông báo cho người dùng hiện hành."
+      },
+      "NotificationSeverity": {
+        "type": "string",
+        "enum": [
+          "CRITICAL",
+          "WARNING",
+          "INFO"
+        ],
+        "title": "NotificationSeverity",
+        "description": "Mức độ ưu tiên hiển thị trực quan cho từng thông báo."
+      },
+      "NotificationType": {
+        "type": "string",
+        "enum": [
+          "INSPECTION_REJECTED",
+          "WARRANTY_NEW",
+          "PART_LOW_STOCK"
+        ],
+        "title": "NotificationType",
+        "description": "Nhóm sự kiện thông báo nội bộ tổng hợp thời gian thực trên 14 bảng 3NF."
       },
       "OverallGrade": {
         "type": "string",
