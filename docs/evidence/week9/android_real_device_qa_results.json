@@ -1,0 +1,141 @@
+{
+  "task_id": "AND-019",
+  "story_id": "RDL-10-US-004",
+  "executed_at": "2026-12-10T18:04:00+07:00",
+  "overall_passed": true,
+  "device": {
+    "manufacturer": "Xiaomi",
+    "model": "24069RA21C",
+    "codename": "peridot",
+    "android_release": "16",
+    "sdk_int": 36,
+    "min_sdk_supported": 26,
+    "target_sdk": 37,
+    "screen_resolution_px": "1220x2712",
+    "density_dpi": 480,
+    "font_scale": 1.25,
+    "connection": "Wireless Debugging (ADB over Wi-Fi + adb reverse tcp:8000)"
+  },
+  "release_apk": {
+    "artifact": "android-app/app/build/outputs/apk/release/app-release.apk",
+    "r8_optimization_enabled": true,
+    "debuggable": false,
+    "allow_backup": false,
+    "size_bytes": 67119430,
+    "size_mb": 64.01,
+    "debug_size_mb": 84.96,
+    "size_reduction_pct": 24.7,
+    "requested_permissions": [
+      "android.permission.INTERNET",
+      "android.permission.ACCESS_NETWORK_STATE",
+      "android.permission.CAMERA"
+    ],
+    "forbidden_storage_permissions_count": 0,
+    "clean_install_passed": true,
+    "cold_start_ms": 239,
+    "cold_relaunch_after_force_stop_ms": 187,
+    "debug_cold_start_ms": 842,
+    "logcat_fatal_exceptions": 0,
+    "ui_internal_code_leaks": 0
+  },
+  "mlkit_barcode_benchmark": {
+    "target_ms": 1000,
+    "frame_resolution": "1280x720",
+    "total_cases": 10,
+    "exact_match_count": 10,
+    "pass_under_1s_count": 10,
+    "cold_first_frame_ms": 212,
+    "min_ms": 36,
+    "avg_ms": 53,
+    "p50_ms": 53,
+    "p95_ms": 76,
+    "max_ms": 76,
+    "cases": [
+      {"id": "CODE128_IMEI_01", "format": "CODE128", "payload": "359200010000101", "ms": 36},
+      {"id": "CODE128_IMEI_02", "format": "CODE128", "payload": "359200010000102", "ms": 62},
+      {"id": "CODE128_IMEI_03", "format": "CODE128", "payload": "359200010000103", "ms": 55},
+      {"id": "CODE128_IMEI_04", "format": "CODE128", "payload": "353912345678901", "ms": 43},
+      {"id": "CODE128_IMEI_05", "format": "CODE128", "payload": "353912345678902", "ms": 51},
+      {"id": "CODE128_REC_06", "format": "CODE128", "payload": "REC-20261210-0001", "ms": 76},
+      {"id": "CODE128_REC_07", "format": "CODE128", "payload": "REC-20261210-0002", "ms": 53},
+      {"id": "CODE39_IMEI_08", "format": "CODE39", "payload": "359200010000108", "ms": 56},
+      {"id": "CODE39_IMEI_09", "format": "CODE39", "payload": "359200010000109", "ms": 66},
+      {"id": "CODE39_REC_10", "format": "CODE39", "payload": "REC-20261210-0010", "ms": 38}
+    ]
+  },
+  "mlkit_ocr_benchmark": {
+    "target_ms": 1000,
+    "frame_resolution": "1280x720",
+    "total_cases": 10,
+    "exact_match_count": 10,
+    "pass_under_1s_single_frame_count": 10,
+    "pass_under_1s_two_frame_count": 10,
+    "cold_first_frame_ms": 401,
+    "single_frame": {
+      "min_ms": 147,
+      "avg_ms": 220,
+      "p50_ms": 209,
+      "p95_ms": 286,
+      "max_ms": 286
+    },
+    "two_frame_consensus": {
+      "avg_ms": 474,
+      "p95_ms": 531,
+      "max_ms": 531
+    },
+    "cases": [
+      {"id": "OCR_DIAL_LIGHT_01", "scenario": "*#06# nền sáng", "expected": "359200010000101", "single_ms": 209, "two_frame_ms": 446},
+      {"id": "OCR_DIAL_DARK_02", "scenario": "*#06# nền tối", "expected": "359200010000102", "single_ms": 177, "two_frame_ms": 424},
+      {"id": "OCR_GROUPED_03", "scenario": "IMEI tách khoảng trắng", "expected": "359200010000103", "single_ms": 286, "two_frame_ms": 531},
+      {"id": "OCR_HYPHEN_04", "scenario": "Tem hộp gạch nối mờ", "expected": "359200010000104", "single_ms": 232, "two_frame_ms": 506},
+      {"id": "OCR_SLASH_SV_05", "scenario": "IMEI / 01 + EID dài", "expected": "353912345678901", "single_ms": 263, "two_frame_ms": 500},
+      {"id": "OCR_DUAL_SIM_06", "scenario": "2 SIM (IMEI 1 & IMEI 2)", "expected": "353912345678902", "single_ms": 262, "two_frame_ms": 496},
+      {"id": "OCR_FADED_STICKER_07", "scenario": "Tem tương phản thấp", "expected": "359200010000107", "single_ms": 193, "two_frame_ms": 459},
+      {"id": "OCR_TABLET_SIM_08", "scenario": "Tablet SIM iPad Air 5", "expected": "359200010000108", "single_ms": 193, "two_frame_ms": 448},
+      {"id": "OCR_RECEIPT_09", "scenario": "Phiếu tiếp nhận REC", "expected": "REC-20261210-0009", "single_ms": 147, "two_frame_ms": 432},
+      {"id": "OCR_CLEAN_10", "scenario": "Cài đặt hệ thống chuẩn", "expected": "359200010000110", "single_ms": 241, "two_frame_ms": 504}
+    ]
+  },
+  "offline_room_sync_qa": {
+    "instrumented_sqlite_test": {
+      "passed": true,
+      "photo_compress_ms": 107,
+      "compressed_photo_bytes": 21907,
+      "reopen_lossless": true,
+      "criteria_cached": 25,
+      "draft_details_restored": 25,
+      "workmanager_network_connected_enqueued": true,
+      "defect_photo_upload_calls": 1,
+      "idempotent_submit_replays": 2,
+      "sync_elapsed_ms": 383
+    },
+    "live_release_r8_force_stop_sync": {
+      "passed": true,
+      "receipt_code": "REC-SEED-0002",
+      "model": "Samsung Galaxy S23 Ultra (256GB)",
+      "imei_1": "359200001000002",
+      "survived_force_stop_offline": true,
+      "cold_relaunch_ms": 187,
+      "synced_to_postgresql": true,
+      "record_id": "d5696ad2-168a-4d85-b58f-b8328a1db708",
+      "client_offline_id": "and-c7cb6d05-7017-4580-a1ab-79078f4fbc38",
+      "overall_score": 92,
+      "overall_grade": "B",
+      "suggested_price_vnd": "14030000.00",
+      "details_count": 25,
+      "suggested_parts_count": 1,
+      "kotlin_python_parity": true
+    }
+  },
+  "screenshots_captured": [
+    "docs/evidence/week9/fig_4_2_4_android_login.png",
+    "docs/evidence/week9/fig_4_2_4_android_queue_home.png",
+    "docs/evidence/week9/fig_4_2_4_android_scanner_camerax.png",
+    "docs/evidence/week9/fig_4_2_4_android_checklist_bm02.png",
+    "docs/evidence/week9/fig_4_2_4_android_ai_assistant.png",
+    "docs/evidence/week9/fig_4_2_4_android_offline_room_sync.png",
+    "docs/evidence/week9/fig_4_2_4_android_refurbish.png",
+    "docs/evidence/week9/fig_4_2_4_android_warranty.png",
+    "docs/evidence/week9/fig_4_3_3_android_scan_offline_metrics.png"
+  ]
+}
