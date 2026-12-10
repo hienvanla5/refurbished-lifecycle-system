@@ -35,6 +35,7 @@ import {
   DEVICE_STATUS_META,
   OVERALL_GRADE_META,
   formatDateTimeVi,
+  formatDeviceModelName,
   formatVnd,
   humanizeApiMessage,
 } from '../constants/deviceMeta';
@@ -694,8 +695,11 @@ export function ApprovalsPage() {
                           lineHeight: 1.35,
                         }}
                       >
-                        {item.device_model?.brand} {item.device_model?.model_name} (
-                        {item.device_model?.storage_capacity})
+                        {formatDeviceModelName(
+                          item.device_model?.brand,
+                          item.device_model?.model_name,
+                        )}{' '}
+                        ({item.device_model?.storage_capacity})
                       </div>
 
                       <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
@@ -808,8 +812,11 @@ export function ApprovalsPage() {
                       level={3}
                       style={{ margin: '6px 0 4px', fontSize: 19, lineHeight: 1.35, overflowWrap: 'anywhere' }}
                     >
-                      {activeDevice.device_model?.brand} {activeDevice.device_model?.model_name} (
-                      {activeDevice.device_model?.storage_capacity})
+                      {formatDeviceModelName(
+                        activeDevice.device_model?.brand,
+                        activeDevice.device_model?.model_name,
+                      )}{' '}
+                      ({activeDevice.device_model?.storage_capacity})
                     </Typography.Title>
 
                     <Typography.Text style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
