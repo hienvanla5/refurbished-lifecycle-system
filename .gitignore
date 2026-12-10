@@ -6,6 +6,7 @@ venv/
 .venv/
 .pytest_cache/
 .ruff_cache/
+.locust-out/
 .coverage
 htmlcov/
 .env

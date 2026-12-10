@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     DATABASE_URL: str = (
         "postgresql+psycopg2://admin:adminpassword@localhost:5432/device_lifecycle_db"
     )
+    DB_POOL_SIZE: int = Field(default=20, ge=1, le=100)
+    DB_MAX_OVERFLOW: int = Field(default=20, ge=0, le=100)
+    DB_POOL_TIMEOUT: int = Field(default=30, ge=1, le=300)
+    DB_POOL_RECYCLE: int = Field(default=1800, ge=60, le=86400)
 
     JWT_SECRET_KEY: str = Field(
         default="change-me-generate-a-random-64-char-hex-secret",
