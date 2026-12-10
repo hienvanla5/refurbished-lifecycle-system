@@ -313,6 +313,9 @@ class GeminiKeepAliveLLMClient(BaseLLMClient):
             conn = self._ensure_conn(remaining)
             try:
                 conn.request("POST", full_path, body=body, headers=headers)
+                read_remaining = deadline.require_remaining(self.provider)
+                if conn.sock is not None:
+                    conn.sock.settimeout(max(MIN_REMAINING_BUDGET_SECONDS, read_remaining))
                 resp = conn.getresponse()
                 raw = resp.read().decode("utf-8", errors="replace")
                 if resp.status >= 400:
