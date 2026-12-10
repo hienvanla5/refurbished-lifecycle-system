@@ -10,7 +10,9 @@
 | [`01-chuong-4-trien-khai-va-thu-nghiem.md`](01-chuong-4-trien-khai-va-thu-nghiem.md) | `BE-037`, `WEB-023`, `AND-021` | **CHƯƠNG 4:** Mục `4.1` (4.1.1–4.1.3), Mục `4.2` (4.2.1–4.2.5), Mục `4.3` (4.3.1–4.3.3 & **Bảng 4.1**) | Hoàn tất (Phase 10.2) |
 | [`02-muc-4-4-huong-dan-cai-dat-va-van-hanh.md`](02-muc-4-4-huong-dan-cai-dat-va-van-hanh.md) | `BE-037`, `WEB-023`, `AND-021` | **Mục 4.4:** Hướng dẫn triển khai Docker Compose (`4.4.1`), Cài `.apk` & cấp quyền Camera (`4.4.2`), Hướng dẫn sử dụng 4 vai trò (`4.4.3`) | Hoàn tất (Phase 10.2) |
 | [`03-ket-luan-va-huong-phat-trien.md`](03-ket-luan-va-huong-phat-trien.md) | `BE-037` | **KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN:** Kết quả đạt được (`1`), Hạn chế (`2`), Hướng phát triển tiếp theo (`3`) | Hoàn tất (Phase 10.2) |
-| `04-muc-4-2-6-ai-slide-va-demo.md` *(Phase 10.3)* | `AI-014` | **Mục 4.2.6** (AI Chatbot), Slide bảo vệ ĐATN, Kịch bản diễn tập Demo E2E & Q&A hội đồng | Dự kiến Phase 10.3 |
+| [`04-muc-4-2-6-ai-chatbot.md`](04-muc-4-2-6-ai-chatbot.md) | `AI-014` | **Mục 4.2.6:** Hoạt động thực tế AI Chatbot (`12+3` ca đánh giá, `0%` bịa mã, Fallback `5s`, `Hình 4.23`–`4.25`) | Hoàn tất (Phase 10.3) |
+| [`05-kich-ban-demo-va-qa-bao-ve.md`](05-kich-ban-demo-va-qa-bao-ve.md) | `AI-014` | **Kịch bản Diễn tập Demo E2E 10 phút**, Plan B sự cố & **15 Câu hỏi Q&A Phản biện Hội đồng** | Hoàn tất (Phase 10.3) |
+| [`RefurbCheck_Slide_Bao_Ve_DATN.pptx`](RefurbCheck_Slide_Bao_Ve_DATN.pptx) | `AI-014` | **Bộ 14 Slide trình chiếu bảo vệ ĐATN (16:9)** tích hợp ảnh thực tế Chương 4 & ghi chú thuyết trình (Speaker Notes) | Hoàn tất (Phase 10.3) |
 
 ---
 
@@ -40,9 +42,9 @@
 | **Hình 4.20** | `4.2.5` | Bố cục Responsive trên màn hình hẹp `360px` không tràn ngang, ưu tiên đầu trang Pin – Thay linh kiện – Điểm/Hạng | [`../evidence/week9/fig_4_2_5_public_trace_mobile_360.png`](../evidence/week9/fig_4_2_5_public_trace_mobile_360.png) |
 | **Hình 4.21** | `4.2.5` | Hiển thị Trang tra cứu công khai `/trace/:qrCode` trên màn hình máy tính (`1280px`) hoàn toàn không lộ PII | [`../evidence/week9/fig_4_2_5_public_trace_desktop_1280.png`](../evidence/week9/fig_4_2_5_public_trace_desktop_1280.png) |
 | **Hình 4.22** | `4.2.5` | Màn hình thông báo `404` thân thiện khi khách hàng quét mã QR không hợp lệ hoặc không tồn tại | [`../evidence/week9/fig_4_2_5_public_trace_404.png`](../evidence/week9/fig_4_2_5_public_trace_404.png) |
-| **Hình 4.23** | `4.2.6` | *(Phase 10.3)* Tổng hợp kết quả đánh giá AI Chatbot 12 kịch bản phần cứng (`0%` bịa mã) và biểu đồ độ trễ `< 5,0s` | [`../evidence/week9/fig_4_2_6_ai_eval_summary_latency.png`](../evidence/week9/fig_4_2_6_ai_eval_summary_latency.png) |
-| **Hình 4.24** | `4.2.6` | *(Phase 10.3)* Minh họa hội thoại chẩn đoán thực tế với ca còn hàng và ca hết hàng (`stock_quantity = 0`) | [`../evidence/week9/fig_4_2_6_ai_dialogue_normal_and_oos.png`](../evidence/week9/fig_4_2_6_ai_dialogue_normal_and_oos.png) |
-| **Hình 4.25** | `4.2.6` | *(Phase 10.3)* Minh chứng ép lỗi Timeout `> 5,0s`, HTTP `503` và HTTP `429` kích hoạt chế độ Fallback kho linh kiện | [`../evidence/week9/fig_4_2_6_ai_fallback_5s_evidence.png`](../evidence/week9/fig_4_2_6_ai_fallback_5s_evidence.png) |
+| **Hình 4.23** | `4.2.6` | Tổng hợp kết quả đánh giá AI Chatbot 12 kịch bản phần cứng (`0%` bịa mã) và biểu đồ độ trễ `< 5,0s` | [`../evidence/week9/fig_4_2_6_ai_eval_summary_latency.png`](../evidence/week9/fig_4_2_6_ai_eval_summary_latency.png) |
+| **Hình 4.24** | `4.2.6` | Minh họa hội thoại chẩn đoán thực tế với ca còn hàng và ca hết hàng (`stock_quantity = 0`) | [`../evidence/week9/fig_4_2_6_ai_dialogue_normal_and_oos.png`](../evidence/week9/fig_4_2_6_ai_dialogue_normal_and_oos.png) |
+| **Hình 4.25** | `4.2.6` | Minh chứng ép lỗi Timeout `> 5,0s`, HTTP `503` và HTTP `429` kích hoạt chế độ Fallback kho linh kiện | [`../evidence/week9/fig_4_2_6_ai_fallback_5s_evidence.png`](../evidence/week9/fig_4_2_6_ai_fallback_5s_evidence.png) |
 | **Hình 4.26** | `4.3.3` | Bảng tổng hợp kết quả kiểm thử tải Locust 50 người dùng đồng thời (`5.897` requests, `0%` lỗi, `p95 = 120 ms`) | [`../evidence/week9/fig_4_3_3_locust_summary.png`](../evidence/week9/fig_4_3_3_locust_summary.png) |
 | **Hình 4.27** | `4.3.3` | Biểu đồ biến thiên thông lượng (`req/s`) và độ trễ (`p50`/`p95`) trong phiên kiểm thử tải 45 giây | [`../evidence/week9/fig_4_3_3_locust_charts.png`](../evidence/week9/fig_4_3_3_locust_charts.png) |
 | **Hình 4.28** | `4.3.3` | Biểu đồ hiệu năng đo trên thiết bị vật lý Xiaomi Android 16 (ML Kit Barcode/OCR `< 1,0s`, Release R8 & Room DB) | [`../evidence/week9/fig_4_3_3_android_scan_offline_metrics.png`](../evidence/week9/fig_4_3_3_android_scan_offline_metrics.png) |
