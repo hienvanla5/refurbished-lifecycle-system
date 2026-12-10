@@ -178,7 +178,7 @@ Kết quả kiểm thử tự động đa trình duyệt (Chromium & Microsoft E
 
 ### 4.2.6. Hoạt động thực tế của AI Chatbot
 
-*(Phần phân tích chi tiết kiến trúc Function Calling 2 lượt với `gemini-3.5-flash-lite`, trích lục hội thoại thực tế 12 ca lỗi phần cứng `0%` bịa mã / `5/5` cảnh báo `stock = 0` / độ trễ trung bình `1.922,7 ms < 5.000 ms`, minh chứng ép lỗi Fallback `> 5,0s` / `HTTP 503` / `HTTP 429` và 3 hình minh họa `Hình 4.23`–`Hình 4.25` được biên soạn chuyên biệt tại **Phase 10.3 — `AI-014`** từ nguồn `docs/evidence/week9/ai_evaluation_report.md`.)*
+Nội dung đầy đủ Mục **4.2.6** (4 lớp chống suy diễn & Fallback `5,0s`, Bảng `4.2a`–`4.2c` tổng hợp `12/12` ca sống `gemini-3.5-flash-lite` + `3/3` ca ép Fallback, trích lục hội thoại thực tế và 3 hình minh chứng `Hình 4.23`–`Hình 4.25`) được biên soạn chi tiết tại tệp [`04-muc-4-2-6-ai-chatbot.md`](04-muc-4-2-6-ai-chatbot.md) để dán trực tiếp vào đúng vị trí này trong Báo cáo Word.
 
 ---
 
