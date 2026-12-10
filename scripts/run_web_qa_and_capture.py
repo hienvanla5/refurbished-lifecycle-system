@@ -26,6 +26,7 @@ import json
 import re
 import ssl
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -151,11 +152,14 @@ def _fetch_real_pii_for_device(
         ["docker", "exec", db_container, "psql", "-U", db_user, "-d", db_name, "-t", "-A", "-F", "|", "-c", sql],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
-    if proc.returncode != 0 or not proc.stdout.strip():
+    stdout_text = (proc.stdout or "").strip()
+    if proc.returncode != 0 or not stdout_text:
         return {"seller": [], "buyer": [], "imei": []}
-    cols = [c.strip() for c in proc.stdout.strip().splitlines()[-1].split("|")]
+    cols = [c.strip() for c in stdout_text.splitlines()[-1].split("|")]
     while len(cols) < 9:
         cols.append("")
     return {
@@ -789,6 +793,10 @@ def _render_markdown(result: dict[str, Any]) -> str:
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="Playwright Web E2E + Responsive QA (WEB-022).")
     parser.add_argument("--base-url", default="https://localhost")
     parser.add_argument("--evidence-dir", default="docs/evidence/week9")
