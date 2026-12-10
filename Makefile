@@ -66,7 +66,8 @@ e2e-prod:
 	$(BACKEND_PY) backend/scripts/run_e2e_table_4_1_prod.py --verify-db-triggers
 
 loadtest:
-	$(BACKEND_PY) -m locust -f backend/scripts/locustfile.py --host http://127.0.0.1:8000 --headless -u 50 -r 10 -t 45s --csv docs/evidence/week9/locust --html docs/evidence/week9/locust_report.html --only-summary
+	$(BACKEND_PY) -c "import pathlib; pathlib.Path('backend/.locust-out').mkdir(parents=True, exist_ok=True)"
+	$(BACKEND_PY) -m locust -f backend/scripts/locustfile.py --host http://127.0.0.1:8000 --headless -u 50 -r 10 -t 45s --csv backend/.locust-out/locust --html backend/.locust-out/locust_report.html --only-summary
 
 logs:
 	docker compose logs -f --tail=100

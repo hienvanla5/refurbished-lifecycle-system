@@ -157,15 +157,39 @@ def bootstrap_workload_pool(host: str) -> WorkloadPool:
 @events.test_start.add_listener
 def on_test_start(environment: Environment, **_kwargs: object) -> None:
     if not environment.host:
-        raise RuntimeError("Thiếu tham số --host (vd: --host http://127.0.0.1:8000)")
-    bootstrap_workload_pool(environment.host)
+        logger.error("Thiếu tham số --host (vd: --host http://127.0.0.1:8000)")
+        environment.process_exit_code = 1
+        if environment.runner is not None:
+            environment.runner.quit()
+        return
+    try:
+        bootstrap_workload_pool(environment.host)
+    except httpx.HTTPError as exc:
+        logger.error(
+            "Không kết nối được tới Backend API tại %s (%s). "
+            "Hãy chạy 'make up' hoặc bật uvicorn cổng 8000 trước khi chạy 'make loadtest'.",
+            environment.host,
+            exc,
+        )
+        environment.process_exit_code = 1
+        if environment.runner is not None:
+            environment.runner.quit()
+    except Exception as exc:
+        logger.error("Không thể khởi tạo tập dữ liệu tải PI 4.2: %s", exc)
+        environment.process_exit_code = 1
+        if environment.runner is not None:
+            environment.runner.quit()
 
 
 @events.quitting.add_listener
 def on_quitting(environment: Environment, **_kwargs: object) -> None:
     """Tự động nghiệm thu ngưỡng NFR-01: p95 < 200ms và fail_ratio <= 0%."""
+    if not POOL.initialized:
+        environment.process_exit_code = 1
+        return
     stats = environment.stats.total
     if stats.num_requests == 0:
+        environment.process_exit_code = 1
         return
     p95_ms = float(stats.get_response_time_percentile(0.95) or 0.0)
     fail_ratio = float(stats.fail_ratio)
@@ -197,6 +221,10 @@ class BaseApiLoadUser(FastHttpUser):
     abstract = True
     insecure = True
     wait_time = between(0.15, 0.45)
+
+    def on_start(self) -> None:
+        if not POOL.initialized:
+            self.stop(force=True)
 
 
 class PublicQrCustomerUser(BaseApiLoadUser):
