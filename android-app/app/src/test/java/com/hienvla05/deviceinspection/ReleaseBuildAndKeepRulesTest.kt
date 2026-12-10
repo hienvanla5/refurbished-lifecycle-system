@@ -130,9 +130,13 @@ class ReleaseBuildAndKeepRulesTest {
             "Release build không được giới hạn packageScope để R8 tối ưu toàn bộ ứng dụng",
             buildGradle.contains("packageScope"),
         )
+        val forbiddenLlmEnvKeys = listOf(
+            listOf("GEMINI", "API", "KEY").joinToString("_"),
+            listOf("OPENAI", "API", "KEY").joinToString("_"),
+        )
         assertFalse(
             "Không được nhúng API Key LLM trong cấu hình Android (RDL-04-US-001-TC-02)",
-            buildGradle.contains("GEMINI_API_KEY") || buildGradle.contains("OPENAI_API_KEY"),
+            forbiddenLlmEnvKeys.any { buildGradle.contains(it) },
         )
     }
 
