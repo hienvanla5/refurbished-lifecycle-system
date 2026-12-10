@@ -13,7 +13,7 @@ NPM := npm
 GRADLE := ./android-app/gradlew -p android-app
 endif
 
-.PHONY: help up-db up down ssl-cert up-prod down-prod db-seed-prod e2e-prod logs sync-wbs db-migrate db-seed db-seed-full export-openapi validate-specs validate test-be test-web test-android build-android-release adb-reverse android-net check
+.PHONY: help up-db up down ssl-cert up-prod down-prod db-seed-prod e2e-prod loadtest logs sync-wbs db-migrate db-seed db-seed-full export-openapi validate-specs validate test-be test-web test-android build-android-release adb-reverse android-net check
 
 help:
 	@echo Targets:
@@ -25,6 +25,7 @@ help:
 	@echo   make down-prod       - Stop production stack (docker-compose.prod.yml)
 	@echo   make db-seed-prod    - Seed PI 4.2 sample data inside production backend container
 	@echo   make e2e-prod        - Run 6 Table 4.1 E2E scenarios against production Nginx HTTPS stack
+	@echo   make loadtest        - Run Locust 50 concurrent users load test against http://127.0.0.1:8000
 	@echo   make sync-wbs        - Sync WBS Excel workbook into docs/wbs/*.md
 	@echo   make export-openapi  - Export docs/specs/openapi.json from FastAPI
 	@echo   make validate-specs  - Validate docs/specs/*.json and WBS markdown files
@@ -63,6 +64,9 @@ db-seed-prod:
 
 e2e-prod:
 	$(BACKEND_PY) backend/scripts/run_e2e_table_4_1_prod.py --verify-db-triggers
+
+loadtest:
+	$(BACKEND_PY) -m locust -f backend/scripts/locustfile.py --host http://127.0.0.1:8000 --headless -u 50 -r 10 -t 45s --csv docs/evidence/week9/locust --html docs/evidence/week9/locust_report.html --only-summary
 
 logs:
 	docker compose logs -f --tail=100
