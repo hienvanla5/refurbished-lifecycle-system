@@ -1,0 +1,84 @@
+{
+  "task_id": "AND-020",
+  "story_id": "RDL-10-US-004",
+  "verified_at": "2026-12-10T19:28:31+07:00",
+  "apk_path": "android-app/app/build/outputs/apk/release/app-release.apk",
+  "overall_passed": true,
+  "signature": {
+    "tool": "C:\\Users\\Lenovo\\AppData\\Local\\Android\\Sdk\\build-tools\\36.0.0\\apksigner.bat",
+    "verified": true,
+    "v1_scheme": false,
+    "v2_scheme": true,
+    "v3_scheme": true,
+    "signer_dn": "CN=RefurbCheck Release, OU=Refurbished Device Lifecycle, O=ICTU DATN, L=Thai Nguyen, ST=Thai Nguyen, C=VN",
+    "cert_sha256": "c4c21ed50a5a665605c7e9c11ab68105f9a4d39d4b339337bcc17e72be349d60",
+    "key_algorithm": "RSA",
+    "key_size_bits": 2048,
+    "is_debug_certificate": false,
+    "passed": true
+  },
+  "zipalign": {
+    "tool": "C:\\Users\\Lenovo\\AppData\\Local\\Android\\Sdk\\build-tools\\36.0.0\\zipalign.exe",
+    "page_aligned_4_bytes": true,
+    "passed": true
+  },
+  "binary": {
+    "package_name": "com.hienvla05.deviceinspection",
+    "version_code": 1,
+    "version_name": "1.0",
+    "min_sdk": 26,
+    "target_sdk": 37,
+    "debuggable": false,
+    "size_bytes": 67123526,
+    "size_mb": 64.01,
+    "apk_sha256": "a33186e35ef8e4b9f2fdaeaf0f8cc3c8473bae8c0911f12b70dc1520bce9954d",
+    "dex_files": [
+      "classes.dex"
+    ],
+    "dex_count": 1,
+    "native_abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ],
+    "native_so_count": 24,
+    "permissions": [
+      "android.permission.ACCESS_NETWORK_STATE",
+      "android.permission.CAMERA",
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.INTERNET",
+      "android.permission.RECEIVE_BOOT_COMPLETED",
+      "android.permission.WAKE_LOCK",
+      "com.hienvla05.deviceinspection.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    ],
+    "forbidden_storage_permissions": [],
+    "passed": true
+  },
+  "r8": {
+    "mapping_exists": true,
+    "seeds_exists": true,
+    "obfuscated_ui_classes": 285,
+    "preserved_critical_symbols": {
+      "InspectionApiService": true,
+      "RefurbCheckDatabase_Impl": true,
+      "InspectionSyncWorker": true,
+      "LoginTokenPayloadDto": true
+    },
+    "passed": true
+  },
+  "device_install": {
+    "executed": true,
+    "device": "Xiaomi 24069RA21C (Android 16 / API 36)",
+    "sdk_int": 36,
+    "clean_install_passed": true,
+    "package_flags": "HAS_CODE ALLOW_CLEAR_USER_DATA",
+    "non_debuggable": true,
+    "allow_backup_false": true,
+    "apk_signing_version_on_device": 3,
+    "camera_granted_via_adb": false,
+    "cold_start_ms": 284,
+    "logcat_fatal_count": 0,
+    "passed": true
+  }
+}

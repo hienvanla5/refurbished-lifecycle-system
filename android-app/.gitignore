@@ -14,5 +14,7 @@
 .cxx
 local.properties
 keystore.properties
+!keystore.properties.example
 *.jks
 *.keystore
+*.p12

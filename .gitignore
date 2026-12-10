@@ -45,7 +45,9 @@ captures/
 *.aab
 *.jks
 *.keystore
+*.p12
 keystore.properties
+!keystore.properties.example
 
 # Office / OS / IDE / Agent Temp Files
 ~$*

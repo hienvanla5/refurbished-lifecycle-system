@@ -314,4 +314,33 @@ class ReleaseBuildAndKeepRulesTest {
         assertTrue(InspectionApiService::class.java.declaredMethods.any { it.name == "submitInspection" })
         assertTrue(InspectionApiService::class.java.declaredMethods.any { it.name == "diagnoseWithAi" })
     }
+
+    @Test
+    fun test_and_020_release_signing_template_gitignore_and_v2_v3_signing_config() {
+        val appDir = resolveAppModuleDir()
+        val androidRoot = appDir.parentFile ?: error("Không tìm thấy thư mục android-app")
+
+        val templateFile = File(androidRoot, "keystore.properties.example")
+        assertTrue("Thiếu tệp mẫu android-app/keystore.properties.example", templateFile.isFile)
+        val templateText = templateFile.readText()
+        assertTrue(templateText.contains("storeFile="))
+        assertTrue(templateText.contains("storePassword="))
+        assertTrue(templateText.contains("keyAlias="))
+        assertTrue(templateText.contains("keyPassword="))
+
+        val gitignoreText = File(androidRoot, ".gitignore").readText()
+        assertTrue(gitignoreText.contains("keystore.properties"))
+        assertTrue(gitignoreText.contains("*.jks"))
+        assertTrue(gitignoreText.contains("*.keystore"))
+        assertTrue(gitignoreText.contains("*.p12"))
+
+        val buildGradle = File(appDir, "build.gradle.kts").readText()
+        assertTrue(buildGradle.contains("enableV2Signing = true"))
+        assertTrue(buildGradle.contains("enableV3Signing = true"))
+        assertTrue(buildGradle.contains("keystore.properties"))
+        assertFalse(
+            "Không được ghi cứng mật khẩu debug keystore trong build.gradle.kts",
+            buildGradle.contains("androiddebugkey"),
+        )
+    }
 }
