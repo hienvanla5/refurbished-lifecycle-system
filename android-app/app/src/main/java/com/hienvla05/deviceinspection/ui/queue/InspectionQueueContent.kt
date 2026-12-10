@@ -272,7 +272,7 @@ fun InspectionQueueContent(
                             }
                         }
 
-                        if (uiState.errorMessage != null) {
+                        if (uiState.errorMessage != null && !isOfflineSession) {
                             item(key = "queue_inline_error") {
                                 Surface(
                                     color = MaterialTheme.colorScheme.errorContainer,
@@ -705,7 +705,7 @@ private fun OfflineDraftsCardSection(
                         text = "Phiếu đang lưu trên máy (${drafts.size})",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -768,27 +768,14 @@ private fun OfflineDraftsCardSection(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.Top,
                         ) {
-                            Column(
+                            Text(
+                                text = draft.modelHeadline,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = draft.modelHeadline,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "IMEI: ${draft.imei1} · ${draft.assessedCount}/${draft.totalCount} mục",
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontFamily = FontFamily.Monospace,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                            )
                             Spacer(modifier = Modifier.width(8.dp))
                             Surface(
                                 color = badgeBg,
@@ -803,6 +790,16 @@ private fun OfflineDraftsCardSection(
                                 )
                             }
                         }
+
+                        Text(
+                            text = "IMEI: ${draft.imei1} · ${draft.assessedCount}/${draft.totalCount} mục",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = FontFamily.Monospace,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
 
                         if (!draft.syncErrorMessage.isNullOrBlank() && draft.syncStatus == DraftSyncStatus.SYNC_FAILED) {
                             Text(
