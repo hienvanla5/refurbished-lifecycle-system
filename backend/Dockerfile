@@ -13,6 +13,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY alembic.ini pyproject.toml .env.example ./
 COPY alembic ./alembic
 COPY app ./app
+COPY scripts ./scripts
 
 RUN groupadd --gid 1000 appuser \
     && useradd --uid 1000 --gid 1000 --create-home --shell /bin/sh appuser \

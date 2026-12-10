@@ -13,7 +13,7 @@ NPM := npm
 GRADLE := ./android-app/gradlew -p android-app
 endif
 
-.PHONY: help up-db up down ssl-cert up-prod down-prod logs sync-wbs db-migrate db-seed db-seed-full export-openapi validate-specs validate test-be test-web test-android build-android-release adb-reverse android-net check
+.PHONY: help up-db up down ssl-cert up-prod down-prod db-seed-prod e2e-prod logs sync-wbs db-migrate db-seed db-seed-full export-openapi validate-specs validate test-be test-web test-android build-android-release adb-reverse android-net check
 
 help:
 	@echo Targets:
@@ -23,6 +23,8 @@ help:
 	@echo   make ssl-cert        - Generate local self-signed SSL cert in nginx/certs/ (BE-034)
 	@echo   make up-prod         - Build and start production stack (db + backend-api + nginx HTTPS)
 	@echo   make down-prod       - Stop production stack (docker-compose.prod.yml)
+	@echo   make db-seed-prod    - Seed PI 4.2 sample data inside production backend container
+	@echo   make e2e-prod        - Run 6 Table 4.1 E2E scenarios against production Nginx HTTPS stack
 	@echo   make sync-wbs        - Sync WBS Excel workbook into docs/wbs/*.md
 	@echo   make export-openapi  - Export docs/specs/openapi.json from FastAPI
 	@echo   make validate-specs  - Validate docs/specs/*.json and WBS markdown files
@@ -55,6 +57,12 @@ up-prod: ssl-cert
 
 down-prod:
 	docker compose -f docker-compose.prod.yml down
+
+db-seed-prod:
+	docker compose -f docker-compose.prod.yml exec backend-api python scripts/seed_sample_data.py
+
+e2e-prod:
+	$(BACKEND_PY) backend/scripts/run_e2e_table_4_1_prod.py --verify-db-triggers
 
 logs:
 	docker compose logs -f --tail=100
