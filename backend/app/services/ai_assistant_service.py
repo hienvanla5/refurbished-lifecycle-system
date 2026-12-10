@@ -224,11 +224,7 @@ def resolve_target_categories(
     symptom_categories = infer_categories_from_symptom(payload.symptom)
 
     if payload.preferred_category is not None:
-        resolved: list[AIPartCategory] = [payload.preferred_category]
-        for cat in symptom_categories:
-            if cat not in resolved:
-                resolved.append(cat)
-        return resolved
+        return [payload.preferred_category]
 
     if payload.focus_criteria_id:
         resolved = list(_infer_categories_from_criteria(context, payload.focus_criteria_id))
@@ -525,6 +521,19 @@ class AIAssistantService:
                     timeout_seconds=None if allow_extended_timeout else effective_timeout,
                 )
             )
+            # Khóa deadline tổng không vượt ngưỡng timeout riêng của client được tiêm vào
+            client_timeout = getattr(client, "timeout_seconds", None)
+            if isinstance(client_timeout, (int, float)) and client_timeout < effective_timeout:
+                effective_timeout = float(client_timeout)
+                client_ceiling = getattr(
+                    client,
+                    "max_allowed_timeout_seconds",
+                    max_timeout_ceiling,
+                )
+                deadline = MonotonicDeadline(
+                    effective_timeout,
+                    max_timeout_seconds=float(client_ceiling),
+                )
 
             with client:
                 messages: list[LLMMessage] = [LLMMessage(role="user", text=user_text)]

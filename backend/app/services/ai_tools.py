@@ -27,8 +27,8 @@ _VALID_AI_CATEGORIES: frozenset[str] = frozenset(AI_PART_CATEGORIES)
 # hoặc mã 2 đoạn bắt đầu bằng tiền tố linh kiện chuẩn (tránh bắt nhầm BM-02, Wi-Fi, USB-C).
 _PART_CODE_PATTERN = re.compile(
     r"\b(?:"
-    r"[A-Z]{2,6}-[A-Z0-9]{2,10}(?:-[A-Z0-9]{1,8})+"
-    r"|(?:BAT|PIN|SCR|LCD|OLED|CAM|IC|CHG|SPK|MIC|PART)-[A-Z0-9]{2,10}"
+    r"[A-Z]{2,6}-[A-Z0-9]{2,16}(?:-[A-Z0-9]{1,10})+"
+    r"|(?:BAT|PIN|SCR|LCD|OLED|CAM|IC|CHG|SPK|MIC|PART)-[A-Z0-9]{2,16}"
     r")\b"
 )
 

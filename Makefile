@@ -13,7 +13,7 @@ NPM := npm
 GRADLE := ./android-app/gradlew -p android-app
 endif
 
-.PHONY: help up-db up down ssl-cert up-prod down-prod db-seed-prod e2e-prod loadtest logs sync-wbs db-migrate db-seed db-seed-full export-openapi validate-specs validate test-be test-web test-android build-android-release adb-reverse android-net check
+.PHONY: help up-db up down ssl-cert up-prod down-prod db-seed-prod e2e-prod loadtest eval-ai logs sync-wbs db-migrate db-seed db-seed-full export-openapi validate-specs validate test-be test-web test-android build-android-release adb-reverse android-net check
 
 help:
 	@echo Targets:
@@ -26,6 +26,7 @@ help:
 	@echo   make db-seed-prod    - Seed PI 4.2 sample data inside production backend container
 	@echo   make e2e-prod        - Run 6 Table 4.1 E2E scenarios against production Nginx HTTPS stack
 	@echo   make loadtest        - Run Locust 50 concurrent users load test against http://127.0.0.1:8000
+	@echo   make eval-ai         - Run live 12+3 AI evaluation & 5s Fallback suite (AI-012/AI-013)
 	@echo   make sync-wbs        - Sync WBS Excel workbook into docs/wbs/*.md
 	@echo   make export-openapi  - Export docs/specs/openapi.json from FastAPI
 	@echo   make validate-specs  - Validate docs/specs/*.json and WBS markdown files
@@ -68,6 +69,9 @@ e2e-prod:
 loadtest:
 	$(BACKEND_PY) -c "import pathlib; pathlib.Path('backend/.locust-out').mkdir(parents=True, exist_ok=True)"
 	$(BACKEND_PY) -m locust -f backend/scripts/locustfile.py --host http://127.0.0.1:8000 --headless -u 50 -r 10 -t 45s --csv backend/.locust-out/locust --html backend/.locust-out/locust_report.html --only-summary
+
+eval-ai:
+	$(BACKEND_PY) backend/scripts/evaluate_ai_assistant.py --mode live --provider gemini --model gemini-3.5-flash-lite --timeout 5.0 --pacing 7.2
 
 logs:
 	docker compose logs -f --tail=100
