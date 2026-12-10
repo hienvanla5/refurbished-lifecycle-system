@@ -44,6 +44,7 @@ import {
   WARRANTY_TICKET_STATUS_META,
   formatDateTimeVi,
   formatDateVi,
+  formatDeviceModelName,
   formatSpecsEntries,
   formatVnd,
   getPartCategoryMeta,
@@ -358,7 +359,10 @@ export function PublicTracePage() {
     return () => window.clearTimeout(timer);
   }, [defaultExpandedGroups, passport?.qr_code, criteriaFilter]);
 
-  const specsEntries = useMemo(() => formatSpecsEntries(rawSpecsJson), [rawSpecsJson]);
+  const specsEntries = useMemo(
+    () => formatSpecsEntries(rawSpecsJson, { excludeKeys: ['storage', 'device_type'] }),
+    [rawSpecsJson],
+  );
   const batteryCapacitySpec = useMemo(
     () => specsEntries.find((spec) => spec.key === 'battery_design_mah') || null,
     [specsEntries],
@@ -691,7 +695,10 @@ export function PublicTracePage() {
                     overflowWrap: 'anywhere',
                   }}
                 >
-                  {passport.device_info.brand} {passport.device_info.model_name}
+                  {formatDeviceModelName(
+                    passport.device_info.brand,
+                    passport.device_info.model_name,
+                  )}
                 </Typography.Title>
                 <div style={{ fontSize: 14, color: '#475569', marginTop: 4, overflowWrap: 'anywhere' }}>
                   {passport.device_info.storage_capacity}

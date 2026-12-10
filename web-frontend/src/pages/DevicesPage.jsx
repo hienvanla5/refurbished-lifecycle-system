@@ -40,6 +40,7 @@ import {
   DEVICE_STATUS_ORDER,
   OVERALL_GRADE_META,
   formatDateTimeVi,
+  formatDeviceModelName,
   formatVnd,
   humanizeApiMessage,
   normalizeScannerValue,
@@ -541,8 +542,11 @@ export function DevicesPage() {
                   overflowWrap: 'anywhere',
                 }}
               >
-                {record.device_model?.brand} {record.device_model?.model_name} (
-                {record.device_model?.storage_capacity})
+                {formatDeviceModelName(
+                  record.device_model?.brand,
+                  record.device_model?.model_name,
+                )}{' '}
+                ({record.device_model?.storage_capacity})
               </Link>
               <div
                 style={{
@@ -1208,8 +1212,11 @@ export function DevicesPage() {
                               lineHeight: 1.35,
                             }}
                           >
-                            {record.device_model?.brand} {record.device_model?.model_name} (
-                            {record.device_model?.storage_capacity})
+                            {formatDeviceModelName(
+                              record.device_model?.brand,
+                              record.device_model?.model_name,
+                            )}{' '}
+                            ({record.device_model?.storage_capacity})
                           </div>
                           <span className="mono-nowrap" style={{ fontWeight: 600, fontSize: 12.5, color: '#0F766E' }}>
                             {record.receipt_code}

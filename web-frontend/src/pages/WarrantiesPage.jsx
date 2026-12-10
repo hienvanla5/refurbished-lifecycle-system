@@ -56,6 +56,7 @@ import {
   WARRANTY_TICKET_STATUS_ORDER,
   formatDateTimeVi,
   formatDateVi,
+  formatDeviceModelName,
   formatVnd,
   humanizeApiMessage,
   normalizeScannerValue,
@@ -550,7 +551,9 @@ export function WarrantiesPage() {
           return (
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 600, color: '#0F172A' }}>
-                {[model.brand, model.model_name, model.storage_capacity].filter(Boolean).join(' ')}
+                {[formatDeviceModelName(model.brand, model.model_name), model.storage_capacity]
+                  .filter(Boolean)
+                  .join(' ')}
               </div>
               <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
                 <span className="mono-nowrap">{rec.imei_1}</span> · {rec.buyer?.full_name} (
@@ -630,7 +633,10 @@ export function WarrantiesPage() {
     const data = effectiveLookup.data;
     const invoice = data?.sales_invoice || null;
     const model = data?.device_model || {};
-    const deviceTitle = [model.brand, model.model_name, model.storage_capacity]
+    const deviceTitle = [
+      formatDeviceModelName(model.brand, model.model_name),
+      model.storage_capacity,
+    ]
       .filter(Boolean)
       .join(' ');
     const canUploadIntake = user?.role === 'SALESPERSON';
@@ -1185,7 +1191,10 @@ export function WarrantiesPage() {
                           <WarrantyStatusPill status={rec.ticket_status} size="sm" />
                         </div>
                         <div style={{ fontWeight: 600, color: '#0F172A' }}>
-                          {[model.brand, model.model_name, model.storage_capacity]
+                          {[
+                            formatDeviceModelName(model.brand, model.model_name),
+                            model.storage_capacity,
+                          ]
                             .filter(Boolean)
                             .join(' ')}
                         </div>

@@ -57,6 +57,7 @@ import {
   PAYMENT_METHOD_META,
   WARRANTY_TICKET_STATUS_META,
   formatDateTimeVi,
+  formatDeviceModelName,
   formatSpecsEntries,
   formatVnd,
   humanizeApiMessage,
@@ -498,7 +499,7 @@ export function DeviceDetailPage() {
   }, [rawTimeline]);
 
   const specsEntries = useMemo(
-    () => formatSpecsEntries(rawSpecsJson),
+    () => formatSpecsEntries(rawSpecsJson, { excludeKeys: ['storage', 'device_type'] }),
     [rawSpecsJson],
   );
 
@@ -654,7 +655,7 @@ export function DeviceDetailPage() {
     : navSections[0]?.id;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0, maxWidth: '100%' }}>
       {/* Header tổng quan + Thanh hành động chính + Dải định danh IMEI 1-click Copy */}
       <section
         aria-label="Tổng quan hồ sơ thiết bị"
@@ -678,14 +679,17 @@ export function DeviceDetailPage() {
             gap: 12,
           }}
         >
-          <div style={{ minWidth: 0, flex: '1 1 320px' }}>
+          <div style={{ minWidth: 0, flex: '1 1 240px', maxWidth: '100%' }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
               <Typography.Title
                 level={2}
                 style={{ margin: 0, fontSize: 21, lineHeight: 1.3, overflowWrap: 'anywhere' }}
               >
-                {device.device_model?.brand} {device.device_model?.model_name} (
-                {device.device_model?.storage_capacity})
+                {formatDeviceModelName(
+                  device.device_model?.brand,
+                  device.device_model?.model_name,
+                )}{' '}
+                ({device.device_model?.storage_capacity})
               </Typography.Title>
               <StatusBadge status={device.status} />
               {inspectionGradeMeta ? (
@@ -787,7 +791,16 @@ export function DeviceDetailPage() {
           </div>
 
           {/* Thanh hành động chính theo ngữ cảnh */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 8,
+              minWidth: 0,
+              maxWidth: '100%',
+            }}
+          >
             {canOpenQr ? (
               <>
                 <Button

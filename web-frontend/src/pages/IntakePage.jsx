@@ -38,6 +38,7 @@ import {
   DEVICE_TYPE_META,
   IMEI_15_REGEX,
   PHONE_NUMBER_REGEX,
+  formatDeviceModelName,
   formatVnd,
   getColorPresetsForModel,
   humanizeApiMessage,
@@ -220,7 +221,7 @@ export function IntakePage() {
         };
         return {
           value: model.model_id,
-          label: `${model.brand} ${model.model_name} (${model.storage_capacity})`,
+          label: `${formatDeviceModelName(model.brand, model.model_name)} (${model.storage_capacity})`,
           searchText: `${model.brand} ${model.model_name} ${model.storage_capacity} ${typeMeta.label}`.toLowerCase(),
           model,
           typeMeta,
@@ -848,7 +849,7 @@ export function IntakePage() {
                                 lineHeight: 1.35,
                               }}
                             >
-                              {model.brand} {model.model_name}
+                              {formatDeviceModelName(model.brand, model.model_name)}
                             </div>
                             <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                               {model.storage_capacity} · {typeMeta.label}
@@ -936,7 +937,7 @@ export function IntakePage() {
 
                 <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 8 }}>
                   {selectedModel
-                    ? `Gợi ý màu cho ${selectedModel.brand} ${selectedModel.model_name}:`
+                    ? `Gợi ý màu cho ${formatDeviceModelName(selectedModel.brand, selectedModel.model_name)}:`
                     : 'Chọn nhanh màu phổ biến (chọn dòng máy phía trên để lọc màu theo hãng):'}
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>

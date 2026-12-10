@@ -395,7 +395,7 @@ export function PartsInventoryPage() {
       render: (_, record) => {
         const catMeta = getPartCategoryMeta(record.category);
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 220, maxWidth: 340 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 185, maxWidth: 300 }}>
             <span className="mono-code" style={{ fontWeight: 700, fontSize: 13, color: '#0F766E' }}>
               {record.part_code}
             </span>
@@ -436,7 +436,7 @@ export function PartsInventoryPage() {
       title: 'Tồn kho & Cảnh báo',
       key: 'stock',
       render: (_, record) => (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, minWidth: 145 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, minWidth: 115 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <strong className="tabular-nums" style={{ fontSize: 15 }}>
               {Number(record.stock_quantity).toLocaleString('vi-VN')}
@@ -452,9 +452,9 @@ export function PartsInventoryPage() {
     {
       title: 'Dòng máy tương thích',
       key: 'compatibilities',
-      width: 245,
+      width: 205,
       render: (_, record) => (
-        <div style={{ minWidth: 195, maxWidth: 235 }}>
+        <div style={{ minWidth: 165, maxWidth: 200 }}>
           <CompatibilityTagChips
             compatibilities={record.compatibilities}
             onManage={() => setCompatModalPart(record)}
@@ -465,7 +465,7 @@ export function PartsInventoryPage() {
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 225,
+      width: 155,
       render: (_, record) => (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           <Button

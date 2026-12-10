@@ -711,28 +711,56 @@ const numberFormatterVi = new Intl.NumberFormat('vi-VN');
 
 const SPEC_KEY_LABELS = {
   ram: 'RAM',
+  storage: 'Dung lượng bộ nhớ',
   battery_design_mah: 'Pin thiết kế',
   battery_health: 'Dung lượng pin hiện tại',
   screen_size: 'Kích thước màn hình',
+  screen: 'Màn hình',
   chipset: 'Vi xử lý',
+  camera: 'Camera',
+  charging: 'Sạc nhanh',
+  connectivity: 'Kết nối',
+  weight: 'Trọng lượng',
   os: 'Hệ điều hành',
   sim_type: 'Hỗ trợ SIM',
+  sim_support: 'Hỗ trợ SIM',
+  device_type: 'Loại thiết bị',
 };
+
+/**
+ * Ghép hãng và tên dòng máy tự nhiên, tránh lặp tiền tố hãng (VD: "Xiaomi Xiaomi 13 Pro" -> "Xiaomi 13 Pro").
+ */
+export function formatDeviceModelName(brand, modelName) {
+  const b = String(brand || '').trim();
+  const m = String(modelName || '').trim();
+  if (!b) return m;
+  if (!m) return b;
+  if (m.toLowerCase().startsWith(`${b.toLowerCase()} `) || m.toLowerCase() === b.toLowerCase()) {
+    return m;
+  }
+  return `${b} ${m}`;
+}
 
 /**
  * Chuyển object thông số kỹ thuật JSON sang danh sách nhãn tiếng Việt sạch.
  */
-export function formatSpecsEntries(specsJson) {
+export function formatSpecsEntries(specsJson, { excludeKeys = [] } = {}) {
   if (!specsJson || typeof specsJson !== 'object' || Array.isArray(specsJson)) {
     return [];
   }
+  const excluded = new Set(excludeKeys);
   return Object.entries(specsJson)
-    .filter(([, val]) => val !== null && val !== undefined && String(val).trim() !== '')
+    .filter(
+      ([key, val]) =>
+        !excluded.has(key) && val !== null && val !== undefined && String(val).trim() !== '',
+    )
     .map(([key, val]) => {
       const label = SPEC_KEY_LABELS[key] || key.replace(/_/g, ' ');
       let formattedValue = String(val).trim();
       if (key === 'battery_design_mah' && Number.isFinite(Number(val))) {
         formattedValue = `${numberFormatterVi.format(Number(val))} mAh`;
+      } else if (key === 'device_type') {
+        formattedValue = DEVICE_TYPE_META[formattedValue]?.label || humanizeApiMessage(formattedValue);
       }
       return { key, label, value: formattedValue };
     });
