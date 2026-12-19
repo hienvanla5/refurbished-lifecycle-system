@@ -1,0 +1,20 @@
+# Checklist Thực chiến Triển khai AWS EC2 (Namecheap + Let's Encrypt) & Ngày Bảo vệ
+
+> Đồng bộ từ `docs/WBS Cải Tiến & Hoàn Thiện ĐATN - Refurbished Device Lifecycle & Inspection System.xlsx` (Sheet `Checklist AWS EC2 & Bảo vệ`) — Tiến độ: **0/14 mục**.
+
+| STT | Giai đoạn | Hạng mục thực hiện | Chi tiết kỹ thuật / Lệnh tham chiếu | Task | Trạng thái |
+|---:|---|---|---|---|---|
+| 1 | **A. Tên miền & AWS EC2** | Chọn mua tên miền ngắn gọn, dễ nhớ trên Namecheap (giá rẻ năm đầu) | Gợi ý đuôi .site / .xyz / .online / .me (VD: refurbcheck.site, refurbcheck.xyz, checkmay.xyz; nếu có GitHub Student Pack được tặng miễn phí .me 1 năm). | `IMP-21` | Chưa xong |
+| 2 | **A. Tên miền & AWS EC2** | Khởi tạo EC2 Ubuntu 24.04 LTS (Region ap-southeast-1 Singapore cho độ trễ thấp từ VN) | Chọn t3.small (2 GB RAM) để build & chạy thoải mái; nếu dùng Free Tier t3.micro (1 GB RAM) bắt buộc tạo 2 GB Swapfile trước khi build Docker. | `IMP-20` | Chưa xong |
+| 3 | **A. Tên miền & AWS EC2** | Cấp Elastic IP cố định & thiết lập AWS Security Group tối thiểu | Inbound chỉ mở: TCP 80 (0.0.0.0/0), TCP 443 (0.0.0.0/0), TCP 22 (My IP). Cấm mở công khai 5432 (PostgreSQL) và 8000 (FastAPI). | `IMP-20` | Chưa xong |
+| 4 | **A. Tên miền & AWS EC2** | Trỏ DNS trên Namecheap Advanced DNS về Elastic IP | Tạo A Record: Host '@' -> <Elastic_IP> (TTL 5 min); tùy chọn CNAME 'www' -> <domain>. Kiểm tra bằng nslookup <domain>. | `IMP-21` | Chưa xong |
+| 5 | **B. Docker & HTTPS thật** | Cài Docker Engine + Docker Compose v2 & clone repository về EC2 | Cài docker-ce, docker-compose-plugin; tạo swap 2 GB nếu RAM=1 GB; git clone repo về /opt/refurbcheck. | `IMP-20` | Chưa xong |
+| 6 | **B. Docker & HTTPS thật** | Tạo file .env.prod bảo mật riêng trên EC2 (không commit Git) | Sinh JWT_SECRET_KEY bằng python3 -c 'import secrets; print(secrets.token_hex(32))'; đặt POSTGRES_PASSWORD mạnh, DOMAIN_NAME, CORS_ORIGINS, PUBLIC_TRACE_BASE_URL=https://<domain>/trace, GEMINI_API_KEY. | `IMP-21` | Chưa xong |
+| 7 | **B. Docker & HTTPS thật** | Cấp chứng chỉ SSL Let's Encrypt lần đầu & khởi chạy Production Stack | Chạy certbot certonly --webroot -w ./certbot/www -d <domain>; khởi chạy docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build. | `IMP-22` | Chưa xong |
+| 8 | **B. Docker & HTTPS thật** | Cấu hình tự gia hạn SSL & sao lưu tự động hàng đêm bằng crontab | Cron 1: certbot renew --deploy-hook 'docker compose ... exec -T nginx nginx -s reload'. Cron 2: 02:00 sáng chạy scripts/backup_prod.sh. | `IMP-22` | Chưa xong |
+| 9 | **C. Dữ liệu & APK 4G** | Migrate CSDL, nạp dữ liệu kiểm thử & đổi mật khẩu Production an toàn | Chạy alembic upgrade head; nạp dữ liệu PI 4.2 (hoặc --criteria-only); đổi mật khẩu Admin/nhân viên demo tránh dùng mật khẩu công khai yếu. | `IMP-23` | Chưa xong |
+| 10 | **C. Dữ liệu & APK 4G** | Chạy kiểm thử khói & 6/6 kịch bản E2E trực tiếp qua https://<domain> | Kiểm tra khóa xanh HTTPS, 6 Security Headers, Rate Limit 429, 0 PII trên /api/v1/public/trace/<qr>, AI live < 5s. | `IMP-23` | Chưa xong |
+| 11 | **C. Dữ liệu & APK 4G** | Build & ký số app-release.apk trỏ trực tiếp https://<domain>/ | Chạy make build-android-release API_BASE_URL=https://<domain>/ && make verify-android-release; cài sạch APK lên điện thoại thật test hoàn toàn bằng 4G. | `IMP-24` | Chưa xong |
+| 12 | **C. Dữ liệu & APK 4G** | In thử 2–3 tem QR giấy dán lên điện thoại mẫu & test quét 4G | Dùng điện thoại thứ 2 (bật 4G, không đăng nhập) mở camera quét tem QR giấy → xác nhận mở thẳng trang Hộ chiếu Sản phẩm Số trong < 1s, không cảnh báo SSL. | `IMP-24` | Chưa xong |
+| 13 | **D. Chuẩn bị Bảo vệ** | Chuẩn bị sẵn Plan B: cụm Docker https://localhost chạy mượt trên laptop | Phòng trường hợp hội trường bảo vệ mất mạng Internet, có thể chuyển sang demo cục bộ trong < 30 giây. | `IMP-25` | Chưa xong |
+| 14 | **D. Chuẩn bị Bảo vệ** | Chốt đồng bộ 100% giữa Sản phẩm EC2 ↔ Slide 14 trang ↔ Báo cáo .docx (74 lõi / 91 tổng) | Cập nhật tên miền/ảnh xác nhận HTTPS, kiểm tra 0 sai lệch CLO/UC/Rate Limit/toán 88->96, kẹp bản scan đề cương H01 có chữ ký vào Phụ lục 2. | `IMP-26, IMP-27` | Chưa xong |

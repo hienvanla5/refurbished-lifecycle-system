@@ -1,15 +1,16 @@
 # Cursor Project Rules — Thin Entry Pointer
 
-All project rules, Single Source of Truth paths (`docs/specs/*`, `docs/wbs/*`), Red Lines (`BR-01..06`, `TR-01..10`), Git branch discipline, and UI/UX standards are centrally maintained in `AGENTS.md` (do not duplicate rules here).
+All project rules, Single Source of Truth paths (`docs/H01*.docx`, `docs/WBS Cải Tiến*.xlsx`, `docs/specs/*`, `docs/wbs/*`), 10 Red Lines (`BR-01..06`, `TR-01..10`, H01 scope freeze, Production EC2 guardrails), Git branch discipline, and UI/UX standards are centrally maintained in `AGENTS.md` (do not duplicate rules here).
 
 Before switching Git branches or modifying any code, always read and obey in order:
 1. Root constitution: `AGENTS.md`
 2. Live progress & paused branch check (read BEFORE `git checkout`): `docs/STATE.md`
-3. Scoped module rules by directory:
+3. Active Improvement WBS (`Stage 0..6`, `IMP-00..27`): `docs/wbs/improvement/tasks-improvement.md` (or `docs/WBS Cải Tiến*.xlsx`)
+4. Scoped module rules by directory:
    - `backend/**` -> `backend/AGENTS.md`
    - `web-frontend/**` -> `web-frontend/AGENTS.md`
    - `android-app/**` -> `android-app/AGENTS.md`
-4. Workspace skills / workflows:
+5. Workspace skills / workflows:
    - `.agents/skills/implement-task/SKILL.md`
    - `.agents/skills/write-ac-tests/SKILL.md`
    - `.agents/skills/review-guardrails/SKILL.md`
