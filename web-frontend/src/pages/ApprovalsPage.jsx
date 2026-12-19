@@ -23,13 +23,6 @@ import { devicesApi } from '../api/devicesApi';
 import { inspectionsApi } from '../api/inspectionsApi';
 import { Gate3ApprovePartsPanel } from '../components/approvals/Gate3ApprovePartsPanel';
 import { InspectionCriteriaList } from '../components/approvals/InspectionCriteriaList';
-import {
-  APPROVALS_DEV_QUEUE_LOCKED,
-  APPROVALS_DEV_QUEUE_REFURBISHING,
-  APPROVALS_DEV_QUEUE_WAITING,
-  APPROVALS_DEV_RECORDS_BY_DEVICE_ID,
-  WORST_CASE_COMPATIBLE_PARTS,
-} from '../components/approvals/approvalsDevFixtures';
 import { LinkButton } from '../components/common/LinkButton';
 import {
   DEVICE_STATUS_META,
@@ -40,6 +33,12 @@ import {
   humanizeApiMessage,
 } from '../constants/deviceMeta';
 import { useAuth } from '../context/authContextStore';
+import { useDevFixtureModule } from '../hooks/useDevFixtureModule';
+
+const loadApprovalsDevFixtures = () =>
+  import.meta.env.DEV
+    ? import('../components/approvals/approvalsDevFixtures')
+    : Promise.resolve(null);
 
 const QUEUE_STATUS_PILLS = [
   { key: 'WAITING_APPROVAL', label: 'Chờ duyệt xuất kho' },
@@ -113,6 +112,10 @@ export function ApprovalsPage() {
     ? rawDataParam
     : 'live';
   const showDevSwitcher = import.meta.env.DEV && searchParams.get('dev') === '1';
+  const approvalsDevFixtures = useDevFixtureModule(
+    devDataMode !== 'live' && devDataMode !== 'empty',
+    loadApprovalsDevFixtures,
+  );
 
   const statusParam = searchParams.get('status') || '';
   const activeStatus = QUEUE_STATUS_PILLS.some((p) => p.key === statusParam)
@@ -226,6 +229,15 @@ export function ApprovalsPage() {
       return { items: queueState.items, total: queueState.total };
     }
 
+    if (!import.meta.env.DEV || !approvalsDevFixtures) {
+      return { items: [], total: 0 };
+    }
+    const {
+      APPROVALS_DEV_QUEUE_LOCKED,
+      APPROVALS_DEV_QUEUE_REFURBISHING,
+      APPROVALS_DEV_QUEUE_WAITING,
+    } = approvalsDevFixtures;
+
     const baseAll = [
       ...APPROVALS_DEV_QUEUE_WAITING,
       ...APPROVALS_DEV_QUEUE_REFURBISHING,
@@ -269,20 +281,22 @@ export function ApprovalsPage() {
     });
 
     return { items: filtered, total: filtered.length };
-  }, [activeStatus, devApprovedMap, devDataMode, devLockedMap, queueState.items, queueState.total, urlSearch]);
+  }, [activeStatus, approvalsDevFixtures, devApprovedMap, devDataMode, devLockedMap, queueState.items, queueState.total, urlSearch]);
 
   const selectedDeviceId = useMemo(() => {
     if (urlDeviceId) {
       return urlDeviceId;
     }
-    if (devDataMode === 'outofstock' && activeStatus === 'WAITING_APPROVAL') {
-      return 'dev-app-out-02';
-    }
-    if (devDataMode === 'directlock' && activeStatus === 'WAITING_APPROVAL') {
-      return 'dev-app-direct-03';
-    }
-    if (devDataMode === 'refurbishing_ready' && activeStatus === 'REFURBISHING') {
-      return 'dev-app-ref-ready-06';
+    if (import.meta.env.DEV) {
+      if (devDataMode === 'outofstock' && activeStatus === 'WAITING_APPROVAL') {
+        return 'dev-app-out-02';
+      }
+      if (devDataMode === 'directlock' && activeStatus === 'WAITING_APPROVAL') {
+        return 'dev-app-direct-03';
+      }
+      if (devDataMode === 'refurbishing_ready' && activeStatus === 'REFURBISHING') {
+        return 'dev-app-ref-ready-06';
+      }
     }
     return displayedQueue.items[0]?.device_id || '';
   }, [activeStatus, devDataMode, displayedQueue.items, urlDeviceId]);
@@ -345,8 +359,8 @@ export function ApprovalsPage() {
     if (!selectedDeviceId) {
       return { device: null, inspection: null };
     }
-    if (devDataMode !== 'live') {
-      const base = APPROVALS_DEV_RECORDS_BY_DEVICE_ID[selectedDeviceId];
+    if (import.meta.env.DEV && devDataMode !== 'live') {
+      const base = approvalsDevFixtures?.APPROVALS_DEV_RECORDS_BY_DEVICE_ID?.[selectedDeviceId];
       if (!base) {
         return { device: null, inspection: null };
       }
@@ -406,7 +420,7 @@ export function ApprovalsPage() {
       device: detailState.device,
       inspection: detailState.inspection,
     };
-  }, [detailState.device, detailState.deviceId, detailState.inspection, devApprovedMap, devDataMode, devLockedMap, selectedDeviceId]);
+  }, [approvalsDevFixtures, detailState.device, detailState.deviceId, detailState.inspection, devApprovedMap, devDataMode, devLockedMap, selectedDeviceId]);
 
   const activeDevice = activeDetailBundle.device;
   const activeInspection = activeDetailBundle.inspection;
@@ -421,14 +435,15 @@ export function ApprovalsPage() {
     : null;
 
   const devCompatibleParts = useMemo(() => {
-    if (devDataMode === 'live') {
+    if (!import.meta.env.DEV || devDataMode === 'live') {
       return [];
     }
+    const fallbackParts = approvalsDevFixtures?.WORST_CASE_COMPATIBLE_PARTS || [];
     if (!activeDevice?.device_id) {
-      return WORST_CASE_COMPATIBLE_PARTS;
+      return fallbackParts;
     }
-    return WORST_CASE_COMPATIBLE_PARTS;
-  }, [activeDevice?.device_id, devDataMode]);
+    return fallbackParts;
+  }, [activeDevice?.device_id, approvalsDevFixtures, devDataMode]);
 
   const handleApplySearch = (val) => {
     const cleaned = String(val ?? '').replace(/[\r\n]+/g, '').trim();

@@ -31,7 +31,6 @@ import { partsApi } from '../api/partsApi';
 import { ImeiReplacementLookupTab } from '../components/parts/ImeiReplacementLookupTab';
 import { PartCompatibilityModal } from '../components/parts/PartCompatibilityModal';
 import { PartFormModal } from '../components/parts/PartFormModal';
-import { WORST_CASE_PARTS_LIST, WORST_CASE_PARTS_MODELS } from '../components/parts/partsDevFixtures';
 import {
   PART_CATEGORY_META,
   PART_CATEGORY_ORDER,
@@ -41,6 +40,10 @@ import {
   getPartCategoryMeta,
   humanizeApiMessage,
 } from '../constants/deviceMeta';
+import { useDevFixtureModule } from '../hooks/useDevFixtureModule';
+
+const loadPartsDevFixtures = () =>
+  import.meta.env.DEV ? import('../components/parts/partsDevFixtures') : Promise.resolve(null);
 
 const DEV_BREAKUI_OPTIONS = [
   { label: 'Dữ liệu thật', value: 'live' },
@@ -105,6 +108,15 @@ export function PartsInventoryPage() {
     ? rawDataParam
     : 'live';
   const showDevSwitcher = import.meta.env.DEV && searchParams.get('dev') === '1';
+  const partsDevFixtures = useDevFixtureModule(devDataMode !== 'live', loadPartsDevFixtures);
+  const worstCasePartsList = useMemo(
+    () => (import.meta.env.DEV ? partsDevFixtures?.WORST_CASE_PARTS_LIST || [] : []),
+    [partsDevFixtures],
+  );
+  const worstCasePartsModels = useMemo(
+    () => (import.meta.env.DEV ? partsDevFixtures?.WORST_CASE_PARTS_MODELS || [] : []),
+    [partsDevFixtures],
+  );
 
   const activeTab = searchParams.get('tab') === 'imei-lookup' ? 'imei-lookup' : 'inventory';
   const urlSearch = searchParams.get('q') || '';
@@ -233,8 +245,7 @@ export function PartsInventoryPage() {
     return () => window.clearTimeout(timer);
   }, [devDataMode, fetchParts]);
 
-  const availableModels =
-    devDataMode !== 'live' ? WORST_CASE_PARTS_MODELS : modelsState.items;
+  const availableModels = devDataMode !== 'live' ? worstCasePartsModels : modelsState.items;
 
   const displayedResult = useMemo(() => {
     if (devDataMode === 'empty') {
@@ -247,9 +258,9 @@ export function PartsInventoryPage() {
     }
     const sourceItems =
       devDataMode === 'one'
-        ? devPartsList || WORST_CASE_PARTS_LIST.slice(1, 2)
+        ? devPartsList || worstCasePartsList.slice(1, 2)
         : devDataMode === 'worst'
-          ? devPartsList || WORST_CASE_PARTS_LIST
+          ? devPartsList || worstCasePartsList
           : listState.items;
 
     if (devDataMode !== 'live') {
@@ -298,6 +309,7 @@ export function PartsInventoryPage() {
     listState.outOfStockCount,
     listState.total,
     urlSearch,
+    worstCasePartsList,
   ]);
 
   const categoryFilterOptions = useMemo(
@@ -335,7 +347,7 @@ export function PartsInventoryPage() {
     if (devDataMode !== 'live') {
       const base =
         devPartsList ||
-        (devDataMode === 'one' ? WORST_CASE_PARTS_LIST.slice(1, 2) : WORST_CASE_PARTS_LIST);
+        (devDataMode === 'one' ? worstCasePartsList.slice(1, 2) : worstCasePartsList);
       const existsIdx = base.findIndex((p) => p.part_id === savedPart.part_id);
       const enriched = {
         ...savedPart,
@@ -364,7 +376,7 @@ export function PartsInventoryPage() {
     if (devDataMode !== 'live') {
       const base =
         devPartsList ||
-        (devDataMode === 'one' ? WORST_CASE_PARTS_LIST.slice(1, 2) : WORST_CASE_PARTS_LIST);
+        (devDataMode === 'one' ? worstCasePartsList.slice(1, 2) : worstCasePartsList);
       setDevPartsList(
         base.map((p) => (p.part_id === partId ? { ...p, compatibilities: updatedCompatList } : p)),
       );

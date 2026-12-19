@@ -67,7 +67,7 @@ export function FourAngleImageUploader({
 }) {
   const { message } = App.useApp();
   const { user } = useAuth();
-  const canUploadByRole = user?.role === 'SALESPERSON';
+  const canUploadByRole = user?.role === 'SALESPERSON' || user?.role === 'ADMIN';
   const canUploadStatus = deviceStatus === 'PENDING_INSPECTION';
   const isInteractive = Boolean(deviceId) && canUploadByRole && canUploadStatus;
 
@@ -292,7 +292,7 @@ export function FourAngleImageUploader({
           type="warning"
           showIcon
           title="Tài khoản hiện tại chỉ xem ảnh hiện trạng"
-          description="Vui lòng đăng nhập bằng tài khoản Nhân viên kinh doanh để tải lên hoặc bổ sung 4 ảnh góc."
+          description="Vui lòng đăng nhập bằng tài khoản Nhân viên kinh doanh hoặc Quản trị viên để tải lên 4 ảnh góc."
         />
       ) : null}
 

@@ -31,11 +31,6 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { resolveMediaUrl } from '../api/client';
 import { publicApi } from '../api/publicApi';
 import {
-  EXPIRED_GRADE_C_PUBLIC_TRACE,
-  ORIGINAL_GRADE_A_PUBLIC_TRACE,
-  WORST_CASE_PUBLIC_TRACE,
-} from '../components/public/publicTraceDevFixtures';
-import {
   DEVICE_TYPE_META,
   IMAGE_TYPE_META,
   OVERALL_GRADE_META,
@@ -50,6 +45,12 @@ import {
   getPartCategoryMeta,
   humanizeApiMessage,
 } from '../constants/deviceMeta';
+import { useDevFixtureModule } from '../hooks/useDevFixtureModule';
+
+const loadPublicTraceDevFixtures = () =>
+  import.meta.env.DEV
+    ? import('../components/public/publicTraceDevFixtures')
+    : Promise.resolve(null);
 
 const DEV_BREAKUI_OPTIONS = [
   { label: 'Dữ liệu thật', value: 'live' },
@@ -223,6 +224,10 @@ export function PublicTracePage() {
     ? rawDataParam
     : 'live';
   const showDevSwitcher = import.meta.env.DEV && searchParams.get('dev') === '1';
+  const publicTraceDevFixtures = useDevFixtureModule(
+    devDataMode !== 'live' && devDataMode !== 'notfound',
+    loadPublicTraceDevFixtures,
+  );
 
   const trimmedQr = qrCode.trim();
   const [fetchState, setFetchState] = useState({
@@ -285,12 +290,18 @@ export function PublicTracePage() {
   }, [devDataMode, fetchPassport]);
 
   const passport = useMemo(() => {
-    if (devDataMode === 'worst') return WORST_CASE_PUBLIC_TRACE;
-    if (devDataMode === 'original') return ORIGINAL_GRADE_A_PUBLIC_TRACE;
-    if (devDataMode === 'expired') return EXPIRED_GRADE_C_PUBLIC_TRACE;
-    if (devDataMode === 'notfound') return null;
+    if (import.meta.env.DEV) {
+      if (devDataMode === 'worst') return publicTraceDevFixtures?.WORST_CASE_PUBLIC_TRACE ?? null;
+      if (devDataMode === 'original') {
+        return publicTraceDevFixtures?.ORIGINAL_GRADE_A_PUBLIC_TRACE ?? null;
+      }
+      if (devDataMode === 'expired') {
+        return publicTraceDevFixtures?.EXPIRED_GRADE_C_PUBLIC_TRACE ?? null;
+      }
+      if (devDataMode === 'notfound') return null;
+    }
     return fetchState.data;
-  }, [devDataMode, fetchState.data]);
+  }, [devDataMode, fetchState.data, publicTraceDevFixtures]);
 
   const isNotFound =
     devDataMode === 'notfound' ||

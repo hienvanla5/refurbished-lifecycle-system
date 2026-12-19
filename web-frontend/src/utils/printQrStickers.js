@@ -151,29 +151,105 @@ export function printBatchQrStickers(labels) {
     iframe.setAttribute('aria-hidden', 'true');
     document.body.appendChild(iframe);
 
-    const frameDoc = iframe.contentWindow?.document;
-    if (!frameDoc) {
+    const frameWin = iframe.contentWindow;
+    const frameDoc = frameWin?.document;
+    if (!frameWin || !frameDoc) {
       document.body.removeChild(iframe);
       window.print();
       return;
     }
 
+    let cleanedUp = false;
+    let fallbackTimer = null;
+    let printMediaQuery = null;
+
+    const handleMediaChange = (event) => {
+      if (!event.matches) {
+        cleanup();
+      }
+    };
+
+    const cleanup = () => {
+      if (cleanedUp) {
+        return;
+      }
+      cleanedUp = true;
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      frameWin.removeEventListener('afterprint', cleanup);
+      window.removeEventListener('afterprint', cleanup);
+      if (printMediaQuery) {
+        if (typeof printMediaQuery.removeEventListener === 'function') {
+          printMediaQuery.removeEventListener('change', handleMediaChange);
+        } else if (typeof printMediaQuery.removeListener === 'function') {
+          printMediaQuery.removeListener(handleMediaChange);
+        }
+      }
+      if (iframe.parentNode) {
+        iframe.parentNode.removeChild(iframe);
+      }
+    };
+
     frameDoc.open();
     frameDoc.write(html);
     frameDoc.close();
 
-    window.setTimeout(() => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-      } finally {
-        window.setTimeout(() => {
-          if (iframe.parentNode) {
-            iframe.parentNode.removeChild(iframe);
-          }
-        }, 1200);
+    // Đăng ký listener SAU frameDoc.open()/close() để trình duyệt không xóa listener khi nạp lại document
+    frameWin.addEventListener('afterprint', cleanup, { once: true });
+    window.addEventListener('afterprint', cleanup, { once: true });
+    if (typeof frameWin.matchMedia === 'function') {
+      printMediaQuery = frameWin.matchMedia('print');
+      if (typeof printMediaQuery.addEventListener === 'function') {
+        printMediaQuery.addEventListener('change', handleMediaChange);
+      } else if (typeof printMediaQuery.addListener === 'function') {
+        printMediaQuery.addListener(handleMediaChange);
       }
-    }, 180);
+    }
+
+    const triggerPrint = () => {
+      if (cleanedUp) {
+        return;
+      }
+      // Giữ iframe cho đến khi hộp thoại in đóng hẳn (afterprint); chỉ dọn dự phòng sau 60s
+      fallbackTimer = window.setTimeout(cleanup, 60000);
+      try {
+        frameWin.focus();
+        frameWin.print();
+      } catch {
+        cleanup();
+        window.print();
+      }
+    };
+
+    const images = Array.from(frameDoc.images || []);
+    const pendingImages = images.filter((img) => !img.complete);
+    if (pendingImages.length === 0) {
+      window.setTimeout(triggerPrint, 80);
+    } else {
+      let printTriggered = false;
+      let loadedCount = 0;
+      const runOnce = () => {
+        if (printTriggered) {
+          return;
+        }
+        printTriggered = true;
+        window.clearTimeout(imageWaitGuard);
+        triggerPrint();
+      };
+      const imageWaitGuard = window.setTimeout(runOnce, 800);
+      const onImageSettled = () => {
+        loadedCount += 1;
+        if (loadedCount >= pendingImages.length) {
+          runOnce();
+        }
+      };
+      pendingImages.forEach((img) => {
+        img.addEventListener('load', onImageSettled, { once: true });
+        img.addEventListener('error', onImageSettled, { once: true });
+      });
+    }
   } catch {
     window.print();
   }

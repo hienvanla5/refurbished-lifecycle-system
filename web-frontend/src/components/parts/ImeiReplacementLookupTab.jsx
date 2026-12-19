@@ -13,7 +13,10 @@ import {
   humanizeApiMessage,
   normalizeScannerValue,
 } from '../../constants/deviceMeta';
-import { WORST_CASE_IMEI_REPLACEMENTS } from './partsDevFixtures';
+import { useDevFixtureModule } from '../../hooks/useDevFixtureModule';
+
+const loadPartsDevFixtures = () =>
+  import.meta.env.DEV ? import('./partsDevFixtures') : Promise.resolve(null);
 
 function LookupMetric({ label, value, caption, highlighted = false }) {
   return (
@@ -66,6 +69,10 @@ export function ImeiReplacementLookupTab({
 }) {
   const [imeiInput, setImeiInput] = useState(initialImei);
   const [validationError, setValidationError] = useState(null);
+  const devFixtures = useDevFixtureModule(devMode !== 'live', loadPartsDevFixtures);
+  const worstCaseImeiReplacements = import.meta.env.DEV
+    ? devFixtures?.WORST_CASE_IMEI_REPLACEMENTS || null
+    : null;
   const [lookupState, setLookupState] = useState({
     loading: false,
     queriedImei: '',
@@ -92,12 +99,12 @@ export function ImeiReplacementLookupTab({
       }
 
       if (devMode !== 'live') {
-        if (devMode === 'empty') {
+        if (devMode === 'empty' || !worstCaseImeiReplacements) {
           setLookupState({
             loading: false,
             queriedImei: cleaned,
             data: null,
-            notFound: true,
+            notFound: devMode === 'empty',
             error: null,
           });
           return;
@@ -106,7 +113,7 @@ export function ImeiReplacementLookupTab({
           loading: false,
           queriedImei: cleaned,
           data: {
-            ...WORST_CASE_IMEI_REPLACEMENTS,
+            ...worstCaseImeiReplacements,
             matched_imei: cleaned,
           },
           notFound: false,
@@ -145,19 +152,22 @@ export function ImeiReplacementLookupTab({
         });
       }
     },
-    [devMode, onImeiSearched],
+    [devMode, onImeiSearched, worstCaseImeiReplacements],
   );
 
   useEffect(() => {
     const cleanedInitial = normalizeScannerValue(initialImei);
     if (devMode === 'worst') {
+      if (!worstCaseImeiReplacements) {
+        return undefined;
+      }
       const timer = window.setTimeout(() => {
-        setImeiInput(WORST_CASE_IMEI_REPLACEMENTS.matched_imei);
+        setImeiInput(worstCaseImeiReplacements.matched_imei);
         setValidationError(null);
         setLookupState({
           loading: false,
-          queriedImei: WORST_CASE_IMEI_REPLACEMENTS.matched_imei,
-          data: WORST_CASE_IMEI_REPLACEMENTS,
+          queriedImei: worstCaseImeiReplacements.matched_imei,
+          data: worstCaseImeiReplacements,
           notFound: false,
           error: null,
         });
@@ -189,7 +199,7 @@ export function ImeiReplacementLookupTab({
       runLookup(cleanedInitial, { syncUrl: false });
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [devMode, initialImei, runLookup]);
+  }, [devMode, initialImei, runLookup, worstCaseImeiReplacements]);
 
   const result = lookupState.data;
   const latestStatusMeta = result?.latest_status

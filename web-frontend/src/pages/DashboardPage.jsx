@@ -34,11 +34,6 @@ import { dashboardApi } from '../api/dashboardApi';
 import { LinkButton } from '../components/common/LinkButton';
 import { StatusBadge } from '../components/common/StatusBadge';
 import {
-  EMPTY_DASHBOARD_STATS,
-  SINGLE_TX_DASHBOARD_STATS,
-  WORST_CASE_DASHBOARD_STATS,
-} from '../components/dashboard/dashboardDevFixtures';
-import {
   DEVICE_STATUS_META,
   OVERALL_GRADE_META,
   PAYMENT_METHOD_META,
@@ -48,6 +43,12 @@ import {
   getPartCategoryMeta,
   humanizeApiMessage,
 } from '../constants/deviceMeta';
+import { useDevFixtureModule } from '../hooks/useDevFixtureModule';
+
+const loadDashboardDevFixtures = () =>
+  import.meta.env.DEV
+    ? import('../components/dashboard/dashboardDevFixtures')
+    : Promise.resolve(null);
 
 const { Title, Text } = Typography;
 
@@ -259,6 +260,10 @@ export function DashboardPage() {
 
   const devDataMode = import.meta.env.DEV ? searchParams.get('data') || 'live' : 'live';
   const showDevSwitcher = import.meta.env.DEV && searchParams.get('dev') === '1';
+  const dashboardDevFixtures = useDevFixtureModule(
+    devDataMode !== 'live',
+    loadDashboardDevFixtures,
+  );
 
   const [activePreset, setActivePreset] = useState('all');
   const [dateFrom, setDateFrom] = useState('');
@@ -364,16 +369,16 @@ export function DashboardPage() {
 
   const effectiveStats = useMemo(() => {
     if (devDataMode === 'worst') {
-      return WORST_CASE_DASHBOARD_STATS;
+      return dashboardDevFixtures?.WORST_CASE_DASHBOARD_STATS ?? null;
     }
     if (devDataMode === 'empty') {
-      return EMPTY_DASHBOARD_STATS;
+      return dashboardDevFixtures?.EMPTY_DASHBOARD_STATS ?? null;
     }
     if (devDataMode === 'one') {
-      return SINGLE_TX_DASHBOARD_STATS;
+      return dashboardDevFixtures?.SINGLE_TX_DASHBOARD_STATS ?? null;
     }
     return state.data;
-  }, [devDataMode, state.data]);
+  }, [dashboardDevFixtures, devDataMode, state.data]);
 
   const isLoading = devDataMode === 'live' && state.loading && !effectiveStats;
   const isRefreshing = devDataMode === 'live' && state.loading && Boolean(effectiveStats);

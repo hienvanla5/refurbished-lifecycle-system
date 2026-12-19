@@ -118,7 +118,7 @@ export function QrLabelModal({
     if (!open || !deviceId) {
       return;
     }
-    if (devMode !== 'live') {
+    if (import.meta.env.DEV && devMode !== 'live') {
       const mockLabel = buildDevLabelFromDevice(fallbackDevice);
       setLabelState({
         loading: false,
@@ -173,10 +173,13 @@ export function QrLabelModal({
     : null;
 
   const localTracePath = label?.qr_code ? `/trace/${encodeURIComponent(label.qr_code)}` : '';
+  const canonicalTraceUrl =
+    typeof label?.public_trace_url === 'string' ? label.public_trace_url.trim() : '';
   const shareableTraceUrl =
-    localTracePath && typeof window !== 'undefined'
+    canonicalTraceUrl ||
+    (localTracePath && typeof window !== 'undefined'
       ? `${window.location.origin}${localTracePath}`
-      : label?.public_trace_url || '';
+      : '');
 
   const handleCopyTraceUrl = async () => {
     if (!shareableTraceUrl) {
@@ -213,7 +216,7 @@ export function QrLabelModal({
     setMarkingReady(true);
     setMarkError(null);
 
-    if (devMode !== 'live') {
+    if (import.meta.env.DEV && devMode !== 'live') {
       const simulated = {
         device_id: label.device_id,
         receipt_code: label.receipt_code,
@@ -449,7 +452,7 @@ export function QrLabelModal({
               <Button
                 icon={<ExternalLink size={14} />}
                 iconPlacement="end"
-                href={localTracePath}
+                href={shareableTraceUrl || localTracePath}
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="open-public-trace-btn"

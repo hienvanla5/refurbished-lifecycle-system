@@ -29,10 +29,13 @@ import { useSearchParams } from 'react-router-dom';
 
 import { usersApi } from '../api/usersApi';
 import { UserFormModal } from '../components/users/UserFormModal';
-import { WORST_CASE_USERS_LIST } from '../components/users/usersDevFixtures';
 import { formatDateTimeVi, humanizeApiMessage } from '../constants/deviceMeta';
 import { ROLE_META } from '../constants/navigation';
 import { useAuth } from '../context/authContextStore';
+import { useDevFixtureModule } from '../hooks/useDevFixtureModule';
+
+const loadUsersDevFixtures = () =>
+  import.meta.env.DEV ? import('../components/users/usersDevFixtures') : Promise.resolve(null);
 
 const DEV_BREAKUI_OPTIONS = [
   { label: 'Dữ liệu thật', value: 'live' },
@@ -219,6 +222,11 @@ export function UsersPage() {
     ? rawDataParam
     : 'live';
   const showDevSwitcher = import.meta.env.DEV && searchParams.get('dev') === '1';
+  const usersDevFixtures = useDevFixtureModule(devDataMode !== 'live', loadUsersDevFixtures);
+  const worstCaseUsersList = useMemo(
+    () => (import.meta.env.DEV ? usersDevFixtures?.WORST_CASE_USERS_LIST || [] : []),
+    [usersDevFixtures],
+  );
 
   const urlSearch = searchParams.get('q') || '';
   const activeRole = ROLE_FILTER_ORDER.includes(searchParams.get('role'))
@@ -352,7 +360,7 @@ export function UsersPage() {
 
     const baseList =
       devUsersList ||
-      (devDataMode === 'one' ? WORST_CASE_USERS_LIST.slice(0, 1) : WORST_CASE_USERS_LIST);
+      (devDataMode === 'one' ? worstCaseUsersList.slice(0, 1) : worstCaseUsersList);
     const activeCount = baseList.filter((u) => u.is_active).length;
     const inactiveCount = baseList.length - activeCount;
     const roleCounts = { ADMIN: 0, SALESPERSON: 0, TECHNICIAN: 0 };
@@ -390,7 +398,7 @@ export function UsersPage() {
       inactiveCount,
       roleCounts,
     };
-  }, [activeRole, activeStatus, devDataMode, devUsersList, listState, urlSearch]);
+  }, [activeRole, activeStatus, devDataMode, devUsersList, listState, urlSearch, worstCaseUsersList]);
 
   const hasActiveFilters = Boolean(urlSearch || activeRole || activeStatus);
 
@@ -409,7 +417,7 @@ export function UsersPage() {
       if (devDataMode !== 'live') {
         const seed =
           devUsersList ||
-          (devDataMode === 'one' ? WORST_CASE_USERS_LIST.slice(0, 1) : WORST_CASE_USERS_LIST);
+          (devDataMode === 'one' ? worstCaseUsersList.slice(0, 1) : worstCaseUsersList);
         const exists = seed.some((item) => item.user_id === savedUser.user_id);
         setDevUsersList(
           exists
@@ -420,7 +428,7 @@ export function UsersPage() {
       }
       await fetchUsers();
     },
-    [devDataMode, devUsersList, fetchUsers],
+    [devDataMode, devUsersList, fetchUsers, worstCaseUsersList],
   );
 
   const handleConfirmToggleStatus = useCallback(
@@ -432,7 +440,7 @@ export function UsersPage() {
         if (devDataMode !== 'live') {
           const seed =
             devUsersList ||
-            (devDataMode === 'one' ? WORST_CASE_USERS_LIST.slice(0, 1) : WORST_CASE_USERS_LIST);
+            (devDataMode === 'one' ? worstCaseUsersList.slice(0, 1) : worstCaseUsersList);
           setDevUsersList(
             seed.map((item) =>
               item.user_id === record.user_id ? { ...item, is_active: nextActive } : item,
@@ -463,7 +471,7 @@ export function UsersPage() {
         setTogglingUserId(null);
       }
     },
-    [devDataMode, devUsersList, fetchUsers, message],
+    [devDataMode, devUsersList, fetchUsers, message, worstCaseUsersList],
   );
 
   const renderRowActions = useCallback(
