@@ -286,7 +286,7 @@ def upload_device_image(
     ],
     current_user: Annotated[
         User,
-        Depends(require_roles(UserRole.SALESPERSON, UserRole.TECHNICIAN)),
+        Depends(require_roles(UserRole.SALESPERSON, UserRole.TECHNICIAN, UserRole.ADMIN)),
     ],
     db: Annotated[Session, Depends(get_db)],
     confirm_queue: Annotated[
@@ -298,7 +298,7 @@ def upload_device_image(
         ),
     ] = False,
 ) -> ApiResponse[DeviceImageUploadPayload]:
-    """Endpoint tải ảnh thiết bị multipart dành cho SALESPERSON và TECHNICIAN."""
+    """Endpoint tải ảnh thiết bị multipart dành cho SALESPERSON, TECHNICIAN và ADMIN (IMP-08)."""
     upload_payload = DeviceService.upload_device_image(
         session=db,
         device_id=device_id,
@@ -412,7 +412,9 @@ def release_inspection(
     description=(
         "Endpoint HTTP GET **tuyệt đối chỉ đọc**: render ảnh tem QR PNG từ token 64 ký tự "
         "đã cấp khi khóa phiếu (`is_locked=true`), giữ nguyên token cố định khi in lại và "
-        "KHÔNG thay đổi trạng thái thiết bị (`LOCKED` giữ nguyên `LOCKED`). Trả HTTP 409 nếu "
+        "KHÔNG thay đổi trạng thái thiết bị (`LOCKED` giữ nguyên `LOCKED`). Hỗ trợ "
+        "`SALESPERSON`, `ADMIN` và quyền chỉ đọc cho `TECHNICIAN` (`can_mark_ready=false` "
+        "phục vụ xem/in tem kiểm định trên Android theo H01 Mục 7a). Trả HTTP 409 nếu "
         "phiếu kiểm định chưa được duyệt khóa."
     ),
 )
@@ -420,15 +422,15 @@ def get_device_qr_label(
     device_id: str,
     current_user: Annotated[
         User,
-        Depends(require_roles(UserRole.SALESPERSON, UserRole.ADMIN)),
+        Depends(require_roles(UserRole.SALESPERSON, UserRole.ADMIN, UserRole.TECHNICIAN)),
     ],
     db: Annotated[Session, Depends(get_db)],
 ) -> ApiResponse[DeviceQrLabelPayload]:
-    """Endpoint xuất dữ liệu & ảnh tem QR chỉ đọc dành cho SALESPERSON và ADMIN."""
-    _ = current_user
+    """Endpoint xuất dữ liệu & ảnh tem QR chỉ đọc cho SALESPERSON, ADMIN và TECHNICIAN (IMP-08)."""
     qr_label_payload = QRPassportService.get_device_qr_label(
         db,
         device_id=device_id,
+        actor=current_user,
     )
     return success_response(
         data=qr_label_payload,

@@ -1,13 +1,50 @@
 import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
+from urllib.parse import urlparse
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ENV_FILE = BACKEND_DIR / ".env"
+
+DEFAULT_JWT_SECRET_KEY = "change-me-generate-a-random-64-char-hex-secret"
+MIN_PRODUCTION_JWT_SECRET_LENGTH = 32
+_LOCALHOST_HOSTNAMES: frozenset[str] = frozenset(
+    {"localhost", "127.0.0.1", "0.0.0.0", "::1"}
+)
+_WEAK_SECRET_MARKERS: tuple[str, ...] = (
+    "change-me",
+    "changeme",
+    "replace-me",
+    "your-secret",
+    "example-secret",
+)
+
+
+def _url_targets_localhost(raw_value: str) -> bool:
+    """Kiểm tra URL/Origin có trỏ về localhost hoặc loopback nội bộ hay không."""
+    cleaned = raw_value.strip()
+    if not cleaned:
+        return False
+    probe = cleaned if "://" in cleaned else f"http://{cleaned}"
+    hostname = (urlparse(probe).hostname or "").strip().lower()
+    if hostname in _LOCALHOST_HOSTNAMES or hostname.endswith(".localhost"):
+        return True
+    return False
+
+
+def _is_weak_jwt_secret(secret: str) -> bool:
+    """Kiểm tra JWT_SECRET_KEY còn là giá trị mẫu, rỗng hoặc quá ngắn (< 32 ký tự)."""
+    cleaned = secret.strip()
+    if len(cleaned) < MIN_PRODUCTION_JWT_SECRET_LENGTH:
+        return True
+    if cleaned == DEFAULT_JWT_SECRET_KEY:
+        return True
+    lowered = cleaned.lower()
+    return any(marker in lowered for marker in _WEAK_SECRET_MARKERS)
 
 
 class Settings(BaseSettings):
@@ -24,6 +61,8 @@ class Settings(BaseSettings):
     APP_VERSION: str = "1.0.0"
     APP_ENV: Literal["development", "test", "staging", "production"] = "development"
     DEBUG: bool = True
+    ENABLE_API_DOCS: bool | None = None
+    ALLOW_LOCALHOST_PROD: bool = False
     API_V1_PREFIX: str = "/api/v1"
 
     DATABASE_URL: str = (
@@ -35,7 +74,7 @@ class Settings(BaseSettings):
     DB_POOL_RECYCLE: int = Field(default=1800, ge=60, le=86400)
 
     JWT_SECRET_KEY: str = Field(
-        default="change-me-generate-a-random-64-char-hex-secret",
+        default=DEFAULT_JWT_SECRET_KEY,
         repr=False,
     )
     JWT_ALGORITHM: str = "HS256"
@@ -61,6 +100,15 @@ class Settings(BaseSettings):
     OPENAI_DISABLE_THINKING: bool = True
     OPENAI_API_KEY: str = Field(default="", repr=False)
     GEMINI_API_KEY: str = Field(default="", repr=False)
+
+    @field_validator("ENABLE_API_DOCS", mode="before")
+    @classmethod
+    def normalize_enable_api_docs(cls, value: str | bool | None) -> str | bool | None:
+        if value is None:
+            return None
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @field_validator("ROOT_ADMIN_USERNAME", mode="before")
     @classmethod
@@ -97,6 +145,51 @@ class Settings(BaseSettings):
                 return [str(item).strip() for item in parsed if str(item).strip()]
             return [item.strip() for item in stripped.split(",") if item.strip()]
         return value
+
+    @model_validator(mode="after")
+    def validate_production_safety(self) -> Self:
+        """Fail-fast khi APP_ENV=production dùng secret yếu hoặc trỏ localhost (IMP-05)."""
+        if self.APP_ENV != "production":
+            return self
+
+        if _is_weak_jwt_secret(self.JWT_SECRET_KEY):
+            raise ValueError(
+                "Cấu hình APP_ENV=production không hợp lệ: JWT_SECRET_KEY phải là chuỗi "
+                f"ngẫu nhiên dài tối thiểu {MIN_PRODUCTION_JWT_SECRET_LENGTH} ký tự và "
+                "không được dùng giá trị mẫu mặc định."
+            )
+
+        if not self.ALLOW_LOCALHOST_PROD:
+            trace_url = (self.PUBLIC_TRACE_BASE_URL or "").strip()
+            if not trace_url or _url_targets_localhost(trace_url):
+                raise ValueError(
+                    "Cấu hình APP_ENV=production không hợp lệ: PUBLIC_TRACE_BASE_URL không "
+                    "được rỗng hoặc trỏ về localhost/127.0.0.1 (đặt ALLOW_LOCALHOST_PROD=true "
+                    "nếu chạy chế độ demo tự ký cục bộ)."
+                )
+
+            if not self.CORS_ORIGINS:
+                raise ValueError(
+                    "Cấu hình APP_ENV=production không hợp lệ: CORS_ORIGINS không được rỗng."
+                )
+
+            for origin in self.CORS_ORIGINS:
+                cleaned_origin = origin.strip()
+                if cleaned_origin == "*" or _url_targets_localhost(cleaned_origin):
+                    raise ValueError(
+                        "Cấu hình APP_ENV=production không hợp lệ: CORS_ORIGINS không được "
+                        f"chứa '{cleaned_origin}' (đặt ALLOW_LOCALHOST_PROD=true nếu chạy "
+                        "chế độ demo cục bộ)."
+                    )
+
+        return self
+
+    @property
+    def api_docs_enabled(self) -> bool:
+        """Bật/tắt Swagger/ReDoc/OpenAPI: mặc định tắt ở production, bật ở dev (IMP-06)."""
+        if self.ENABLE_API_DOCS is not None:
+            return bool(self.ENABLE_API_DOCS)
+        return self.APP_ENV != "production"
 
     @property
     def upload_path(self) -> Path:
