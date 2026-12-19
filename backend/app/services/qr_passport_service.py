@@ -25,6 +25,7 @@ from app.models import (
     OverallGrade,
     ReplacementHistory,
     User,
+    UserRole,
     WarrantyTicketStatus,
 )
 from app.models.common import generate_uuid_str
@@ -159,6 +160,7 @@ class QRPassportService:
         session: Session,
         *,
         device_id: str,
+        actor: User | None = None,
     ) -> DeviceQrLabelPayload:
         """Xuất dữ liệu & ảnh tem QR PNG chỉ đọc (TR-06), tuyệt đối không đổi trạng thái DB."""
         device = DeviceRepository.get_device_for_qr_label(session, device_id)
@@ -206,6 +208,10 @@ class QRPassportService:
         b64_png = base64.b64encode(png_bytes).decode("ascii")
         grade = OverallGrade(locked_record.overall_grade)
 
+        actor_can_mark_ready = actor is None or actor.role in (
+            UserRole.SALESPERSON.value,
+            UserRole.ADMIN.value,
+        )
         return DeviceQrLabelPayload(
             device_id=device.device_id,
             receipt_code=device.receipt_code,
@@ -226,7 +232,7 @@ class QRPassportService:
             qr_image_mime_type="image/png",
             qr_image_base64=b64_png,
             qr_image_data_url=f"data:image/png;base64,{b64_png}",
-            can_mark_ready=device.status == DeviceStatus.LOCKED.value,
+            can_mark_ready=actor_can_mark_ready and device.status == DeviceStatus.LOCKED.value,
             is_reprint=device.status != DeviceStatus.LOCKED.value,
         )
 

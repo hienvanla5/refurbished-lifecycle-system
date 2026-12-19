@@ -46,7 +46,7 @@ Khi có lỗi validation/nghiệp vụ, dùng `errors` kèm mã HTTP từ **Bả
 | Method | Endpoint | RBAC | Mức ưu tiên | Mô tả & Ánh xạ |
 |---|---|---|---|---|
 | `POST` | `/api/v1/devices/receive` | `SALESPERSON`, `ADMIN` | Bắt buộc | Tạo hồ sơ `BM-01` (IMEI 1/2 15 số, Partial Unique Index `BR-01`, sinh `REC-YYYYMMDD-XXXX`) |
-| `POST` | `/api/v1/devices/{device_id}/images` | `SALESPERSON`, `TECHNICIAN`, `ADMIN` *(mở rộng `ADMIN` ở `Stage 1 IMP-08`)* | Bắt buộc | Upload ảnh multipart (`FRONT`, `BACK`, `LEFT_EDGE`, `RIGHT_EDGE`, `INSPECTION_DEFECT`, `WARRANTY_INTAKE`); kiểm tra `confirm_queue` đủ 4 ảnh góc (`TR-01`) |
+| `POST` | `/api/v1/devices/{device_id}/images` | `SALESPERSON`, `TECHNICIAN`, `ADMIN` | Bắt buộc | Upload ảnh multipart (`FRONT`, `BACK`, `LEFT_EDGE`, `RIGHT_EDGE`, `INSPECTION_DEFECT`, `WARRANTY_INTAKE`); kiểm tra `confirm_queue` đủ 4 ảnh góc (`TR-01`) |
 | `GET` | `/api/v1/devices` | All Auth Roles | Bắt buộc | Danh sách phân trang, lọc 9 trạng thái, tìm IMEI/Serial/mã phiếu (`BR-02`) |
 | `GET` | `/api/v1/devices/{device_id}` | All Auth Roles | Bắt buộc | Chi tiết thiết bị, ảnh 4 góc, timeline tổng hợp, masking CCCD/SĐT khách hàng (`NFR-03`) & ẩn `unit_cost_snapshot` với `TECHNICIAN` |
 
@@ -75,7 +75,7 @@ Khi có lỗi validation/nghiệp vụ, dùng `errors` kèm mã HTTP từ **Bả
 ### E. Tem QR, Tra cứu Công khai DPP & Bán lẻ (`5` paths)
 | Method | Endpoint | RBAC | Mức ưu tiên | Mô tả & Ánh xạ |
 |---|---|---|---|---|
-| `GET` | `/api/v1/devices/{device_id}/qr-label` | `SALESPERSON`, `ADMIN`, và chỉ đọc `TECHNICIAN` (`can_mark_ready=false`, `Stage 1 IMP-08`) | Bắt buộc | **Tuyệt đối chỉ đọc**, xuất dữ liệu & ảnh tem QR PNG (`public_trace_url`, giữ nguyên token cố định khi in lại) (`TR-06`, `H01` Mục 7a) |
+| `GET` | `/api/v1/devices/{device_id}/qr-label` | `SALESPERSON`, `ADMIN`, và chỉ đọc `TECHNICIAN` (`can_mark_ready=false`) | Bắt buộc | **Tuyệt đối chỉ đọc**, xuất dữ liệu & ảnh tem QR PNG (`public_trace_url`, giữ nguyên token cố định khi in lại) (`TR-06`, `H01` Mục 7a) |
 | `POST` | `/api/v1/devices/{device_id}/mark-ready` | `SALESPERSON`, `ADMIN` | Bắt buộc | Xác nhận đã in & dán tem QR, chuyển `LOCKED -> READY_FOR_SALE` (`TR-06`) |
 | `GET`, `POST` | `/api/v1/sales/invoices` | `SALESPERSON`, `ADMIN` | Bắt buộc | Danh sách hóa đơn phân trang (masking PII người mua) & lập hóa đơn bán lẻ `READY_FOR_SALE -> SOLD`, kích hoạt bảo hành theo hạng (`12/6/3` tháng, `TR-07`) |
 | `GET` | `/api/v1/sales/invoices/{invoice_id}` | `SALESPERSON`, `ADMIN` | Bắt buộc | Chi tiết hóa đơn bán lẻ & thời hạn bảo hành điện tử (`FR-10`) |

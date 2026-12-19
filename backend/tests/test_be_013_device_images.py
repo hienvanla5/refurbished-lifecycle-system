@@ -322,13 +322,16 @@ def test_be_013_security_rbac_and_file_validation_errors(
     )
     assert unauth.status_code == 401
 
-    admin_denied = client.post(
+    # IMP-08: ADMIN có quyền tải ảnh tương ứng quyền tiếp nhận BM-01 và bảo hành
+    admin_allowed = client.post(
         f"/api/v1/devices/{device_id}/images",
         data={"image_type": "FRONT"},
-        files={"file": ("front.jpg", VALID_JPEG_BYTES, "image/jpeg")},
+        files={"file": ("front_admin.jpg", VALID_JPEG_BYTES, "image/jpeg")},
         headers=admin_headers,
     )
-    assert admin_denied.status_code == 403
+    assert admin_allowed.status_code == 201
+    admin_file_count = len([p for p in upload_dir.rglob("*") if p.is_file()])
+    assert admin_file_count == 1
 
     not_found = client.post(
         "/api/v1/devices/dev-nonexistent/images",
@@ -371,5 +374,5 @@ def test_be_013_security_rbac_and_file_validation_errors(
     )
     assert bad_enum.status_code == 422
 
-    # Không rò rỉ tệp rác xuống đĩa
-    assert [p for p in upload_dir.rglob("*") if p.is_file()] == []
+    # Các yêu cầu lỗi 404/422 phía trên không được rò rỉ thêm tệp rác xuống đĩa
+    assert len([p for p in upload_dir.rglob("*") if p.is_file()]) == admin_file_count

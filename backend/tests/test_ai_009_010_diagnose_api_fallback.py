@@ -930,6 +930,9 @@ def test_ai_009_openai_compatible_gateway_deepseek_v4_1_flash_1017(
         prod_cfg = Settings(
             _env_file=None,
             APP_ENV="production",
+            JWT_SECRET_KEY="a" * 64,
+            CORS_ORIGINS=["https://refurbcheck.vn"],
+            PUBLIC_TRACE_BASE_URL="https://refurbcheck.vn/trace",
             LLM_TIMEOUT_SECONDS=5.0,
             LLM_DEV_GATEWAY_TIMEOUT_SECONDS=20.0,
         )

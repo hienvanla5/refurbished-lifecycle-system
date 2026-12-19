@@ -2479,7 +2479,7 @@
           "Device Intake & Lifecycle (BM-01)"
         ],
         "summary": "Xem / in lại tem QR chỉ đọc bằng thư viện qrcode (TR-06)",
-        "description": "Endpoint HTTP GET **tuyệt đối chỉ đọc**: render ảnh tem QR PNG từ token 64 ký tự đã cấp khi khóa phiếu (`is_locked=true`), giữ nguyên token cố định khi in lại và KHÔNG thay đổi trạng thái thiết bị (`LOCKED` giữ nguyên `LOCKED`). Trả HTTP 409 nếu phiếu kiểm định chưa được duyệt khóa.",
+        "description": "Endpoint HTTP GET **tuyệt đối chỉ đọc**: render ảnh tem QR PNG từ token 64 ký tự đã cấp khi khóa phiếu (`is_locked=true`), giữ nguyên token cố định khi in lại và KHÔNG thay đổi trạng thái thiết bị (`LOCKED` giữ nguyên `LOCKED`). Hỗ trợ `SALESPERSON`, `ADMIN` và quyền chỉ đọc cho `TECHNICIAN` (`can_mark_ready=false` phục vụ xem/in tem kiểm định trên Android theo H01 Mục 7a). Trả HTTP 409 nếu phiếu kiểm định chưa được duyệt khóa.",
         "operationId": "get_device_qr_label_api_v1_devices__device_id__qr_label_get",
         "security": [
           {

@@ -407,13 +407,18 @@ def test_be_025_rbac_and_concurrent_mark_ready(
         lock_price=18500000.0,
     )
 
-    # 401 chưa đăng nhập & 403 TECHNICIAN
+    # 401 chưa đăng nhập; IMP-08: TECHNICIAN được xem/in tem chỉ đọc (can_mark_ready=False)
+    # nhưng vẫn bị chặn 403 khi cố chuyển LOCKED -> READY_FOR_SALE qua POST /mark-ready
     assert client.get(f"/api/v1/devices/{device_id}/qr-label").status_code == 401
     assert client.post(f"/api/v1/devices/{device_id}/mark-ready").status_code == 401
-    assert (
-        client.get(f"/api/v1/devices/{device_id}/qr-label", headers=tech_headers).status_code
-        == 403
-    )
+
+    tech_qr_res = client.get(f"/api/v1/devices/{device_id}/qr-label", headers=tech_headers)
+    assert tech_qr_res.status_code == 200
+    tech_qr_data = tech_qr_res.json()["data"]
+    assert tech_qr_data["status"] == "LOCKED"
+    assert tech_qr_data["can_mark_ready"] is False
+    assert tech_qr_data["qr_image_mime_type"] == "image/png"
+
     assert (
         client.post(f"/api/v1/devices/{device_id}/mark-ready", headers=tech_headers).status_code
         == 403
