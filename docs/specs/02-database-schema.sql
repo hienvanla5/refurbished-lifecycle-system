@@ -1,7 +1,8 @@
 -- ============================================================================
--- Refurbished Device Lifecycle & Inspection System — PostgreSQL Schema (3NF)
--- Nguồn: Báo cáo ĐATN Mục 3.2.3 & 3.2.4 + Bảng Đối Soát Đồng Bộ (suggested_part_id,
--- Partial Unique Index IMEI BR-01, và 3 Trigger khóa bất biến BR-04)
+-- Refurbished Device Lifecycle & Inspection System — PostgreSQL 15 Schema (3NF)
+-- Nguồn: Báo cáo ĐATN Mục 3.2.3 & 3.2.4 + Alembic Migrations 0001/0002
+-- (14 bảng 3NF, client_offline_id TR-03, suggested_part_id, Partial Unique
+-- Index IMEI BR-01, và 3 Trigger khóa bất biến BR-04)
 -- ============================================================================
 
 -- 1. Bảng Tài khoản nhân sự & Phân quyền RBAC (FR-01, FR-14)
@@ -87,12 +88,14 @@ CREATE TABLE inspection_criteria (
     display_order INT NOT NULL
 );
 
--- 7. Bảng Phiếu kiểm định & Định giá (UC02, UC03, BR-03, BR-04)
+-- 7. Bảng Phiếu kiểm định & Định giá (UC02, UC03, BR-03, BR-04, TR-03)
+-- Ghi chú đồng bộ Migration 0002: bổ sung client_offline_id UNIQUE chống đồng bộ trùng Room DB
 CREATE TABLE inspection_records (
     record_id VARCHAR(36) PRIMARY KEY,
     device_id VARCHAR(36) NOT NULL REFERENCES devices(device_id) ON DELETE RESTRICT,
     technician_id VARCHAR(36) NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
     approved_by VARCHAR(36) REFERENCES users(user_id) ON DELETE RESTRICT,
+    client_offline_id VARCHAR(64),
     overall_score INT NOT NULL CHECK (overall_score BETWEEN 0 AND 100),
     overall_grade VARCHAR(15) NOT NULL CHECK (overall_grade IN ('A', 'B', 'C', 'REJECTED')),
     total_replacement_cost DECIMAL(12, 2) NOT NULL DEFAULT 0 CHECK (total_replacement_cost >= 0),
@@ -101,7 +104,8 @@ CREATE TABLE inspection_records (
     seller_agreed BOOLEAN,
     is_locked BOOLEAN NOT NULL DEFAULT FALSE,
     locked_at TIMESTAMP,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_inspection_records_client_offline_id UNIQUE (client_offline_id)
 );
 
 -- 9. Bảng Kho linh kiện thay thế (UC03, FR-04, FR-06, BR-05)
@@ -199,7 +203,9 @@ CREATE TABLE audit_logs (
 );
 
 -- ============================================================================
--- Chỉ mục (Indexes) & Partial Unique Indexes (Mục 3.2.4, Bảng 3.6, BR-01)
+-- Chỉ mục (Indexes) & Partial Unique Indexes (Mục 3.2.4, Bảng 3.7, BR-01, TR-03)
+-- Tổng 13 chỉ mục nghiệp vụ (11 chỉ mục tường minh bên dưới + devices_qr_code_key
+-- từ qr_code UNIQUE + uq_inspection_records_client_offline_id trên inspection_records)
 -- ============================================================================
 
 -- Chặn trùng IMEI đang xử lý, vẫn cho phép thu mua lại máy đã SOLD hoặc RETURNED_TO_SELLER (BR-01)

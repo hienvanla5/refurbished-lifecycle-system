@@ -6,7 +6,7 @@
 
 | AC ID | Scenario Type | Given | When | Then | Test Data | Severity |
 |---|---|---|---|---|---|---|
-| `RDL-01-US-001-TC-01` | Luồng thành công | PostgreSQL trống chưa có bảng | Chạy script migration Alembic khởi tạo schema | Tạo đủ 14 bảng (có suggested_part_id), Partial Unique IMEI, 6+ chỉ mục và 3 Triggers khóa bất biến | DDL sửa đổi (Mục 3.2.3 & 3.2.4) | Cao |
+| `RDL-01-US-001-TC-01` | Luồng thành công | PostgreSQL trống chưa có bảng | Chạy script migration Alembic khởi tạo schema | Tạo đủ 14 bảng (có suggested_part_id), Partial Unique IMEI, 13 chỉ mục nghiệp vụ và 3 Triggers khóa bất biến | DDL sửa đổi (Mục 3.2.3 & 3.2.4) | Cao |
 | `RDL-01-US-001-TC-02` | Toàn vẹn dữ liệu | Thiết bị đã có phiếu kiểm định hoặc hóa đơn tham chiếu | Thực hiện lệnh DELETE vật lý trên bảng devices hoặc spare_parts | PostgreSQL từ chối xóa do ràng buộc ON DELETE RESTRICT | device_id đang được tham chiếu | Cao |
 | `RDL-01-US-001-TC-03` | Tính bất biến 3 bảng (BR-04) | Phiếu inspection_records có is_locked = TRUE kèm dữ liệu ở 2 bảng con | Thực thi SQL UPDATE/DELETE trên cả 3 bảng: inspection_records, inspection_details, replacement_history | Cả 3 Trigger PostgreSQL kích hoạt ngoại lệ chặn thay đổi/xóa dữ liệu ở cả cha lẫn 2 bảng con | record_id đã is_locked=TRUE | Cao |
 
@@ -14,7 +14,7 @@
 
 | AC ID | Scenario Type | Given | When | Then | Test Data | Severity |
 |---|---|---|---|---|---|---|
-| `RDL-01-US-002-TC-01` | Luồng thành công | Mã nguồn Backend có config .env, Exception Handler và Dockerfile | Khởi chạy FastAPI và build Docker image | GET /docs hiển thị Swagger UI; lỗi validation trả về JSON Envelope 4 trường đúng mã HTTP Bảng 3.7 | Payload lỗi Pydantic (422) | Cao |
+| `RDL-01-US-002-TC-01` | Luồng thành công | Mã nguồn Backend có config .env, Exception Handler và Dockerfile | Khởi chạy FastAPI và build Docker image | GET /docs hiển thị Swagger UI; lỗi validation trả về JSON Envelope 4 trường đúng mã HTTP Bảng 3.8 | Payload lỗi Pydantic (422) | Cao |
 | `RDL-01-US-002-TC-02` | Chuẩn hóa API | Backend phát sinh lỗi nghiệp vụ (409) hoặc lỗi thiếu quyền (403) | Global Exception Handler bắt ngoại lệ | Trả về cấu trúc {success: false, code, message, errors} đồng nhất | HTTP 403/409 test | Trung bình |
 
 ## `RDL-01-US-003` (2 kịch bản)
@@ -43,7 +43,7 @@
 
 | AC ID | Scenario Type | Given | When | Then | Test Data | Severity |
 |---|---|---|---|---|---|---|
-| `RDL-01-US-006-TC-01` | Luồng thành công | Admin đang đăng nhập trên Web Dashboard | Tạo mới hoặc khóa tài khoản nhân sự | Lưu mật khẩu băm bcrypt, ghi AuditLog; tài khoản bị khóa bị chặn đăng nhập | username mới / is_active=false | Trung bình |
+| `RDL-01-US-006-TC-01` | Luồng thành công | Admin đang đăng nhập trên Web Dashboard | Tạo mới hoặc khóa tài khoản nhân sự | Admin tạo/sửa/khóa nhân sự hợp lệ; phân cấp Quản trị gốc (ROOT_ADMIN_USERNAME) bảo vệ chặn Quản trị ủy quyền sửa/khóa Admin khác (403) và chặn tự khóa/hạ quyền Admin cuối (409). | username mới / is_active=false | Trung bình |
 | `RDL-01-US-006-TC-02` | Không có quyền | Salesperson gọi GET/POST /api/v1/users | Middleware RBAC kiểm tra | Từ chối với HTTP 403 Forbidden | JWT role SALESPERSON | Trung bình |
 
 ## `RDL-02-US-001` (3 kịch bản)
@@ -156,7 +156,7 @@
 
 | AC ID | Scenario Type | Given | When | Then | Test Data | Severity |
 |---|---|---|---|---|---|---|
-| `RDL-06-US-003-TC-01` | Xác nhận thay xong & Tính lại điểm | Máy ở REFURBISHING, ban đầu Score=88 (trừ CK01=4đ, CK08 pin=8đ) | Technician bấm hoàn tất thay Pin (POST /complete-refurbish) | Ghi replaced_by=tech_id, hoàn 8đ pin -> OverallScore tính lại thành 96 (hoặc 92 tùy ca), giữ Grade='B' theo luật thay pin | record_id REFURBISHING | Cao |
+| `RDL-06-US-003-TC-01` | Xác nhận thay xong & Tính lại điểm | Máy ở REFURBISHING, ban đầu Score=88 (trừ CK01=4đ, CK08 pin=8đ) | Technician bấm hoàn tất thay Pin (POST /complete-refurbish) | Ghi replaced_by=tech_id, hoàn 8đ pin -> OverallScore tính lại thành 96 (giữ Hạng B theo BR-03 vì có thay pin), giữ Grade='B' theo luật thay pin | record_id REFURBISHING | Cao |
 | `RDL-06-US-003-TC-02` | Chặn khóa khi chưa thay xong | Máy đang REFURBISHING nhưng Technician chưa xác nhận complete-refurbish (replaced_by IS NULL) | Admin gọi POST /inspections/{id}/lock | Backend từ chối với HTTP 409 yêu cầu kỹ thuật viên xác nhận hoàn tất thay linh kiện trước | replaced_by IS NULL | Cao |
 
 ## `RDL-06-US-004` (2 kịch bản)
@@ -220,7 +220,7 @@
 
 | AC ID | Scenario Type | Given | When | Then | Test Data | Severity |
 |---|---|---|---|---|---|---|
-| `RDL-10-US-001-TC-01` | Triển khai Docker & Nginx | VPS/Local có Docker, .env, SSL cert | Chạy docker-compose up -d --build | PostgreSQL, Backend, Web/Nginx Healthy trong app-network; cổng DB không lộ ra ngoài | docker-compose.yml | Cao |
+| `RDL-10-US-001-TC-01` | Triển khai Docker & Nginx | VPS/Local có Docker, .env, SSL cert | Chạy docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build | PostgreSQL, Backend, Web/Nginx Healthy trong app-network; cổng DB không lộ ra ngoài | docker-compose.prod.yml + .env.prod | Cao |
 | `RDL-10-US-001-TC-02` | Rate Limiting Nginx | Gửi burst request vào /api/v1/public/trace/* | Nginx kiểm tra giới hạn tốc độ | Chặn dò quét trả về HTTP 429 Too Many Requests | Burst request | Cao |
 
 ## `RDL-10-US-002` (2 kịch bản)
@@ -234,7 +234,7 @@
 
 | AC ID | Scenario Type | Given | When | Then | Test Data | Severity |
 |---|---|---|---|---|---|---|
-| `RDL-10-US-003-TC-01` | E2E & Tải p95 < 200ms | Hệ thống chạy với dữ liệu >= 100 máy / 200 phiếu | Chạy 6 kịch bản Bảng 4.1 & Locust 50 concurrent users | 6/6 kịch bản PASS; API đạt p95 < 200ms; Responsive Web/QR chuẩn trên Desktop & 360–430px | Locust script + E2E suite | Cao |
+| `RDL-10-US-003-TC-01` | E2E & Tải p95 < 200ms | Hệ thống chạy với dữ liệu >= 100 máy / 200 phiếu | Chạy 6 kịch bản Bảng 4.5 & Locust 50 concurrent users | 6/6 kịch bản PASS; API đạt p95 < 200ms; Responsive Web/QR chuẩn trên Desktop & 360–430px | Locust script + E2E suite | Cao |
 | `RDL-10-US-003-TC-02` | Không vỡ layout Responsive | Trang Web Admin và /trace/:qrCode | Mở trên Chrome/Edge/Safari ở 1280px, 768px, 360px | Không tràn ngang hoặc che khuất thông tin ưu tiên đầu trang QR | Viewport 360px & 1280px | Cao |
 
 ## `RDL-10-US-004` (2 kịch bản)
@@ -255,4 +255,4 @@
 
 | AC ID | Scenario Type | Given | When | Then | Test Data | Severity |
 |---|---|---|---|---|---|---|
-| `RDL-10-US-006-TC-01` | Hoàn thiện Báo cáo & Bảo vệ | Ảnh chụp thực tế Tuần 8–9 và kết quả test đầy đủ | Rà soát báo cáo Chương 4, Kết luận, Slide và chạy thử Demo | Báo cáo khớp số liệu thực tế; Slide rõ ràng; Demo E2E hoàn chỉnh không lỗi phát sinh | Report .docx + Slide + Demo script | Cao |
+| `RDL-10-US-006-TC-01` | Hoàn thiện Báo cáo & Bảo vệ | Ảnh chụp thực tế Tuần 8–9 và kết quả test đầy đủ | Rà soát báo cáo Chương 4, Kết luận, Slide và chạy thử Demo | Báo cáo khớp số liệu thực tế; Slide rõ ràng; Demo E2E hoàn chỉnh không lỗi phát sinh | Báo cáo .docx (chuẩn ICTU thay ghi chú LaTeX trên mẫu H01) + Slide .pptx + Demo script | Cao |

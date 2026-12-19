@@ -27,9 +27,9 @@ help:
 	@echo   make e2e-prod        - Run 6 Table 4.1 E2E scenarios against production Nginx HTTPS stack
 	@echo   make loadtest        - Run Locust 50 concurrent users load test against http://127.0.0.1:8000
 	@echo   make eval-ai         - Run live 12+3 AI evaluation & 5s Fallback suite (AI-012/AI-013)
-	@echo   make sync-wbs        - Sync WBS Excel workbook into docs/wbs/*.md
+	@echo   make sync-wbs        - Sync both WBS Excel workbooks into docs/wbs/*.md and docs/wbs/improvement/*.md
 	@echo   make export-openapi  - Export docs/specs/openapi.json from FastAPI
-	@echo   make validate-specs  - Validate docs/specs/*.json and WBS markdown files
+	@echo   make validate-specs  - Validate docs/specs/* (JSON/SQL/MD) and synced WBS markdown files
 	@echo   make db-migrate      - Run Alembic migrations (alembic upgrade head)
 	@echo   make db-seed         - Run backend base seed script (BE-010 + BE-017)
 	@echo   make db-seed-full    - Run full PI 4.2 sample data seed (BE-033 + AI-011)
@@ -85,7 +85,7 @@ export-openapi:
 	$(BACKEND_PY) -c "import json, os, sys; sys.path.insert(0, os.path.abspath('backend')); from app.main import app; os.makedirs('docs/specs', exist_ok=True); open('docs/specs/openapi.json', 'w', encoding='utf-8').write(json.dumps(app.openapi(), indent=2, ensure_ascii=False) + '\n'); print('Exported docs/specs/openapi.json successfully')"
 
 validate-specs:
-	$(HOST_PY) -c "import json, pathlib; ck = json.loads(pathlib.Path('docs/specs/05-checklist-bm02.json').read_text(encoding='utf-8')); items = ck.get('criteria', ck); assert len(items) == 25; oa = json.loads(pathlib.Path('docs/specs/openapi.json').read_text(encoding='utf-8')); assert 'paths' in oa; print('Specs OK:', len(items), 'BM-02 criteria,', len(oa['paths']), 'OpenAPI paths')"
+	$(HOST_PY) scripts/validate_specs.py
 
 validate: sync-wbs export-openapi validate-specs
 
