@@ -37,23 +37,18 @@ import {
   summarizeAuditLogItem,
 } from '../components/catalog/auditHumanizer';
 import {
-  EMPTY_AUDIT_LOGS,
-  EMPTY_CRITERIA,
-  EMPTY_DEVICE_MODELS,
-  ONE_AUDIT_LOG,
-  ONE_CRITERION,
-  ONE_DEVICE_MODEL,
-  WORST_CASE_AUDIT_LOGS,
-  WORST_CASE_CRITERIA,
-  WORST_CASE_DEVICE_MODELS,
-} from '../components/catalog/catalogAuditDevFixtures';
-import {
   DEVICE_TYPE_META,
   formatDateTimeVi,
   formatVnd,
   humanizeApiMessage,
 } from '../constants/deviceMeta';
 import { ROLE_META } from '../constants/navigation';
+import { useDevFixtureModule } from '../hooks/useDevFixtureModule';
+
+const loadCatalogAuditDevFixtures = () =>
+  import.meta.env.DEV
+    ? import('../components/catalog/catalogAuditDevFixtures')
+    : Promise.resolve(null);
 
 const { Title, Text } = Typography;
 
@@ -121,6 +116,7 @@ export function CatalogAndAuditPage() {
   const rawDataMode = import.meta.env.DEV ? searchParams.get('data') || 'live' : 'live';
   const dataMode = VALID_DATA_MODES.has(rawDataMode) ? rawDataMode : 'live';
   const isFixtureMode = import.meta.env.DEV && dataMode !== 'live';
+  const catalogAuditDevFixtures = useDevFixtureModule(isFixtureMode, loadCatalogAuditDevFixtures);
 
   // --- State Tab 1: Danh mục dòng máy ---
   const [modelsState, setModelsState] = useState({ total: 0, items: [] });
@@ -259,27 +255,33 @@ export function CatalogAndAuditPage() {
     if (!isFixtureMode) {
       return modelsState;
     }
+    if (!catalogAuditDevFixtures) {
+      return { total: 0, items: [] };
+    }
     if (dataMode === 'worst') {
-      return WORST_CASE_DEVICE_MODELS;
+      return catalogAuditDevFixtures.WORST_CASE_DEVICE_MODELS;
     }
     if (dataMode === 'one') {
-      return ONE_DEVICE_MODEL;
+      return catalogAuditDevFixtures.ONE_DEVICE_MODEL;
     }
-    return EMPTY_DEVICE_MODELS;
-  }, [isFixtureMode, dataMode, modelsState]);
+    return catalogAuditDevFixtures.EMPTY_DEVICE_MODELS;
+  }, [catalogAuditDevFixtures, isFixtureMode, dataMode, modelsState]);
 
   const displayedCriteriaSource = useMemo(() => {
     if (!isFixtureMode) {
       return criteriaState;
     }
+    if (!catalogAuditDevFixtures) {
+      return { form_code: 'BM-02', total: 0, items: [] };
+    }
     if (dataMode === 'worst') {
-      return WORST_CASE_CRITERIA;
+      return catalogAuditDevFixtures.WORST_CASE_CRITERIA;
     }
     if (dataMode === 'one') {
-      return ONE_CRITERION;
+      return catalogAuditDevFixtures.ONE_CRITERION;
     }
-    return EMPTY_CRITERIA;
-  }, [isFixtureMode, dataMode, criteriaState]);
+    return catalogAuditDevFixtures.EMPTY_CRITERIA;
+  }, [catalogAuditDevFixtures, isFixtureMode, dataMode, criteriaState]);
 
   const criteriaGroupOptions = useMemo(() => {
     const groups = [];
@@ -325,14 +327,17 @@ export function CatalogAndAuditPage() {
     if (!isFixtureMode) {
       return auditState;
     }
+    if (!catalogAuditDevFixtures) {
+      return { total: 0, items: [], available_actions: [], available_entities: [] };
+    }
     if (dataMode === 'worst') {
-      return WORST_CASE_AUDIT_LOGS;
+      return catalogAuditDevFixtures.WORST_CASE_AUDIT_LOGS;
     }
     if (dataMode === 'one') {
-      return ONE_AUDIT_LOG;
+      return catalogAuditDevFixtures.ONE_AUDIT_LOG;
     }
-    return EMPTY_AUDIT_LOGS;
-  }, [isFixtureMode, dataMode, auditState]);
+    return catalogAuditDevFixtures.EMPTY_AUDIT_LOGS;
+  }, [auditState, catalogAuditDevFixtures, dataMode, isFixtureMode]);
 
   const auditActionOptions = useMemo(
     () =>

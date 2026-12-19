@@ -16,11 +16,10 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { notificationsApi } from '../../api/notificationsApi';
 import { formatRelativeTimeVi, humanizeApiMessage } from '../../constants/deviceMeta';
 import { useAuth } from '../../context/authContextStore';
-import {
-  EMPTY_NOTIFICATIONS_DATA,
-  SINGLE_NOTIFICATION_DATA,
-  WORST_CASE_NOTIFICATIONS_DATA,
-} from './notificationsDevFixtures';
+import { useDevFixtureModule } from '../../hooks/useDevFixtureModule';
+
+const loadNotificationsDevFixtures = () =>
+  import.meta.env.DEV ? import('./notificationsDevFixtures') : Promise.resolve(null);
 
 const POLL_INTERVAL_MS = 45_000;
 
@@ -61,14 +60,17 @@ function getNotificationVisualMeta(item) {
   };
 }
 
-function getFixtureByMode(mode, isAdmin) {
+function getFixtureByMode(mode, isAdmin, fixtures) {
+  if (!import.meta.env.DEV || !fixtures) {
+    return null;
+  }
   let source = null;
   if (mode === 'worst') {
-    source = WORST_CASE_NOTIFICATIONS_DATA;
+    source = fixtures.WORST_CASE_NOTIFICATIONS_DATA;
   } else if (mode === 'empty') {
-    source = EMPTY_NOTIFICATIONS_DATA;
+    source = fixtures.EMPTY_NOTIFICATIONS_DATA;
   } else if (mode === 'one') {
-    source = SINGLE_NOTIFICATION_DATA;
+    source = fixtures.SINGLE_NOTIFICATION_DATA;
   }
   if (!source) {
     return null;
@@ -110,6 +112,10 @@ export function NotificationBell() {
   const devFixtureMode = ['worst', 'empty', 'one'].includes(rawNotifDevParam)
     ? rawNotifDevParam
     : 'live';
+  const notifDevFixtures = useDevFixtureModule(
+    devFixtureMode !== 'live',
+    loadNotificationsDevFixtures,
+  );
 
   const [open, setOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState('ALL');
@@ -218,7 +224,7 @@ export function NotificationBell() {
           items: devStateOverride.items,
         };
       }
-      const fixture = getFixtureByMode(devFixtureMode, isAdmin);
+      const fixture = getFixtureByMode(devFixtureMode, isAdmin, notifDevFixtures);
       return {
         loading: false,
         refreshing: false,
@@ -228,7 +234,7 @@ export function NotificationBell() {
       };
     }
     return liveState;
-  }, [devFixtureMode, devStateOverride, isAdmin, liveState]);
+  }, [devFixtureMode, devStateOverride, isAdmin, liveState, notifDevFixtures]);
 
   const filterOptions = useMemo(() => {
     const base = [

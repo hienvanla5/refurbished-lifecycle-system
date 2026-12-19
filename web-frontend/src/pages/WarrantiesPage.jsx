@@ -45,12 +45,6 @@ import {
   WarrantyTicketModal,
 } from '../components/warranties/WarrantyTicketModal';
 import {
-  WORST_CASE_LOOKUP_ACTIVE,
-  WORST_CASE_LOOKUP_EXPIRED,
-  WORST_CASE_TECHNICIANS,
-  WORST_CASE_WARRANTY_TICKETS,
-} from '../components/warranties/warrantiesDevFixtures';
-import {
   PAYMENT_METHOD_META,
   WARRANTY_TICKET_STATUS_META,
   WARRANTY_TICKET_STATUS_ORDER,
@@ -62,6 +56,12 @@ import {
   normalizeScannerValue,
 } from '../constants/deviceMeta';
 import { useAuth } from '../context/authContextStore';
+import { useDevFixtureModule } from '../hooks/useDevFixtureModule';
+
+const loadWarrantiesDevFixtures = () =>
+  import.meta.env.DEV
+    ? import('../components/warranties/warrantiesDevFixtures')
+    : Promise.resolve(null);
 
 const DEV_BREAKUI_OPTIONS = [
   { label: 'Dữ liệu thật', value: 'live' },
@@ -252,6 +252,10 @@ export function WarrantiesPage() {
   const initialTab = searchParams.get('tab');
   const devDataMode = import.meta.env.DEV ? searchParams.get('data') || 'live' : 'live';
   const showDevSwitcher = import.meta.env.DEV && searchParams.get('dev') === '1';
+  const warrantiesDevFixtures = useDevFixtureModule(
+    devDataMode !== 'live' && devDataMode !== 'empty',
+    loadWarrantiesDevFixtures,
+  );
 
   const [activeTab, setActiveTab] = useState(
     initialQuery ||
@@ -431,26 +435,36 @@ export function WarrantiesPage() {
 
   const effectiveLookup = useMemo(() => {
     if (devDataMode === 'lookup-active') {
-      return { loading: false, data: WORST_CASE_LOOKUP_ACTIVE, error: null, notFound: false };
+      return {
+        loading: false,
+        data: warrantiesDevFixtures?.WORST_CASE_LOOKUP_ACTIVE || null,
+        error: null,
+        notFound: false,
+      };
     }
     if (devDataMode === 'lookup-expired') {
-      return { loading: false, data: WORST_CASE_LOOKUP_EXPIRED, error: null, notFound: false };
+      return {
+        loading: false,
+        data: warrantiesDevFixtures?.WORST_CASE_LOOKUP_EXPIRED || null,
+        error: null,
+        notFound: false,
+      };
     }
     if (devDataMode === 'empty') {
       return { loading: false, data: null, error: null, notFound: false };
     }
     return lookupState;
-  }, [devDataMode, lookupState]);
+  }, [devDataMode, lookupState, warrantiesDevFixtures]);
 
   const effectiveTechnicians = useMemo(() => {
     if (devDataMode !== 'live') {
-      return WORST_CASE_TECHNICIANS;
+      return warrantiesDevFixtures?.WORST_CASE_TECHNICIANS || [];
     }
     if (effectiveLookup.data?.available_technicians?.length) {
       return effectiveLookup.data.available_technicians;
     }
     return technicians;
-  }, [devDataMode, effectiveLookup.data, technicians]);
+  }, [devDataMode, effectiveLookup.data, technicians, warrantiesDevFixtures]);
 
   const effectiveTickets = useMemo(() => {
     if (devDataMode === 'empty') {
@@ -466,11 +480,12 @@ export function WarrantiesPage() {
       };
     }
     if (devDataMode !== 'live') {
+      const devTickets = warrantiesDevFixtures?.WORST_CASE_WARRANTY_TICKETS || [];
       return {
         loading: false,
-        items: WORST_CASE_WARRANTY_TICKETS,
-        total: WORST_CASE_WARRANTY_TICKETS.length,
-        allTotal: WORST_CASE_WARRANTY_TICKETS.length,
+        items: devTickets,
+        total: devTickets.length,
+        allTotal: devTickets.length,
         openCount: 2,
         unassignedCount: 1,
         statusCounts: { RECEIVED: 1, DIAGNOSING: 0, REPAIRING: 1, COMPLETED: 0, REJECTED: 1 },
@@ -478,7 +493,7 @@ export function WarrantiesPage() {
       };
     }
     return ticketsState;
-  }, [devDataMode, ticketsState]);
+  }, [devDataMode, ticketsState, warrantiesDevFixtures]);
 
   const techSelectOptions = useMemo(
     () =>
@@ -639,7 +654,7 @@ export function WarrantiesPage() {
     ]
       .filter(Boolean)
       .join(' ');
-    const canUploadIntake = user?.role === 'SALESPERSON';
+    const canUploadIntake = user?.role === 'SALESPERSON' || user?.role === 'ADMIN';
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

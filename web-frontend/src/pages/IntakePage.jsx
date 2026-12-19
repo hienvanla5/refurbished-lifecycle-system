@@ -29,11 +29,6 @@ import { IntakeConfirmationPanel } from '../components/intake/IntakeConfirmation
 import { IntakeScannerFocusBar } from '../components/intake/IntakeScannerFocusBar';
 import { RecentReceiptsPanel } from '../components/intake/RecentReceiptsPanel';
 import {
-  WORST_CASE_DEVICE_MODELS,
-  WORST_CASE_RECEIPT,
-  WORST_CASE_RECENT_DEVICES,
-} from '../components/intake/intakeDevFixtures';
-import {
   CCCD_REGEX,
   DEVICE_TYPE_META,
   IMEI_15_REGEX,
@@ -45,6 +40,10 @@ import {
   mapApiErrorsToFormFields,
   normalizeScannerValue,
 } from '../constants/deviceMeta';
+import { useDevFixtureModule } from '../hooks/useDevFixtureModule';
+
+const loadIntakeDevFixtures = () =>
+  import.meta.env.DEV ? import('../components/intake/intakeDevFixtures') : Promise.resolve(null);
 
 const DEV_BREAKUI_OPTIONS = [
   { label: 'Dữ liệu thật', value: 'live' },
@@ -65,6 +64,10 @@ export function IntakePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const devDataMode = import.meta.env.DEV ? searchParams.get('data') || 'live' : 'live';
   const showDevSwitcher = import.meta.env.DEV && searchParams.get('dev') === '1';
+  const intakeDevFixtures = useDevFixtureModule(
+    devDataMode === 'worst' || devDataMode === 'receipt-worst',
+    loadIntakeDevFixtures,
+  );
 
   const imei1InputRef = useRef(null);
   const imei2InputRef = useRef(null);
@@ -194,7 +197,7 @@ export function IntakePage() {
 
   const effectiveModels = useMemo(() => {
     if (devDataMode === 'worst' || devDataMode === 'receipt-worst') {
-      return WORST_CASE_DEVICE_MODELS;
+      return intakeDevFixtures?.WORST_CASE_DEVICE_MODELS || [];
     }
     if (devDataMode === 'empty') {
       return [];
@@ -203,7 +206,7 @@ export function IntakePage() {
       return modelsState.items.slice(0, 1);
     }
     return modelsState.items;
-  }, [devDataMode, modelsState.items]);
+  }, [devDataMode, intakeDevFixtures, modelsState.items]);
 
   const filteredModels = useMemo(() => {
     if (deviceTypeFilter === 'ALL') {
@@ -242,7 +245,7 @@ export function IntakePage() {
 
   const effectiveRecentItems = useMemo(() => {
     if (devDataMode === 'worst' || devDataMode === 'receipt-worst') {
-      return WORST_CASE_RECENT_DEVICES;
+      return intakeDevFixtures?.WORST_CASE_RECENT_DEVICES || [];
     }
     if (devDataMode === 'empty') {
       return [];
@@ -251,7 +254,7 @@ export function IntakePage() {
       return recentState.items.slice(0, 1);
     }
     return recentState.items;
-  }, [devDataMode, recentState.items]);
+  }, [devDataMode, intakeDevFixtures, recentState.items]);
 
   const effectiveRecentTotal = useMemo(() => {
     if (devDataMode === 'worst' || devDataMode === 'receipt-worst') {
@@ -285,7 +288,9 @@ export function IntakePage() {
   }, [effectiveRecentItems, reusedSellerPreview]);
 
   const activeConfirmationReceipt =
-    devDataMode === 'receipt-worst' ? WORST_CASE_RECEIPT : createdReceipt;
+    devDataMode === 'receipt-worst'
+      ? intakeDevFixtures?.WORST_CASE_RECEIPT || null
+      : createdReceipt;
 
   const handleImei1KeyDown = (event) => {
     if (event.key !== 'Enter') {

@@ -33,7 +33,6 @@ import { devicesApi } from '../api/devicesApi';
 import { LinkButton } from '../components/common/LinkButton';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { QrLabelModal } from '../components/devices/QrLabelModal';
-import { WORST_CASE_DEVICE_LIST } from '../components/devices/devicesDevFixtures';
 import {
   DEVICE_STAGE_GROUPS,
   DEVICE_STATUS_META,
@@ -45,7 +44,13 @@ import {
   humanizeApiMessage,
   normalizeScannerValue,
 } from '../constants/deviceMeta';
+import { useDevFixtureModule } from '../hooks/useDevFixtureModule';
 import { printBatchQrStickers } from '../utils/printQrStickers';
+
+const loadDevicesDevFixtures = () =>
+  import.meta.env.DEV
+    ? import('../components/devices/devicesDevFixtures')
+    : Promise.resolve(null);
 
 const QR_ELIGIBLE_STATUSES = new Set(['LOCKED', 'READY_FOR_SALE', 'SOLD', 'IN_WARRANTY']);
 
@@ -181,6 +186,10 @@ export function DevicesPage() {
 
   const devDataMode = import.meta.env.DEV ? searchParams.get('data') || 'live' : 'live';
   const showDevSwitcher = import.meta.env.DEV && searchParams.get('dev') === '1';
+  const devicesDevFixtures = useDevFixtureModule(
+    devDataMode === 'worst',
+    loadDevicesDevFixtures,
+  );
 
   const statusParam = searchParams.get('status') || '';
   const activeStatus = DEVICE_STATUS_ORDER.includes(statusParam) ? statusParam : '';
@@ -322,8 +331,9 @@ export function DevicesPage() {
       return { items: [], total: 0, allTotal: 0, statusCounts: {} };
     }
     if (devDataMode === 'worst') {
+      const worstList = devicesDevFixtures?.WORST_CASE_DEVICE_LIST || [];
       const keyword = urlSearch.trim().toLowerCase();
-      const searched = WORST_CASE_DEVICE_LIST.filter((item) => {
+      const searched = worstList.filter((item) => {
         if (!keyword) {
           return true;
         }
@@ -378,6 +388,7 @@ export function DevicesPage() {
     activeStageMeta.statuses,
     activeStatus,
     devDataMode,
+    devicesDevFixtures,
     listState.allTotal,
     listState.items,
     listState.statusCounts,

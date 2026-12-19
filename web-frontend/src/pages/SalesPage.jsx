@@ -39,10 +39,6 @@ import { salesApi } from '../api/salesApi';
 import { LinkButton } from '../components/common/LinkButton';
 import { StatusBadge } from '../components/common/StatusBadge';
 import {
-  WORST_CASE_READY_DEVICES,
-  WORST_CASE_SALES_INVOICES,
-} from '../components/sales/salesDevFixtures';
-import {
   CCCD_REGEX,
   OVERALL_GRADE_META,
   PAYMENT_METHOD_META,
@@ -57,7 +53,11 @@ import {
   normalizeScannerValue,
   toIsoDateLocal,
 } from '../constants/deviceMeta';
+import { useDevFixtureModule } from '../hooks/useDevFixtureModule';
 import { printSalesInvoiceReceipt } from '../utils/printSalesInvoice';
+
+const loadSalesDevFixtures = () =>
+  import.meta.env.DEV ? import('../components/sales/salesDevFixtures') : Promise.resolve(null);
 
 const DEV_BREAKUI_OPTIONS = [
   { label: 'Dữ liệu thật', value: 'live' },
@@ -132,6 +132,10 @@ export function SalesPage() {
   const rawTab = searchParams.get('tab');
   const devDataMode = import.meta.env.DEV ? searchParams.get('data') || 'live' : 'live';
   const showDevSwitcher = import.meta.env.DEV && searchParams.get('dev') === '1';
+  const salesDevFixtures = useDevFixtureModule(
+    devDataMode === 'worst' || devDataMode === 'receipt-worst',
+    loadSalesDevFixtures,
+  );
 
   const [activeTab, setActiveTab] = useState(rawTab === 'history' ? 'history' : 'create');
   const [readySearch, setReadySearch] = useState('');
@@ -258,10 +262,10 @@ export function SalesPage() {
       return [];
     }
     if (devDataMode === 'worst' || devDataMode === 'receipt-worst') {
-      return WORST_CASE_READY_DEVICES;
+      return salesDevFixtures?.WORST_CASE_READY_DEVICES || [];
     }
     return readyState.items;
-  }, [devDataMode, readyState.items]);
+  }, [devDataMode, readyState.items, salesDevFixtures]);
 
   const filteredReadyDevices = useMemo(() => {
     const q = normalizeScannerValue(readySearch).toLowerCase();
@@ -308,10 +312,10 @@ export function SalesPage() {
 
   const effectiveReceipt = useMemo(() => {
     if (devDataMode === 'receipt-worst') {
-      return WORST_CASE_SALES_INVOICES[0];
+      return salesDevFixtures?.WORST_CASE_SALES_INVOICES?.[0] || null;
     }
     return createdInvoice;
-  }, [createdInvoice, devDataMode]);
+  }, [createdInvoice, devDataMode, salesDevFixtures]);
 
   const effectiveHistory = useMemo(() => {
     if (devDataMode === 'empty') {
@@ -325,17 +329,18 @@ export function SalesPage() {
       };
     }
     if (devDataMode === 'worst' || devDataMode === 'receipt-worst') {
+      const devInvoices = salesDevFixtures?.WORST_CASE_SALES_INVOICES || [];
       return {
         loading: false,
-        items: WORST_CASE_SALES_INVOICES,
-        total: WORST_CASE_SALES_INVOICES.length,
-        allTotal: WORST_CASE_SALES_INVOICES.length,
+        items: devInvoices,
+        total: devInvoices.length,
+        allTotal: devInvoices.length,
         totalRevenue: 46190000,
         error: null,
       };
     }
     return historyState;
-  }, [devDataMode, historyState]);
+  }, [devDataMode, historyState, salesDevFixtures]);
 
   // Đồng bộ giá chốt niêm yết mỗi khi đổi thiết bị chọn (chỉ khi Form đang mount)
   useEffect(() => {

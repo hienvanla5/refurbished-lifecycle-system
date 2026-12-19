@@ -30,26 +30,12 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { resolveMediaUrl } from '../api/client';
 import { devicesApi } from '../api/devicesApi';
 import { Gate3ApprovePartsPanel } from '../components/approvals/Gate3ApprovePartsPanel';
-import {
-  APPROVALS_DEV_RECORDS_BY_DEVICE_ID,
-  WORST_CASE_COMPATIBLE_PARTS,
-} from '../components/approvals/approvalsDevFixtures';
 import { LinkButton } from '../components/common/LinkButton';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { FourAngleImageUploader } from '../components/devices/FourAngleImageUploader';
 import { QrLabelModal } from '../components/devices/QrLabelModal';
 import { ReleaseInspectionModal } from '../components/devices/ReleaseInspectionModal';
 import { SellerDecisionPanel } from '../components/devices/SellerDecisionPanel';
-import {
-  WORST_CASE_DEVICE_DETAIL,
-  WORST_CASE_DEVICE_INSPECTION,
-  WORST_CASE_GATE2_DETAIL,
-  WORST_CASE_GATE2_INSPECTION,
-  WORST_CASE_LOCKED_DETAIL,
-  WORST_CASE_REJECTED_DETAIL,
-  WORST_CASE_REJECTED_INSPECTION,
-  WORST_CASE_STUCK_INSPECTING_DETAIL,
-} from '../components/devices/devicesDevFixtures';
 import {
   DEVICE_TYPE_META,
   IMAGE_TYPE_META,
@@ -63,6 +49,15 @@ import {
   humanizeApiMessage,
   humanizeTimelineEvent,
 } from '../constants/deviceMeta';
+import { useDevFixtureModule } from '../hooks/useDevFixtureModule';
+
+const loadDeviceDetailDevFixtures = () =>
+  import.meta.env.DEV
+    ? Promise.all([
+        import('../components/approvals/approvalsDevFixtures'),
+        import('../components/devices/devicesDevFixtures'),
+      ]).then(([approvalsMod, devicesMod]) => ({ ...approvalsMod, ...devicesMod }))
+    : Promise.resolve(null);
 import { useAuth } from '../context/authContextStore';
 import { useBreadcrumbLabel } from '../context/breadcrumbContextStore';
 
@@ -173,6 +168,10 @@ export function DeviceDetailPage() {
     ? rawDataParam
     : 'live';
   const showDevSwitcher = import.meta.env.DEV && searchParams.get('dev') === '1';
+  const deviceDetailDevFixtures = useDevFixtureModule(
+    devDataMode !== 'live',
+    loadDeviceDetailDevFixtures,
+  );
 
   const [devDecisionOverride, setDevDecisionOverride] = useState(null);
   const [devApproveOverride, setDevApproveOverride] = useState(null);
@@ -242,6 +241,26 @@ export function DeviceDetailPage() {
   }, [devDataMode, fetchDetail]);
 
   const devFixtureBundle = useMemo(() => {
+    if (!import.meta.env.DEV || devDataMode === 'live') {
+      return {
+        device: detailState.data,
+        inspection: null,
+      };
+    }
+    if (!deviceDetailDevFixtures) {
+      return { device: null, inspection: null };
+    }
+    const {
+      APPROVALS_DEV_RECORDS_BY_DEVICE_ID,
+      WORST_CASE_DEVICE_DETAIL,
+      WORST_CASE_DEVICE_INSPECTION,
+      WORST_CASE_GATE2_DETAIL,
+      WORST_CASE_GATE2_INSPECTION,
+      WORST_CASE_LOCKED_DETAIL,
+      WORST_CASE_REJECTED_DETAIL,
+      WORST_CASE_REJECTED_INSPECTION,
+      WORST_CASE_STUCK_INSPECTING_DETAIL,
+    } = deviceDetailDevFixtures;
     if (devDataMode === 'stuck') {
       if (devReleaseOverride) {
         return {
@@ -440,6 +459,7 @@ export function DeviceDetailPage() {
     devLockOverride,
     devReadyOverride,
     devReleaseOverride,
+    deviceDetailDevFixtures,
     user?.full_name,
     user?.role,
   ]);
@@ -942,7 +962,11 @@ export function DeviceDetailPage() {
                 inspection={activeInspection}
                 userRole={user?.role}
                 devMode={devDataMode}
-                mockCompatibleParts={devDataMode !== 'live' ? WORST_CASE_COMPATIBLE_PARTS : []}
+                mockCompatibleParts={
+                  import.meta.env.DEV && devDataMode !== 'live'
+                    ? deviceDetailDevFixtures?.WORST_CASE_COMPATIBLE_PARTS || []
+                    : []
+                }
                 detailLink={
                   devDataMode === 'live'
                     ? `/admin/approvals?deviceId=${encodeURIComponent(device.device_id)}`
