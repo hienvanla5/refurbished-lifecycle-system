@@ -66,13 +66,26 @@ if [ -n "${UPLOADS_ARCHIVE}" ] && ! tar -tzf - < "${UPLOADS_ARCHIVE}" >/dev/null
     exit 1
 fi
 
-set -a
-# shellcheck disable=SC1090
-. "${ENV_FILE}"
-set +a
+read_env_key() {
+    local key="$1"
+    local default_val="$2"
+    local line val
+    line="$(grep -E "^[[:space:]]*${key}=" "${ENV_FILE}" | tail -n 1 || true)"
+    if [ -z "${line}" ]; then
+        printf '%s' "${default_val}"
+        return 0
+    fi
+    val="${line#*=}"
+    val="${val%$'\r'}"
+    val="${val#\"}"
+    val="${val%\"}"
+    val="${val#\'}"
+    val="${val%\'}"
+    printf '%s' "${val}"
+}
 
-POSTGRES_USER="${POSTGRES_USER:-rdl_admin}"
-POSTGRES_DB="${POSTGRES_DB:-device_lifecycle_db}"
+POSTGRES_USER="${POSTGRES_USER:-$(read_env_key POSTGRES_USER rdl_admin)}"
+POSTGRES_DB="${POSTGRES_DB:-$(read_env_key POSTGRES_DB device_lifecycle_db)}"
 
 COMPOSE_ARGS=(--env-file "${ENV_FILE}" -f "${COMPOSE_FILE}")
 if [ -n "${COMPOSE_PROJECT_NAME}" ]; then

@@ -226,6 +226,8 @@ def _inspect_r8_outputs(repo_root: Path) -> dict[str, Any]:
         "RefurbCheckDatabase_Impl": "com.hienvla05.deviceinspection.data.local.db.RefurbCheckDatabase_Impl" in seeds_text,
         "InspectionSyncWorker": "com.hienvla05.deviceinspection.data.sync.InspectionSyncWorker" in seeds_text,
         "LoginTokenPayloadDto": "com.hienvla05.deviceinspection.data.remote.dto.LoginTokenPayloadDto" in seeds_text,
+        "MlKitBarcodeRegistrarInit": "com.google.mlkit.vision.barcode.internal.BarcodeRegistrar: BarcodeRegistrar()" in seeds_text,
+        "MlKitTextRegistrarInit": "com.google.mlkit.vision.text.internal.TextRegistrar: TextRegistrar()" in seeds_text,
     }
     return {
         "mapping_exists": True,

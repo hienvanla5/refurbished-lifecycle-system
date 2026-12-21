@@ -82,10 +82,15 @@
 
 # ------------------------------------------------------------------------------
 # 6. CameraX & ML Kit (Barcode Scanning + Text Recognition OCR — TC-01)
-#    Protects CameraX provider init and ML Kit JNI / native bridge callbacks.
+#    Protects CameraX provider init, ML Kit ComponentRegistrar reflection (R8 Full Mode)
+#    and ML Kit JNI / native bridge callbacks.
 # ------------------------------------------------------------------------------
 -keep class * implements androidx.camera.core.CameraXConfig$Provider {
     public <init>();
+}
+-keep class * implements com.google.firebase.components.ComponentRegistrar {
+    public <init>();
+    public java.util.List getComponents();
 }
 -keepclassmembers class * {
     @com.google.android.apps.common.proguard.UsedByNative *;

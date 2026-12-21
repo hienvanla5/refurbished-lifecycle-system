@@ -241,6 +241,8 @@ def run_e2e_suite(
     *,
     base_url: str,
     http_url: str,
+    verify_tls: bool = False,
+    expect_docs_disabled: bool = False,
     verify_db_triggers: bool,
     db_container: str,
     db_user: str,
@@ -250,8 +252,11 @@ def run_e2e_suite(
     suite_t0 = time.perf_counter()
 
     # Tầng hạ tầng Nginx HTTPS & Security Headers
-    infra_checks: dict[str, Any] = {}
-    with httpx.Client(verify=False, follow_redirects=False, timeout=15.0) as http_client:
+    infra_checks: dict[str, Any] = {
+        "tls_verified": verify_tls,
+        "http_url": f"{http_url.rstrip('/')}/",
+    }
+    with httpx.Client(verify=verify_tls, follow_redirects=False, timeout=15.0) as http_client:
         redir = http_client.get(f"{http_url.rstrip('/')}/")
         assert redir.status_code == 301, f"Expected 301 redirect, got {redir.status_code}"
         assert redir.headers.get("location", "").startswith("https://")
@@ -261,7 +266,7 @@ def run_e2e_suite(
 
     with httpx.Client(
         base_url=base_url.rstrip("/"),
-        verify=False,
+        verify=verify_tls,
         timeout=20.0,
     ) as client:
         # Health & Security Headers
@@ -277,7 +282,10 @@ def run_e2e_suite(
         infra_checks["server_header"] = lower_headers.get("server", "")
 
         docs_resp = client.get("/docs")
-        assert docs_resp.status_code == 200
+        expected_docs_status = 404 if expect_docs_disabled else 200
+        assert docs_resp.status_code == expected_docs_status, (
+            f"Expected /docs HTTP {expected_docs_status}, got {docs_resp.status_code}"
+        )
         infra_checks["swagger_docs_status"] = docs_resp.status_code
 
         # Đăng nhập 3 vai trò 1 lần duy nhất (dưới ngưỡng auth_login_limit burst=5 của Nginx)
@@ -1092,6 +1100,7 @@ def _render_markdown_report(result: dict[str, Any]) -> str:
         lines.append(row)
 
     infra = result.get("infra_checks", {})
+    http_origin = infra.get("http_url", "http://localhost/")
     redir_to = infra.get("http_to_https_301", "")
     health_db = infra.get("health_database", "")
     sec_cnt = infra.get("security_headers_count", 0)
@@ -1101,7 +1110,7 @@ def _render_markdown_report(result: dict[str, Any]) -> str:
             "",
             "## 2. Xác minh Hạ tầng Production & Quy mô Tập dữ liệu PI 4.2",
             "",
-            f"- **Chuyển hướng HTTPS (`301`):** `http://localhost/` -> `{redir_to}`",
+            f"- **Chuyển hướng HTTPS (`301`):** `{http_origin}` -> `{redir_to}`",
             f"- **Health Check DB:** `/api/v1/health?check_db=true` -> `database = {health_db}`",
             (
                 f"- **Security Headers & Ẩn phiên bản Nginx:** đủ `{sec_cnt}/6` headers "
@@ -1179,6 +1188,16 @@ def main() -> int:
         "--output-dir", default="docs/evidence/week9", help="Thư mục lưu báo cáo minh chứng"
     )
     parser.add_argument(
+        "--verify-tls",
+        action="store_true",
+        help="Xác minh chứng chỉ TLS qua Root CA hệ thống (bật khi test HTTPS Let's Encrypt thật)",
+    )
+    parser.add_argument(
+        "--expect-docs-disabled",
+        action="store_true",
+        help="Yêu cầu /docs trả HTTP 404 (khi ENABLE_API_DOCS=false trên Production)",
+    )
+    parser.add_argument(
         "--verify-db-triggers",
         action="store_true",
         help="Xác minh thêm số liệu PI 4.2 & 3 Trigger BR-04 trực tiếp trong container PostgreSQL",
@@ -1191,6 +1210,8 @@ def main() -> int:
     result = run_e2e_suite(
         base_url=args.base_url,
         http_url=args.http_url,
+        verify_tls=args.verify_tls,
+        expect_docs_disabled=args.expect_docs_disabled,
         verify_db_triggers=args.verify_db_triggers,
         db_container=args.db_container,
         db_user=args.db_user,
