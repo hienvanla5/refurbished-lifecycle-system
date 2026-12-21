@@ -573,7 +573,7 @@ def build_slide_01_cover(prs: Presentation) -> None:
     meta_lines = [
         ("Sinh viên thực hiện: ", "La Văn Hiến   ·   MSSV: DTC235210019   ·   Lớp: KTPM K22B"),
         ("Giảng viên hướng dẫn: ", "ThS. Trần Hải Thanh"),
-        ("Thời gian thực hiện: ", "10 tuần (12/11/2026 – 21/01/2027)  ·  95/95 tác vụ WBS (311/311 SP)"),
+        ("Triển khai thực tế: ", "https://refurbcheck.store (AWS EC2 · Let's Encrypt HTTPS)  ·  APK 4G ký số v2/v3"),
     ]
     add_bullets(
         slide,
@@ -632,7 +632,7 @@ def build_slide_01_cover(prs: Presentation) -> None:
 Em tên là La Văn Hiến, sinh viên lớp KTPM K22B, khoa CNTT, trường ĐH CNTT và Truyền thông ICTU.
 Hôm nay em xin phép trình bày đề tài tốt nghiệp hướng H01 Phát triển ứng dụng:
 "Xây dựng Hệ thống Quản lý Kiểm định và Truy xuất Vòng đời Thiết bị Điện tử Cũ — RefurbCheck", dưới sự hướng dẫn của ThS. Trần Hải Thanh.
-Hệ thống gồm 3 phân hệ đồng bộ dùng chung 1 Backend FastAPI, đã hoàn tất 100% kế hoạch 10 tuần với 95/95 tác vụ WBS.""",
+Hệ thống gồm 3 phân hệ đồng bộ dùng chung 1 Backend FastAPI, đã triển khai thực tế trên AWS EC2 với tên miền https://refurbcheck.store (chứng chỉ Let's Encrypt HTTPS) và đóng gói APK ký số chạy 4G, đáp ứng đầy đủ 4 chuẩn đầu ra và 12 chỉ số hiệu năng của đề cương H01.""",
     )
 
 
@@ -719,7 +719,7 @@ def build_slide_03_architecture(prs: Presentation) -> None:
     # TANG 1: 3 Client Apps
     clients = [
         (0.55, "Web Dashboard (Quản trị & Bán hàng)", "React 19 · Vite · Ant Design 6 · Recharts\nTiếp nhận USB BM-01 · Cổng 3 · Kho · Bảo hành", TEAL_700),
-        (4.74, "Android App RefurbCheck (Kỹ thuật viên)", "Kotlin · Jetpack Compose M3 · CameraX/ML Kit\nPhiếu BM-02 · Room Offline · AI Chatbot", BLUE_700),
+        (4.74, "Android App RefurbCheck (Kỹ thuật viên)", "Kotlin · Jetpack Compose M3 · CameraX/ML Kit\nPhiếu BM-02 · Room Offline · AI · Xem/In tem QR", BLUE_700),
         (8.93, "Hộ chiếu Số Công khai (/trace/:qrCode)", "Mobile-First Responsive (360–1440 px)\nKhông cần đăng nhập · DTO độc lập Zero-PII", GREEN_700),
     ]
     for cx, ctitle, cdesc, ccol in clients:
@@ -738,8 +738,8 @@ def build_slide_03_architecture(prs: Presentation) -> None:
         2.78,
         11.83,
         0.44,
-        "NGINX 1.27 REVERSE PROXY  ·  HTTPS TLS 1.2/1.3 & HTTP/2  ·  6 Security Headers  ·  3 Vùng Rate Limit (Auth 10/m · QR 60/m · API 120/m)",
-        size=10.5,
+        "NGINX 1.27 (AWS EC2 · refurbcheck.store)  ·  Let's Encrypt TLS 1.3 & HTTP/2  ·  6 Security Headers  ·  Rate Limit (Auth 10r/m · QR 5r/s · API 60r/s)",
+        size=10.2,
         bold=True,
         color=TEAL_300,
         align=PP_ALIGN.CENTER,
@@ -846,7 +846,7 @@ def build_slide_03_architecture(prs: Presentation) -> None:
     set_notes(
         slide,
         """Về kiến trúc tổng thể, hệ thống được tổ chức theo mô hình Monorepo gồm 3 phân hệ ứng dụng phía khách: Web Dashboard cho quản trị và bán hàng, ứng dụng Android RefurbCheck chuyên biệt cho kỹ thuật viên, và trang Hộ chiếu Sản phẩm Số công khai cho người mua.
-Toàn bộ lưu lượng đi qua Nginx 1.27 HTTPS với 6 Security Headers và 3 vùng Rate Limit vào lõi FastAPI Backend, kết nối PostgreSQL 15 và dịch vụ LLM Gemini qua lớp AIAssistantService có timeout cứng 5 giây.
+Toàn bộ lưu lượng đi qua Nginx 1.27 triển khai trên AWS EC2 (tên miền refurbcheck.store, chứng chỉ Let's Encrypt TLS 1.3) với 6 Security Headers và 3 vùng Rate Limit (đăng nhập 10 yêu cầu/phút, tra cứu QR 5 yêu cầu/giây, API chung 60 yêu cầu/giây) vào lõi FastAPI Backend, kết nối PostgreSQL 15 và dịch vụ LLM Gemini qua lớp AIAssistantService có timeout cứng 5 giây.
 Bên dưới là máy trạng thái 9 bước khép kín kèm 3 cổng kiểm soát bắt buộc: Cổng 1/2 lọc máy lỗi nặng để hoàn trả, Cổng 3 duyệt xuất kho nguyên tử và hoàn tất tân trang trước khi khóa bất biến dữ liệu.""",
     )
 
@@ -911,15 +911,15 @@ def build_slide_05_backend_api(prs: Presentation) -> None:
         5,
         "04 · Phân hệ Backend FastAPI & Tối ưu Truy vấn",
         "RESTful API 39 Đường dẫn OpenAPI 3.1 & Truy vấn EXPLAIN < 0,20 ms",
-        "Kiến trúc Router → Service → Repository tách lớp, đồng bộ OpenAPI tự động và kiểm chứng 154/154 ca Pytest",
+        "Kiến trúc Router → Service → Repository tách lớp, đồng bộ OpenAPI tự động và kiểm chứng 176/176 ca Pytest",
     )
 
     # Dai 4 KPI nho phia tren
     strip = [
         ("39 Paths OpenAPI 3.1", "JSON Envelope 4 trường thống nhất", TEAL_700),
-        ("154 / 154 Pytest PASS", "Phủ đủ 6 BR, 10 TR & AI Fallback", GREEN_700),
+        ("176 / 176 Pytest PASS", "Phủ đủ 6 BR, 10 TR, CI & AI Fallback", GREEN_700),
         ("6 / 6 EXPLAIN < 0,20 ms", "100% Index Scan trên dữ liệu PI 4.2", BLUE_700),
-        ("Biến thể 1B Phân quyền", "1 Quản trị gốc + Quản trị ủy quyền", AMBER_700),
+        ("Phân cấp Quản trị gốc", "1 Quản trị gốc + Quản trị ủy quyền", AMBER_700),
     ]
     sx = 0.55
     for title_s, sub_s, col_s in strip:
@@ -929,7 +929,7 @@ def build_slide_05_backend_api(prs: Presentation) -> None:
         add_text(slide, sx + 0.16, 1.72, 2.66, 0.34, sub_s, size=9.5, color=SLATE_600)
         sx += 3.105
 
-    # Anh trai: Swagger UI
+    # Anh trai: Swagger UI (Hinh 4.3 trong .docx)
     add_image_card(
         slide,
         EVIDENCE_W9 / "fig_4_2_2_swagger_overview.png",
@@ -937,10 +937,10 @@ def build_slide_05_backend_api(prs: Presentation) -> None:
         2.30,
         5.98,
         4.56,
-        caption="Hình 4.2: Tài liệu OpenAPI 3.1 / Swagger UI thực tế (12 nhóm nghiệp vụ · 39 endpoints)",
+        caption="Hình 4.3: Tài liệu OpenAPI 3.1 / Swagger UI thực tế (12 nhóm nghiệp vụ · 39 endpoints)",
     )
 
-    # Anh phai: EXPLAIN ANALYZE (cat 4 the dau Q1-Q4 sac net + chu thich Q5/Q6)
+    # Anh phai: EXPLAIN ANALYZE (Hinh 4.2 trong .docx — cat 4 the dau Q1-Q4 sac net + chu thich Q5/Q6)
     add_image_card(
         slide,
         EVIDENCE_W9 / "fig_4_2_1_explain_analyze.png",
@@ -949,7 +949,7 @@ def build_slide_05_backend_api(prs: Presentation) -> None:
         6.03,
         3.92,
         crop_rel=(0.0, 0.0, 1.0, 0.56),
-        caption="Hình 4.3: EXPLAIN — Q1 QR 0,04 ms · Q2 IMEI 0,064 ms · Q3 0,122 ms · Q4 DPP 0,034 ms",
+        caption="Hình 4.2: EXPLAIN — Q1 QR 0,04 ms · Q2 IMEI 0,064 ms · Q3 0,122 ms · Q4 DPP 0,034 ms",
     )
 
     add_rect(slide, 6.75, 6.32, 6.03, 0.54, fill_color=TEAL_50, line_color=TEAL_600, line_pt=1.0, rounded=True)
@@ -969,7 +969,7 @@ def build_slide_05_backend_api(prs: Presentation) -> None:
     set_notes(
         slide,
         """Backend được xây dựng bằng FastAPI theo kiến trúc phân lớp Router - Service - Repository gồm 39 đường dẫn OpenAPI 3.1 chuẩn hóa theo cấu trúc JSON Envelope 4 trường.
-Về an toàn quản trị, hệ thống áp dụng mô hình Biến thể 1B phân tách 1 Quản trị gốc duy nhất để tránh tình huống tài khoản ủy quyền tự khóa ngược người tạo.
+Về an toàn quản trị, hệ thống áp dụng mô hình phân cấp 1 Quản trị gốc duy nhất và các Quản trị ủy quyền để tránh tình huống tài khoản ủy quyền tự khóa ngược người tạo, đồng thời kiểm thử tự động đạt 176/176 ca Pytest trên PostgreSQL 15.
 Qua lệnh EXPLAIN ANALYZE trên tập dữ liệu thực nghiệm, toàn bộ 6 truy vấn cốt lõi đều chạy Index Scan với thời gian thực thi dưới 0,20 mili-giây, trong đó tra cứu QR công khai chỉ mất 0,04 mili-giây.""",
     )
 
@@ -1000,7 +1000,7 @@ def build_slide_06_web_dashboard(prs: Presentation) -> None:
         1.38,
         5.98,
         3.95,
-        caption="Hình 4.5: Màn hình Cổng 3 — Duyệt xuất kho nguyên tử (BR-05) & khóa bất biến phiếu",
+        caption="Hình 4.6: Màn hình Cổng 3 — Duyệt xuất kho nguyên tử (BR-05) & khóa bất biến phiếu",
     )
 
     cards = [
@@ -1037,10 +1037,10 @@ def build_slide_07_android_app(prs: Presentation) -> None:
 
     # Cot trai: 4 the tinh nang cot loi
     feats = [
-        ("Thao tác 1 tay & Bảo mật giá vốn", "Jetpack Compose Material 3 chuyên biệt cho KTV; ẩn tuyệt đối đơn giá vốn linh kiện (TR-07); 0 rò rỉ mã nội bộ.", TEAL_600),
-        ("Quét CameraX + ML Kit (< 1,0s)", "Giải mã Barcode Code-128/39 (p95 = 76 ms) và nhận dạng OCR IMEI đồng thuận 2 khung (p95 = 531 ms).", BLUE_700),
-        ("Phiếu BM-02 & Chấm điểm tức thời", "Đủ 25 hạng mục, tự tính Điểm/Hạng/Giá gợi ý khớp 16/16 vector Backend; luôn chọn được linh kiện thủ công.", AMBER_600),
-        ("Room SQLite + WorkManager Offline", "Nén ảnh lỗi ~21 KB, sống sót sau force-stop khi mất mạng; đồng bộ chống trùng bằng client_offline_id.", GREEN_700),
+        ("Quét CameraX + ML Kit (< 1,0s)", "Giải mã Barcode Code-128/39 (p95 = 76 ms) và nhận dạng OCR IMEI đồng thuận 2 khung (p95 = 531 ms); thao tác 1 tay, ẩn đơn giá vốn (TR-07).", TEAL_600),
+        ("Phiếu BM-02 & Chấm điểm tức thời", "Đủ 25 hạng mục, tự tính Điểm/Hạng/Giá gợi ý khớp 16/16 vector Backend; luôn chọn được linh kiện kho thủ công độc lập với AI.", BLUE_700),
+        ("Xem, In & Chia sẻ Tem kiểm định (H01 7a)", "KTV quét IMEI máy đã khóa để mở tem QR chỉ đọc, in/lưu PDF khổ A6–A4 qua Android PrintManager hoặc xuất ảnh PNG 1080×1500 px mà không đổi trạng thái.", AMBER_600),
+        ("Room SQLite + WorkManager Offline", "Lưu ảnh lỗi bền vững tại filesDir, sống sót sau force-stop và đồng bộ toàn bộ hàng đợi nhiều máy chống trùng qua client_offline_id.", GREEN_700),
     ]
     fy = 1.38
     for ft, fb, fc in feats:
@@ -1073,7 +1073,7 @@ def build_slide_07_android_app(prs: Presentation) -> None:
     set_notes(
         slide,
         """Đối với kỹ thuật viên tại bàn thao tác, ứng dụng Android RefurbCheck được thiết kế tối ưu bằng Jetpack Compose Material 3 cho thao tác một tay và đã kiểm thử trực tiếp trên máy thật Xiaomi Android 16 ở cỡ chữ hệ thống 1,25 lần.
-Ứng dụng hỗ trợ quét IMEI bằng CameraX kết hợp ML Kit dưới 1 giây, chấm 25 tiêu chí BM-02 tự động hiển thị điểm và hạng tức thời, đồng thời lưu toàn bộ phiếu nháp cùng ảnh lỗi đã nén xuống Room SQLite. Ngay cả khi mất mạng và bị hệ điều hành tắt đột ngột, bản nháp vẫn giữ nguyên 25/25 mục và tự đồng bộ chống trùng khi có mạng trở lại.""",
+Ứng dụng hỗ trợ quét IMEI bằng CameraX kết hợp ML Kit dưới 1 giây, chấm 25 tiêu chí BM-02 tự động hiển thị điểm và hạng tức thời, hỗ trợ xem và in/lưu ảnh tem kiểm định chỉ đọc ngay trên điện thoại qua Android PrintManager đáp ứng sát yêu cầu Mục 7a đề cương H01, đồng thời lưu bền vững toàn bộ hàng đợi bản nháp nhiều máy cùng ảnh lỗi xuống Room SQLite và tự đồng bộ chống trùng khi có mạng trở lại.""",
     )
 
 
@@ -1107,7 +1107,7 @@ def build_slide_08_public_qr(prs: Presentation) -> None:
         1.38,
         5.55,
         4.60,
-        caption="Hình 4.6: Giao diện Desktop 1280 px đồng nhất Mobile-First",
+        caption="Hình 4.12: Trang công khai refurbcheck.store/trace/:qrCode (Desktop)",
     )
     add_rect(slide, 3.53, 6.12, 5.55, 0.72, fill_color=GREEN_50, line_color=GREEN_700, line_pt=1.0, rounded=True)
     add_text(
@@ -1116,8 +1116,8 @@ def build_slide_08_public_qr(prs: Presentation) -> None:
         6.18,
         5.22,
         0.60,
-        "KIỂM CHỨNG PLAYWRIGHT ĐA KÍCH THƯỚC (WEB-022): 49/49 kịch bản ĐẠT\n0 px tràn ngang (360–1440 px) · 0 từ khóa PII · 0 dữ liệu CCCD/SĐT thật xuất hiện trong DOM/JSON",
-        size=10,
+        "KIỂM CHỨNG PLAYWRIGHT (360–1440 px): 49/49 kịch bản ĐẠT\n0 px tràn ngang · 0 PII (DOM/JSON) · Khóa xanh HTTPS trên refurbcheck.store",
+        size=9.8,
         bold=True,
         color=GREEN_700,
         line_spacing=1.22,
@@ -1188,7 +1188,7 @@ def build_slide_09_ai_chatbot(prs: Presentation) -> None:
         2.22,
         6.50,
         4.66,
-        caption="Hình 4.23: Kết quả thực nghiệm 12 kịch bản AI-EVAL-01..12 (Min 1.727 ms · Max 2.238 ms)",
+        caption="Hình 4.14: Tổng hợp đánh giá 12 kịch bản chẩn đoán AI (0% bịa mã · Min 1.727 ms · Max 2.238 ms)",
     )
 
     # Giua: 4 lop bao ve chong bia ma
@@ -1228,7 +1228,7 @@ def build_slide_09_ai_chatbot(prs: Presentation) -> None:
         slide,
         """Để rút ngắn thời gian tra mã linh kiện từ 15–20 phút xuống dưới 2 giây, mô-đun AI Chatbot được cài đặt theo cơ chế LLM Function Calling trên Backend.
 Thay vì cho mô hình ngôn ngữ tự suy đoán mã linh kiện, hệ thống áp dụng 4 lớp bảo vệ chống bịa mã: chỉ nạp ngữ cảnh kỹ thuật không chứa PII, buộc gọi công cụ đọc trực tiếp bảng part_compatibilities theo đúng dòng máy và nhóm lỗi, hậu kiểm loại bỏ mọi mã không có trong kết quả CSDL, và tự động gắn cờ cảnh báo khi tồn kho bằng 0.
-Kết quả thực nghiệm 12 kịch bản sống trên Gemini 3.5 Flash-Lite đạt 12/12 thành công, 0% bịa mã, 5/5 ca hết hàng được cảnh báo chính xác và độ trễ trung bình chỉ 1,92 giây.""",
+Kết quả thực nghiệm 12 kịch bản sống trên Gemini 3.5 Flash-Lite đạt 12/12 thành công, 0% bịa mã, 5/5 ca hết hàng được cảnh báo chính xác và độ trễ trung bình chỉ 1,92 giây (xác minh trực tiếp trên AWS EC2 refurbcheck.store đạt 2,97 giây < 5,0 giây).""",
     )
 
 
@@ -1237,9 +1237,9 @@ def build_slide_10_fallback_and_e2e(prs: Presentation) -> None:
     add_header_footer(
         slide,
         10,
-        "09 · Kiểm chứng Fallback 5s AI & Tích hợp E2E Bảng 4.1",
-        "An toàn khi LLM gián đoạn (NFR-07) & 6/6 Use Case E2E HTTPS",
-        "Hệ thống vẫn vận hành thông suốt khi dịch vụ AI quá tải, đồng thời vượt qua 45/45 bước tích hợp xuyên suốt trên Production",
+        "09 · Kiểm chứng Fallback 5s AI & Tích hợp E2E Bảng 4.5",
+        "An toàn khi LLM gián đoạn (NFR-07) & 6/6 Kịch bản E2E HTTPS",
+        "Hệ thống vẫn vận hành thông suốt khi dịch vụ AI quá tải, vượt qua 45/45 bước E2E trên cả Docker cục bộ và AWS EC2",
     )
 
     # Trai: Minh chung Fallback 5s
@@ -1250,30 +1250,30 @@ def build_slide_10_fallback_and_e2e(prs: Presentation) -> None:
         1.38,
         6.55,
         5.48,
-        caption="Hình 4.25: Kiểm chứng tiêm lỗi AI-FB-01..03 — Cắt cứng 5,016 s / 503 (11 ms) / 429 (8 ms) → Fallback DB",
+        caption="Hình 4.15: Kiểm chứng tiêm lỗi AI (trễ 5,016 s · HTTP 503 · HTTP 429) → tự động Fallback kho CSDL",
     )
 
-    # Phai: Bang tong hop E2E Bang 4.1
+    # Phai: Bang tong hop E2E Bang 4.5 (dung 5 UC theo H01 + Tra cuu QR cong khai)
     add_text(
         slide,
         7.30,
         1.38,
         5.48,
         0.34,
-        "KẾT QUẢ KIỂM THỬ E2E BẢNG 4.1 (HTTPS PRODUCTION)",
+        "KẾT QUẢ KIỂM THỬ E2E BẢNG 4.5 (5 UC CHÍNH + QR)",
         size=11.5,
         bold=True,
         color=SLATE_900,
     )
 
-    headers = ["Use Case", "Trọng tâm kiểm chứng (Red Lines)", "Bước", "Kết quả"]
+    headers = ["Kịch bản", "Trọng tâm kiểm chứng (Red Lines)", "Bước", "Kết quả"]
     rows = [
         ["UC01", "Tiếp nhận BM-01, đủ 4 ảnh góc, chặn trùng IMEI (BR-01)", "7/7", "ĐẠT"],
         ["UC02", "Kiểm định 25 mục BM-02, điểm/hạng/giá gợi ý (BR-03)", "9/9", "ĐẠT"],
-        ["UC03", "Cổng 3 trừ kho FOR UPDATE & rollback HTTP 409 (BR-05)", "8/8", "ĐẠT"],
-        ["UC04", "Khóa bất biến, 3 Triggers BR-04 & QR Zero-PII (BR-06)", "9/9", "ĐẠT"],
-        ["UC05", "Bán lẻ BM-04, xuất hóa đơn & thu mua lại IMEI (BR-01)", "6/6", "ĐẠT"],
-        ["UC06", "Bảo hành 2 chiều & chặn mở phiếu trùng (TR-08)", "6/6", "ĐẠT"],
+        ["UC03", "Cổng 3 trừ kho FOR UPDATE, rollback 409 & thay LK (BR-05)", "8/8", "ĐẠT"],
+        ["UC04", "Khóa bất biến (3 Triggers BR-04), in tem QR & bán lẻ BM-04", "9/9", "ĐẠT"],
+        ["UC05", "Bảo hành điện tử 2 chiều & chặn mở phiếu trùng (TR-08)", "6/6", "ĐẠT"],
+        ["QR Public", "Tra cứu /trace/:qrCode không JWT, 0 PII & thu mua lại IMEI", "6/6", "ĐẠT"],
     ]
     add_styled_table(
         slide,
@@ -1283,34 +1283,34 @@ def build_slide_10_fallback_and_e2e(prs: Presentation) -> None:
         3.32,
         headers,
         rows,
-        col_widths=[0.78, 3.32, 0.65, 0.73],
-        font_size=10,
+        col_widths=[0.88, 3.22, 0.65, 0.73],
+        font_size=9.8,
     )
 
     # Hop tong ket ben duoi bang
     add_rect(slide, 7.30, 5.24, 5.48, 1.62, fill_color=TEAL_50, line_color=TEAL_600, line_pt=1.2, rounded=True)
-    add_text(slide, 7.48, 5.34, 5.15, 0.30, "TỔNG KẾT XÁC MINH TÍCH HỢP (BE-035)", size=11, bold=True, color=TEAL_800)
+    add_text(slide, 7.48, 5.32, 5.15, 0.26, "TỔNG KẾT XÁC MINH TÍCH HỢP END-TO-END", size=10.5, bold=True, color=TEAL_800)
     add_bullets(
         slide,
         7.48,
-        5.68,
+        5.60,
         5.15,
-        1.10,
+        1.18,
         [
-            ("45 / 45 bước ĐẠT trong 4,53 giây ", "qua Nginx HTTPS trên dữ liệu PI 4.2."),
-            ("3 / 3 PostgreSQL Triggers BR-04 ", "chặn trực tiếp UPDATE/DELETE ở tầng CSDL."),
-            ("Chọn linh kiện thủ công trên Android ", "luôn hoạt động độc lập, không lệ thuộc AI."),
+            ("6 / 6 kịch bản (45 bước) ĐẠT: ", "Docker cục bộ (4,53s) & AWS EC2 refurbcheck.store (12,00s, verify TLS)."),
+            ("3 / 3 Triggers BR-04: ", "Chặn UPDATE/DELETE trên cả DB cục bộ & AWS EC2."),
+            ("Chọn linh kiện thủ công: ", "Hoạt động độc lập trên Android, không lệ thuộc AI."),
         ],
-        size=10.2,
-        space_after=5,
-        line_spacing=1.16,
+        size=9.5,
+        space_after=3,
+        line_spacing=1.12,
     )
 
     set_notes(
         slide,
         """Về độ tin cậy của AI theo yêu cầu NFR-07, chúng em đã tiêm 3 tình huống lỗi thực tế: ép trễ 5,8 giây, trả về HTTP 503 và vượt hạn mức HTTP 429.
 Trong cả 3 trường hợp, Backend tự động ngắt ở ngưỡng cứng 5 giây (5.015 ms) hoặc vài mili-giây với lỗi HTTP, lập tức chuyển sang truy vấn dự phòng trên PostgreSQL và giữ nguyên cảnh báo hết hàng để không làm gián đoạn công việc của kỹ thuật viên.
-Bên phải là kết quả chạy kiểm thử tích hợp đầu-cuối cho cả 6 Use Case trong Bảng 4.1 của báo cáo: toàn bộ 45/45 bước đều đạt trên hạ tầng Nginx HTTPS, kể cả kiểm chứng trực tiếp 3 Trigger khóa bất biến ở tầng CSDL.""",
+Bên phải là kết quả chạy kiểm thử tích hợp đầu-cuối cho trọn vẹn 5 Use Case chính của đề cương H01 cùng kịch bản tra cứu QR công khai Zero-PII trong Bảng 4.5: toàn bộ 6/6 kịch bản (45 bước) đều đạt trên cả cụm Docker cục bộ lẫn máy chủ AWS EC2 HTTPS thật refurbcheck.store.""",
     )
 
 
@@ -1329,13 +1329,13 @@ def build_slide_11_performance(prs: Presentation) -> None:
         ("132,78 req/s", "5.897 req · 50 users · 0% lỗi", TEAL_700),
         ("p95 = 120,0 ms", "API tổng thể (Mục tiêu < 200 ms)", GREEN_700),
         ("76 ms / 531 ms", "Barcode p95 / OCR 2-khung (< 1.000 ms)", BLUE_700),
-        ("64,01 MB · 239 ms", "Release R8 (-24,7%) · 0 crash", AMBER_700),
+        ("64,05 MB · 239–284 ms", "Release R8 (-24,7%) · 0 crash", AMBER_700),
     ]
     px = 0.55
     for v, d, c in perf_kpis:
         add_rect(slide, px, 1.34, 2.91, 0.72, fill_color=WHITE, line_color=SLATE_200, rounded=True)
         add_rect(slide, px, 1.34, 0.08, 0.72, fill_color=c)
-        add_text(slide, px + 0.16, 1.39, 2.66, 0.30, v, size=13.5, bold=True, color=c)
+        add_text(slide, px + 0.16, 1.39, 2.66, 0.30, v, size=12.8, bold=True, color=c)
         add_text(slide, px + 0.16, 1.70, 2.66, 0.30, d, size=9.5, color=SLATE_600)
         px += 3.105
 
@@ -1348,7 +1348,7 @@ def build_slide_11_performance(prs: Presentation) -> None:
         5.90,
         4.66,
         crop_rel=(0.04, 0.048, 0.96, 0.59),
-        caption="Hình 4.27: Locust 50 người dùng đồng thời (15 API · 0 lỗi · p50 = 31 ms · p95 = 120 ms)",
+        caption="Hình 4.16: Locust 50 người dùng đồng thời (15 API · 0 lỗi · p50 = 31 ms · p95 = 120 ms)",
     )
 
     # Phai: Android real-device metrics
@@ -1359,7 +1359,7 @@ def build_slide_11_performance(prs: Presentation) -> None:
         2.22,
         6.10,
         4.66,
-        caption="Hình 4.28: Đo phần cứng Xiaomi Android 16 — 20/20 ca Barcode/OCR < 1s & sống sót force-stop",
+        caption="Hình 4.17: Đo phần cứng Xiaomi Android 16 — 20/20 ca Barcode/OCR < 1s & sống sót force-stop",
     )
 
     set_notes(
@@ -1374,43 +1374,43 @@ def build_slide_12_prod_security(prs: Presentation) -> None:
     add_header_footer(
         slide,
         12,
-        "11 · Đóng gói Hạ tầng Production & Bảo mật Đa lớp",
-        "Docker Compose HTTPS, Nginx Security & Ký số Android Release v2/v3",
-        "Đảm bảo triển khai lặp lại bằng một lệnh duy nhất, cô lập mạng nội bộ và tuân thủ kỷ luật không lưu bí mật trên Git",
+        "11 · Triển khai Cloud AWS EC2, Bảo mật & Đóng gói Release",
+        "AWS EC2 HTTPS (refurbcheck.store), Backup/CI & APK 4G ký số v2/v3",
+        "Vận hành trực tuyến bằng chứng chỉ Let's Encrypt hợp lệ, tự động hóa kiểm thử CI và sao lưu hằng đêm",
     )
 
     cols = [
         (
-            "1. Docker Compose Production",
-            "Hạ tầng 3 Container cô lập (BE-034)",
+            "1. AWS EC2 & Docker Production",
+            "Máy chủ Cloud thực tế + Backup/CI",
             TEAL_600,
             [
-                ("Mạng nội bộ app-network: ", "Chỉ duy nhất Nginx mở cổng 80/443; ẩn hoàn toàn cổng 5432 (DB) và 8000 (API) khỏi host."),
-                ("FastAPI 2 Workers ASGI: ", "Đóng gói multi-stage gọn nhẹ, khởi chạy sau khi PostgreSQL healthcheck vượt qua."),
-                ("Dữ liệu bền vững: ", "Gắn volume độc lập cho CSDL PostgreSQL 15 và thư mục ảnh chụp thiết bị."),
-                ("Vận hành 1 lệnh: ", "Hỗ trợ make up-prod / make down-prod / make db-seed kèm hướng dẫn xử lý sự cố."),
+                ("EC2 Ubuntu 24.04 + Elastic IP: ", "t3.micro (1 GiB RAM + 2 GiB Swap); Security Group chỉ mở 80/443 công khai, khóa tuyệt đối 5432 & 8000."),
+                ("3 Container cô lập & Fail-fast: ", "PostgreSQL 15, FastAPI 2 workers (tắt /docs trả 404, chặn secret yếu/localhost khi khởi động) và Nginx."),
+                ("Sao lưu tự động 02:00 hằng đêm: ", "Script backup_prod.sh nén pg_dump (.sql.gz) + ảnh uploads (.tar.gz), kiểm chứng SHA-256 & xoay vòng 7 bản."),
+                ("GitHub Actions CI (3/3 Xanh): ", "Tự động chạy 176 Pytest, Web ESLint/Build (0 mã mock) và kiểm tra OpenAPI/Specs trên mỗi PR."),
             ],
         ),
         (
-            "2. Nginx HTTPS & An toàn Ứng dụng",
-            "Phòng thủ nhiều lớp (NFR-02/03)",
+            "2. Nginx Let's Encrypt & Bảo mật",
+            "https://refurbcheck.store (TLS 1.3)",
             BLUE_700,
             [
-                ("HTTPS TLS 1.2/1.3 & HTTP/2: ", "Tự động chuyển hướng 301 từ HTTP sang HTTPS, bật nén Gzip tối ưu tải trang."),
-                ("6 Security Headers chuẩn: ", "HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer & Permissions-Policy."),
-                ("3 Vùng Rate Limiting: ", "Chặn brute-force login (10/m), quét QR (60/m), API chung (120/m) — xác minh HTTP 429."),
-                ("Kỷ luật Zero-Secret: ", "Mọi file .env, chứng chỉ riêng, keystore.properties đều bị chặn bởi .gitignore."),
+                ("SSL Let's Encrypt & Tự gia hạn: ", "Chứng chỉ CA hợp lệ (0 cảnh báo trình duyệt), symlink nhận cert mới qua nginx -s reload (cron 03:30)."),
+                ("6 Security Headers chuẩn: ", "HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer & Permissions-Policy; ẩn phiên bản Nginx."),
+                ("3 Vùng Rate Limiting (429): ", "Đăng nhập 10r/m (burst 5), tra cứu QR 5r/s (burst 10), API chung 60r/s — đã xác minh bắn burst trả HTTP 429."),
+                ("Kỷ luật Zero-Secret: ", "Mọi .env.prod (chmod 600), khóa SSH .pem, keystore Android và API key LLM nằm hoàn toàn ngoài Git."),
             ],
         ),
         (
-            "3. Ký số Android Release R8",
-            "Sẵn sàng phân phối (AND-018/020)",
+            "3. Android Release R8 & APK 4G",
+            "Ký số v2/v3 trỏ trực tiếp EC2 HTTPS",
             AMBER_600,
             [
-                ("R8 Full-Mode & Shrink: ", "Giảm 84,96 → 64,01 MB (-24,7%), làm rối 285 lớp UI, giữ nguyên DTO/Room/ML Kit."),
-                ("Keystore PKCS12 RSA-2048: ", "Sinh tự động bằng script an toàn, tách cấu hình qua keystore.properties gitignored."),
-                ("Xác thực apksigner v2/v3: ", "Đạt chuẩn căn chỉnh zipalign -p 4, minSdk 26 / targetSdk 37, non-debuggable."),
-                ("Cài thật trên Android 16: ", "Xác minh apkSigningVersion=3, khởi động lạnh 284 ms, 0 lỗi Logcat."),
+                ("R8 Full-Mode & Shrink (-24,7%): ", "Thu gọn 84,96 → 64,05 MB, làm rối 286 lớp UI, bảo toàn DTO, Room, WorkManager & ML Kit ComponentRegistrar."),
+                ("Khóa cứng HTTPS Release: ", "Pipeline Gradle chặn URL http:// hoặc 10.0.2.2 ở bản phát hành; trỏ trực tiếp https://refurbcheck.store/."),
+                ("Keystore PKCS12 RSA-2048: ", "Xác thực apksigner v2/v3, zipalign -p 4, minSdk 26 / targetSdk 37, debuggable=false, 0 quyền Storage."),
+                ("Nghiệm thu máy thật Xiaomi: ", "Đạt apkSigningVersion=3, khởi động lạnh 239–284 ms, hoạt động trực tiếp qua 4G/5G với 0 crash Logcat."),
             ],
         ),
     ]
@@ -1437,9 +1437,9 @@ def build_slide_12_prod_security(prs: Presentation) -> None:
 
     set_notes(
         slide,
-        """Về triển khai và bảo mật, toàn bộ hệ thống máy chủ được đóng gói trong 3 container Docker Compose chạy trên mạng riêng app-network, chỉ duy nhất Nginx mở cổng 80/443 còn PostgreSQL và FastAPI đều được ẩn khỏi máy chủ vật lý.
-Nginx cung cấp HTTPS TLS 1.2/1.3, 6 Security Headers và 3 vùng Rate Limit đã kiểm chứng trả HTTP 429 khi vượt ngưỡng.
-Phía di động, bản Android Release được tối ưu bằng R8 Full-Mode và ký số chuẩn PKCS12 RSA-2048 hỗ trợ cả v2 và v3, đã kiểm tra bằng apksigner và cài đặt thành công trực tiếp lên máy thật Android 16.""",
+        """Về triển khai và bảo mật, hệ thống đã được đưa lên máy chủ thực tế AWS EC2 Ubuntu gắn tên miền Namecheap refurbcheck.store với chứng chỉ SSL Let's Encrypt hợp lệ tự động gia hạn hằng ngày.
+Ba container PostgreSQL, FastAPI và Nginx chạy cô lập trong mạng riêng, tắt hoàn toàn cổng 5432/8000 khỏi Internet, tắt Swagger công khai, gắn 6 Security Headers cùng 3 vùng Rate Limit chính xác (10 yêu cầu/phút cho đăng nhập, 5 yêu cầu/giây cho tra cứu QR và 60 yêu cầu/giây cho API chung), kèm cron sao lưu tự động hằng đêm và pipeline GitHub Actions CI xanh 3/3 luồng.
+Phía di động, bản Android Release R8 dung lượng 64,05 MB được ký số v2/v3, khóa cứng trỏ thẳng HTTPS tới refurbcheck.store và chạy trực tiếp qua mạng 4G/5G với thời gian khởi động lạnh 239–284 mili-giây.""",
     )
 
 
@@ -1450,17 +1450,17 @@ def build_slide_13_conclusion(prs: Presentation) -> None:
         13,
         "12 · Kết luận, Hạn chế & Hướng Phát triển",
         "Đối chiếu Chuẩn Đầu ra (H01 CLO 1–4) & Lộ trình Mở rộng",
-        "Hoàn thành 95/95 tác vụ WBS (311/311 Story Points — 100% kế hoạch 10 tuần)",
+        "Đáp ứng trọn vẹn 4 Chuẩn đầu ra (CLO 1–4) & 12 Chỉ số hiệu năng (PI 1.1–4.2) theo Đề cương H01 đã duyệt",
     )
 
-    # Trai: Bang doi chieu CLO 1-4
-    add_text(slide, 0.55, 1.38, 6.40, 0.34, "ĐỐI CHIẾU CHUẨN ĐẦU RA HƯỚNG H01 (CLO 1–4)", size=11.5, bold=True, color=SLATE_900)
-    headers = ["Chuẩn", "Minh chứng đạt được thực tế", "Mức đạt"]
+    # Trai: Bang doi chieu CLO 1-4 khop nguyen van H01
+    add_text(slide, 0.55, 1.38, 6.40, 0.34, "ĐỐI CHIẾU CHUẨN ĐẦU RA HƯỚNG H01 (4 CLO · 12 PI)", size=11.5, bold=True, color=SLATE_900)
+    headers = ["CLO", "Nội dung H01 & Minh chứng đạt được thực tế", "Mức đạt"]
     rows = [
-        ["CLO 1", "Đặc tả 6 BR / 10 TR, 14 bảng 3NF, 39 OpenAPI paths, đồng bộ 95/95 WBS", "ĐẠT 100%"],
-        ["CLO 2", "3 phân hệ đồng bộ (FastAPI · React 19 · Android R8) & AI 0% bịa mã", "ĐẠT 100%"],
-        ["CLO 3", "6/6 E2E, 154 Pytest, 57 JUnit, 49 Web QA, Locust 120 ms, Android < 1s", "ĐẠT 100%"],
-        ["CLO 4", "Docker Production HTTPS, APK ký v2/v3, tài liệu Chương 4 & Demo E2E", "ĐẠT 100%"],
+        ["CLO 1\n(20%)", "Phân tích yêu cầu (PI 1.1–1.3): khảo sát n=54, BPMN 5 làn, 14 FR / 8 NFR, 5 UC chính & 6 BR / 10 TR", "ĐẠT 100%"],
+        ["CLO 2\n(30%)", "Thiết kế giải pháp (PI 2.1–2.3): Class Diagram, ERD 14 bảng 3NF, 39 OpenAPI paths & Mockup Web/Android", "ĐẠT 100%"],
+        ["CLO 3\n(40%)", "Thi công phần mềm (PI 3.1–3.4): DB + API + Web + Android (có In tem 7a, Offline) + AI Chatbot 0% bịa mã", "ĐẠT 100%"],
+        ["CLO 4\n(10%)", "Triển khai thử nghiệm (PI 4.1–4.2): AWS EC2 HTTPS refurbcheck.store, APK 4G v2/v3, 120–169 máy mẫu & 6/6 E2E", "ĐẠT 100%"],
     ]
     add_styled_table(
         slide,
@@ -1470,21 +1470,21 @@ def build_slide_13_conclusion(prs: Presentation) -> None:
         3.55,
         headers,
         rows,
-        col_widths=[0.85, 4.47, 1.10],
-        font_size=10.5,
+        col_widths=[0.88, 4.44, 1.10],
+        font_size=9.8,
     )
 
     # Hop thong ke tong hop ben duoi bang trai
     add_rect(slide, 0.55, 5.50, 6.42, 1.34, fill_color=SLATE_900, rounded=True)
-    add_text(slide, 0.76, 5.62, 6.0, 0.28, "TỔNG KẾT KHỐI LƯỢNG HOÀN THÀNH", size=10.5, bold=True, color=TEAL_300)
+    add_text(slide, 0.76, 5.62, 6.0, 0.28, "TỔNG KẾT CHỈ SỐ NGHIỆM THU HỆ THỐNG", size=10.5, bold=True, color=TEAL_300)
     add_text(
         slide,
         0.76,
         5.94,
         6.0,
         0.78,
-        "95/95 Tác vụ WBS (311/311 SP)  ·  3/3 Mục Guardrails  ·  61 Pull Requests đã soát xét\n169 thiết bị · 258 phiếu · 6.450 tiêu chí · 57 linh kiện · 68 bảo hành · 731 ảnh thật",
-        size=10.5,
+        "12/12 PI chuẩn H01  ·  176 Pytest  ·  62 JUnit Android  ·  49 Web QA  ·  3/3 CI Xanh\nAWS EC2 https://refurbcheck.store  ·  6/6 E2E Cloud  ·  Locust p95 120 ms  ·  AI 0% bịa mã",
+        size=10.1,
         color=WHITE,
         line_spacing=1.28,
     )
@@ -1500,11 +1500,11 @@ def build_slide_13_conclusion(prs: Presentation) -> None:
         5.20,
         1.98,
         [
-            ("Chẩn đoán phần cứng bán tự động: ", "KTV vẫn thao tác thủ công chấm cảm ứng/loa/mic, chưa đọc tự động qua USB/ADB."),
-            ("Phụ thuộc mạng cho LLM & SSL cục bộ: ", "AI cần Internet để gọi Gemini (đã có Fallback DB 5s); bản dựng cục bộ dùng SSL tự ký."),
-            ("Phạm vi 1 cửa hàng & 2 dòng thiết bị: ", "Tập trung Smartphone/Tablet SIM tại 1 chi nhánh, chưa có đối soát đa kho."),
+            ("Chẩn đoán phần cứng bán tự động: ", "KTV vẫn thao tác thủ công chấm 25 tiêu chí, chưa đọc chu kỳ pin tự động qua USB/ADB."),
+            ("Phụ thuộc mạng & hạn mức LLM: ", "Suy luận Gemini cần Internet và bị giới hạn gói miễn phí (đã an toàn nhờ Fallback DB 5s)."),
+            ("Phạm vi 1 cửa hàng & giá tham chiếu tĩnh: ", "Tập trung Smartphone/Tablet SIM tại 1 chi nhánh; giá tham chiếu cấu hình thủ công."),
         ],
-        size=10.3,
+        size=10.2,
         space_after=6,
         line_spacing=1.15,
     )
@@ -1519,21 +1519,21 @@ def build_slide_13_conclusion(prs: Presentation) -> None:
         5.20,
         2.12,
         [
-            ("Tích hợp ADB/USB Diagnostics: ", "Tự động đọc chu kỳ pin, tình trạng cảm biến và mở rộng Laptop/Smartwatch."),
-            ("Mô hình ML định giá động: ", "Huấn luyện dự báo giá bán tối ưu từ lịch sử giao dịch và tỷ lệ bảo hành thực tế."),
-            ("Đa chi nhánh & Thanh toán số: ", "Phân tách kho nhiều cơ sở, hóa đơn điện tử, VietQR và chứng chỉ SSL Let's Encrypt."),
-            ("Tăng tốc AI cục bộ (Local SLM): ", "Bổ sung mô hình nhẹ nội bộ để giữ trải nghiệm hội thoại ngay cả khi đứt cáp quốc tế."),
+            ("Tích hợp ADB / libimobiledevice: ", "Tự động đọc IMEI, dung lượng pin, chu kỳ sạc và mở rộng sang Laptop/Smartwatch."),
+            ("Mô hình ML định giá động: ", "Huấn luyện dự báo giá thu mua–bán lẻ tối ưu từ lịch sử giao dịch và tỷ lệ bảo hành."),
+            ("Đa chi nhánh & Thanh toán số: ", "Phân tách kho nhiều cơ sở, tích hợp VietQR/VNPay, hóa đơn điện tử và Zalo OA/SMS."),
+            ("AI cục bộ & Thị giác máy tính: ", "Bổ sung mô hình SLM nội bộ chống đứt mạng và Computer Vision hỗ trợ chấm ngoại quan."),
         ],
-        size=10.3,
+        size=10.2,
         space_after=6,
         line_spacing=1.15,
     )
 
     set_notes(
         slide,
-        """Tổng kết lại, đề tài đã hoàn thành 100% chuẩn đầu ra H01 từ phân tích thiết kế, hiện thực đồng bộ 3 phân hệ, kiểm chứng định lượng trên phần cứng thật và đóng gói triển khai Production.
-Bên cạnh kết quả đạt được, em thẳng thắn nhìn nhận 3 hạn chế còn tồn tại gồm: chẩn đoán cảm biến phần cứng vẫn do kỹ thuật viên thao tác, chứng chỉ SSL cục bộ tự ký, và phạm vi mới dừng ở mô hình 1 cửa hàng.
-Trong giai đoạn tiếp theo, hệ thống hoàn toàn có thể mở rộng tích hợp đọc chỉ số qua USB/ADB, học máy định giá động và quản trị chuỗi đa chi nhánh.""",
+        """Tổng kết lại, đề tài đã hoàn thành 100% cả 4 chuẩn đầu ra và 12 chỉ số hiệu năng của đề cương H01: từ phân tích yêu cầu (20%), thiết kế giải pháp (30%), thi công đồng bộ 3 phân hệ kèm AI Chatbot và in tem trên Android (40%), đến triển khai thực tế lên AWS EC2 HTTPS refurbcheck.store và đóng gói APK 4G (10%).
+Bên cạnh kết quả đạt được, em thẳng thắn nhìn nhận 3 hạn chế còn tồn tại gồm: chấm điểm phần cứng còn bán tự động, suy luận LLM miễn phí phụ thuộc Internet và hạn mức gọi, và phạm vi mới dừng ở mô hình 1 cửa hàng với giá tham chiếu tĩnh.
+Trong giai đoạn tiếp theo, hệ thống có thể mở rộng tích hợp đọc chỉ số phần cứng qua USB/ADB, học máy định giá động và mô hình chuỗi đa chi nhánh.""",
     )
 
 
@@ -1557,19 +1557,19 @@ def build_slide_14_demo_closing(prs: Presentation) -> None:
         0.62,
         12.2,
         0.48,
-        "Kịch bản Demo 6 Chặng Khép kín trên Hệ thống Thực tế",
-        size=24,
+        "Kịch bản Demo 6 Chặng trên AWS EC2 (refurbcheck.store) & APK 4G Thật",
+        size=23,
         bold=True,
         color=WHITE,
     )
 
     stages = [
-        ("01 · 1,5 phút", "Tiếp nhận BM-01 (Web)", "Nhập IMEI 15 số, tải đủ 4 ảnh góc (TR-01), kiểm chứng chặn trùng máy đang xử lý (BR-01).", TEAL_600),
-        ("02 · 2,5 phút", "Kiểm định & Offline (Android thật)", "Quét Barcode/OCR < 1s, chấm 25 mục BM-02, bật Chế độ máy bay → force-stop → đồng bộ Room DB.", BLUE_700),
-        ("03 · 1,5 phút", "AI Chatbot & Fallback 5s", "Hỏi lỗi linh kiện nhận mã thật từ kho & cảnh báo stock = 0; minh chứng cắt dự phòng 5 giây.", AMBER_600),
+        ("01 · 1,5 phút", "Tiếp nhận BM-01 (Web HTTPS)", "Đăng nhập https://refurbcheck.store, nhập IMEI 15 số, tải đủ 4 ảnh góc (TR-01) & chặn trùng BR-01.", TEAL_600),
+        ("02 · 2,5 phút", "Kiểm định & Offline (APK 4G)", "Quét Barcode/OCR < 1s qua 4G, chấm 25 mục BM-02, bật Chế độ máy bay → force-stop → đồng bộ Room DB.", BLUE_700),
+        ("03 · 1,5 phút", "AI Chatbot & Fallback 5s", "Hỏi lỗi linh kiện nhận mã thật từ kho & cảnh báo stock = 0 (< 3s trên EC2); minh chứng Fallback 5s.", AMBER_600),
         ("04 · 1,5 phút", "Cổng 3 & Khóa bất biến", "Duyệt xuất kho nguyên tử (BR-05), khóa hồ sơ và chứng minh 3 Trigger chặn sửa/xóa (403/409).", ROSE_700),
-        ("05 · 1,5 phút", "Hộ chiếu Số Công khai (QR)", "Quét mã QR mở /trace/:qrCode trên điện thoại — xác nhận hiển thị Pin, LK thay & Zero-PII.", GREEN_700),
-        ("06 · 1,5 phút", "Bán lẻ, Bảo hành & Thu mua lại", "Xuất hóa đơn BM-04, mở phiếu bảo hành theo IMEI và chứng minh thu mua lại IMEI đã bán.", TEAL_600),
+        ("05 · 1,5 phút", "In tem Android & Quét QR 4G", "Mở Xem/In tem kiểm định trên Android (H01 7a); Hội đồng dùng điện thoại 4G quét trực tiếp (0 cảnh báo SSL).", GREEN_700),
+        ("06 · 1,5 phút", "Bán lẻ, Bảo hành & Thu mua lại", "Xuất hóa đơn BM-04, mở phiếu bảo hành theo IMEI, xem KPI Dashboard & thu mua lại IMEI đã bán.", TEAL_600),
     ]
 
     # Luoi 2 hang x 3 cot
@@ -1626,7 +1626,7 @@ def build_slide_14_demo_closing(prs: Presentation) -> None:
     set_notes(
         slide,
         """Phần trình bày slide của em đến đây xin kết thúc.
-Tiếp theo, em xin phép chuyển sang phần Demo trực tiếp 10 phút đi qua trọn vẹn 6 chặng của vòng đời thiết bị trên Web Dashboard HTTPS và điện thoại Android thật Xiaomi đã cài bản Release ký số.
+Tiếp theo, em xin phép chuyển sang phần Demo trực tiếp 10 phút theo Phương án A trên máy chủ AWS EC2 https://refurbcheck.store và điện thoại Android thật chạy 4G (đã sẵn sàng Phương án B dự phòng cục bộ nếu mất mạng hội trường). Đặc biệt ở chặng 5, kính mời Quý thầy cô dùng trực tiếp camera điện thoại quét tem QR để kiểm chứng Hộ chiếu Sản phẩm Số Zero-PII!
 Em xin trân trọng cảm ơn Quý thầy cô đã lắng nghe và rất mong nhận được câu hỏi phản biện từ Hội đồng!""",
     )
 

@@ -7,9 +7,8 @@
 ## 4.4.1. Hướng dẫn thiết lập môi trường bằng Docker Compose
 
 ### a) Yêu cầu phần cứng và phần mềm tối thiểu
-- **Máy chủ / Máy trạm triển khai:** CPU ≥ 2 nhân, RAM ≥ 4 GB (khuyến nghị 8 GB khi chạy kèm Android Studio/kiểm thử), ổ đĩa trống ≥ 10 GB.
-- **Phần mềm bắt buộc:** **Docker Engine 24+** kèm **Docker Compose v2** (`docker compose version`), **Git**, và (tùy chọn cho lệnh tắt) **GNU Make** + **Python 3.11+**.
-- **Cổng mạng mở ra bên ngoài:** Cổng `80/tcp` (tự chuyển hướng `301 → HTTPS`) và cổng `443/tcp` (HTTPS TLS 1.2/1.3). Hai cổng `5432` (PostgreSQL) và `8000` (FastAPI) **tự động ẩn hoàn toàn trong mạng nội bộ `app-network`**.
+- **Máy chủ Cloud triển khai thực tế:** AWS EC2 Ubuntu `24.04.5 LTS` (`t3.micro` `2 vCPU`, `1 GiB RAM` + `2,0 GiB Swapfile` hoặc `t3.small`, ổ đĩa trống ≥ 20 GB), cài sẵn **Docker Engine 24+** kèm **Docker Compose v2**, **Certbot** và **Git** (xem hướng dẫn chi tiết từng lệnh tại `docs/deploy-aws-ec2.md`).
+- **Cổng mạng mở ra bên ngoài (AWS Security Group):** Cổng `80/tcp` (ACME challenge + chuyển hướng `301 → HTTPS`) và `443/tcp` (HTTPS TLS 1.3), SSH `22` giới hạn IP quản trị. Hai cổng `5432` (PostgreSQL) và `8000` (FastAPI) **đóng tuyệt đối từ bên ngoài, chỉ giao tiếp trong mạng nội bộ `app-network`**.
 
 ### b) Quy trình triển khai Production HTTPS trong 5 bước
 
@@ -27,13 +26,17 @@ cp .env.prod.example .env.prod
 Các thông số trọng yếu cần thiết lập trong `.env.prod`:
 - `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`: tài khoản cơ sở dữ liệu PostgreSQL 15 nội bộ.
 - `JWT_SECRET_KEY`: chuỗi bí mật ngẫu nhiên 64 ký tự hex (sinh bằng `python -c "import secrets; print(secrets.token_hex(32))"`).
-- `ROOT_ADMIN_USERNAME=admin`: định danh tài khoản Quản trị gốc theo mô hình Biến thể 1B.
-- `DOMAIN_NAME`, `CORS_ORIGINS`, `PUBLIC_TRACE_BASE_URL`: tên miền HTTPS thật khi chạy VPS (mặc định cục bộ là `https://localhost` và `https://localhost/trace`).
-- `LLM_PROVIDER=gemini`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `LLM_TIMEOUT_SECONDS=5.0` và khóa `GEMINI_API_KEY` (chỉ lưu phía máy chủ Backend; nếu để trống hệ thống vẫn vận hành ổn định và tự động chuyển sang chế độ dự phòng Fallback truy vấn kho trực tiếp).
+- `ROOT_ADMIN_USERNAME=admin`: định danh tài khoản Quản trị gốc theo mô hình phân cấp Quản trị gốc và Quản trị ủy quyền.
+- `ENABLE_API_DOCS=false`, `ALLOW_LOCALHOST_PROD=false`: tắt Swagger công khai (`404`) và bật kiểm tra fail-fast chống lộ cấu hình mặc định trên Internet.
+- `DOMAIN_NAME=refurbcheck.store`, `CORS_ORIGINS=["https://refurbcheck.store"]`, `PUBLIC_TRACE_BASE_URL=https://refurbcheck.store/trace`, `LETSENCRYPT_DIR=/etc/letsencrypt`.
+- `LLM_PROVIDER=gemini`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `LLM_TIMEOUT_SECONDS=5.0` và khóa `GEMINI_API_KEY` (chỉ lưu phía máy chủ Backend; phân quyền `.env.prod` ở mức `chmod 600`).
 
-**Bước 3 — Khởi tạo chứng chỉ SSL/TLS:**
-- Đối với môi trường cục bộ hoặc trình diễn bảo vệ, chạy `make ssl-cert` (tự sinh cặp `nginx/certs/fullchain.pem` và `nginx/certs/privkey.pem` RSA-2048 kèm SAN `localhost`/`127.0.0.1`, đã bị `.gitignore` chặn).
-- Đối với máy chủ VPS công khai có tên miền, gắn chứng chỉ Let's Encrypt vào thư mục `nginx/certs/` (container Nginx ưu tiên sử dụng chứng chỉ gắn ngoài trước khi fallback).
+**Bước 3 — Cấp chứng chỉ SSL Let's Encrypt (hoặc chứng chỉ dự phòng cục bộ):**
+- **Trên AWS EC2 có tên miền thật (`refurbcheck.store`):** Trỏ bản ghi DNS `A Record @ -> <Elastic_IP>`, sau đó cấp chứng chỉ Let's Encrypt qua Webroot và thiết lập `crontab` tự gia hạn `03:30` (`nginx -s reload`) kèm sao lưu tự động `02:00` (`scripts/backup_prod.sh`):
+  ```bash
+  sudo certbot certonly --webroot -w ./certbot/www -d refurbcheck.store
+  ```
+- **Trên máy cá nhân (Plan B dự phòng cục bộ):** Chạy `make up-prod-local` để tự sinh chứng chỉ tự ký SAN `localhost`/`127.0.0.1`.
 
 **Bước 4 — Xây dựng image và khởi chạy toàn bộ cụm 3 container:**
 ```bash
@@ -79,13 +82,13 @@ Khi cần dừng cụm Production để bảo trì hoặc chuyển sang môi tr�
 # 1. Sinh Release Keystore PKCS12 RSA-2048 & android-app/keystore.properties cục bộ (gitignored)
 make android-keystore
 
-# 2. Biên dịch và ký số app-release.apk (bật full-app R8 & APK Signature Scheme v2/v3)
-make build-android-release
+# 2. Biên dịch và ký số app-release.apk trỏ trực tiếp HTTPS AWS EC2 (bật full-app R8 & v2/v3)
+make build-android-release API_BASE_URL=https://refurbcheck.store/
 
-# 3. Xác minh tự động chữ ký apksigner v2/v3, zipalign -p 4, quyền Manifest & R8 mapping
+# 3. Xác minh tự động chữ ký apksigner v2/v3, zipalign -p 4, quyền Manifest & R8 mapping/seeds
 make verify-android-release
 ```
-Tệp phát hành nằm tại `android-app/app/build/outputs/apk/release/app-release.apk` (`~64,01 MB`, không chứa mã debug, đã ký số chứng chỉ `CN=RefurbCheck Release`).
+Tệp phát hành nằm tại `android-app/app/build/outputs/apk/release/app-release.apk` (`~64,05 MB`, không chứa mã debug, đã ký số chứng chỉ `CN=RefurbCheck Release`, chạy trực tiếp qua mạng 4G/5G).
 
 ### c) Hai cách cài đặt trên thiết bị Android thật
 
@@ -130,7 +133,8 @@ Quy trình vận hành chuẩn phân tách rõ trách nhiệm cho **4 vai trò**
    - Khi gặp ca lỗi phức tạp (ăn dòng, chập IC nguồn/sạc, mất sóng...), chạm biểu tượng **Trợ lý chẩn đoán (✨)** góc trên phải, mô tả triệu chứng để nhận hướng dẫn đo kiểm 3 bước và thẻ linh kiện kho (có cảnh báo đỏ khi `Hết hàng`), rồi bấm **Gắn vào hạng mục** chỉ với 1 chạm.
    - Khi đủ `25/25` hạng mục, đối chiếu thanh tính điểm/hạng/giá trực tiếp ở đáy màn hình và bấm **Gửi phiếu kiểm định** (nếu mất mạng, phiếu tự lưu Room DB và tự đồng bộ khi có mạng lại).
 3. **Xác nhận hoàn tất thay thế linh kiện (`UC03` Bước 4):** Chuyển sang tab **Thay linh kiện** (hiển thị số máy đang chờ lắp ráp), mở chi tiết máy, đối chiếu mã linh kiện Admin đã xuất kho, đánh dấu từng linh kiện đã thay xong và bấm **Xác nhận đã thay xong** để hệ thống ghi nhận người thực hiện và tự động tính lại điểm/hạng trước khi Admin khóa phiếu.
-4. **Xử lý phiếu bảo hành (`UC05`):** Chuyển sang tab **Bảo hành**, nhận xử lý các phiếu được giao hoặc chưa phân công, cập nhật tuần tự từng bước `Tiếp nhận → Kiểm tra → Sửa chữa → Hoàn tất/Từ chối` kèm biên bản xử lý (tối thiểu 15 ký tự) và xác nhận đóng phiếu.
+4. **Xem, in và chia sẻ ảnh tem kiểm định chỉ đọc (`H01` Mục 7a):** Khi thiết bị đã khóa (`LOCKED`) hoặc sẵn sàng bán (`READY_FOR_SALE`), quét IMEI hoặc nhập mã phiếu để mở màn hình **Xem & in tem kiểm định**, chọn **In / Lưu PDF tem kiểm định** (khổ A6–A4 qua `Android PrintManager`) hoặc **Chia sẻ / Lưu ảnh tem (PNG)** mà không làm thay đổi trạng thái thiết bị.
+5. **Xử lý phiếu bảo hành (`UC05`):** Chuyển sang tab **Bảo hành**, nhận xử lý các phiếu được giao hoặc chưa phân công, cập nhật tuần tự từng bước `Tiếp nhận → Kiểm tra → Sửa chữa → Hoàn tất/Từ chối` kèm biên bản xử lý (tối thiểu 15 ký tự) và xác nhận đóng phiếu.
 
 ### 3. Quản trị viên (`Admin`) — Thao tác trên Web Dashboard
 1. **Phê duyệt xuất kho nguyên tử (Cổng 3) & Khóa bất biến (`UC03`):** Vào mục **Phê duyệt & Khóa phiếu**. Với máy cần thay linh kiện ở trạng thái `Chờ phê duyệt`, rà soát danh sách đề xuất và bấm **Duyệt xuất kho** (hệ thống khóa dòng kho và trừ tồn nguyên tử; tự động hủy toàn bộ nếu bất kỳ linh kiện nào thiếu tồn). Sau khi kỹ thuật viên hoàn tất lắp ráp (hoặc ngay lập tức đối với máy không cần thay linh kiện), kiểm tra điểm/hạng sau tân trang, nhập **Giá bán lẻ cuối cùng** và xác nhận **Khóa phiếu bất biến** để niêm phong dữ liệu trên 3 bảng và sinh mã QR 64 ký tự.

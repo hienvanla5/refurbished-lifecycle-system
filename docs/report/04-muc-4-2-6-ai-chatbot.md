@@ -77,7 +77,7 @@ Nhằm khắc phục điểm nghẽn tra cứu lỗi phần cứng/IC mất `15�
 | `AI-FB-02` | Ép máy chủ LLM trả `HTTP 503` (Galaxy S23 Ultra — IC nguồn) | `http_error_503` | **`11,2`** | `IC-BB-SDR735-01`, `IC-PMIC-PM8550-01` | Có (`HẾT HÀNG`) | **PASS** |
 | `AI-FB-03` | Ép máy chủ LLM vượt quota `HTTP 429` (iPhone 14 Pro — Pin) | `quota_exceeded_429` | **`8,2`** | `BAT-IP14P-01` | N/A (còn hàng) | **PASS** |
 
-Trong cả 3 trường hợp, hệ thống đều trả về `HTTP 200` kèm cờ `is_fallback = true`, thông báo dự phòng chuẩn tiếng Việt (*“Dịch vụ suy luận AI tạm thời gián đoạn, hiển thị danh sách linh kiện tương thích từ kho”*), lọc đúng nhóm linh kiện mục tiêu không bị trộn chéo sang nhóm khác và duy trì cảnh báo tồn kho bằng `0`, đảm bảo công tác kiểm định của kỹ thuật viên không bao giờ bị gián đoạn.
+Trong cả 3 trường hợp, hệ thống đều trả về `HTTP 200` kèm cờ `is_fallback = true`, thông báo dự phòng chuẩn tiếng Việt (*“Dịch vụ suy luận AI tạm thời gián đoạn, hiển thị danh sách linh kiện tương thích từ kho”*), lọc đúng nhóm linh kiện mục tiêu không bị trộn chéo sang nhóm khác và duy trì cảnh báo tồn kho bằng `0`, đảm bảo công tác kiểm định của kỹ thuật viên không bao giờ bị gián đoạn. Bổ sung kiểm chứng trực tiếp trên môi trường **AWS EC2 `https://refurbcheck.store`** xác nhận Gemini `gemini-3.5-flash-lite` phản hồi sống trong **`2.970,85 ms < 5.000 ms`** (`0%` bịa mã, gợi ý đúng `SCR-IP14P-01`) và tự động chuyển Fallback PostgreSQL tại `5.058,71 ms` khi độ trễ mạng chạm ngưỡng `5,0s`.
 
 ![Hình 4.25: Minh chứng ép lỗi Timeout > 5,0s, HTTP 503 và HTTP 429 kích hoạt chế độ Fallback kho linh kiện](../evidence/week9/fig_4_2_6_ai_fallback_5s_evidence.png)
 *Hình 4.25: Minh chứng ép lỗi Timeout `> 5,0s`, HTTP `503` và HTTP `429` kích hoạt chế độ Fallback kho linh kiện*
