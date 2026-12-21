@@ -76,6 +76,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r backend/requirements-dev.txt
 
+      - name: Prepare backend .env from template for CI
+        run: cp backend/.env.example backend/.env
+
       - name: Run Ruff lint
         working-directory: backend
         run: ruff check .
