@@ -1,6 +1,7 @@
 package com.hienvla05.deviceinspection.ui.common
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -23,6 +24,7 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.util.Base64
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -52,9 +54,11 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -80,6 +84,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceQrLabelPayloadDto
+import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.min
 
@@ -136,6 +141,55 @@ fun buildQrPrintJobName(receiptCode: String): String {
         .replace(Regex("[^A-Za-z0-9_-]"), "_")
         .ifEmpty { "thiet_bi" }
     return "Tem_Kiem_Dinh_$safeCode"
+}
+
+data class QrStickerLayoutMetrics(
+    val scaleUnit: Float,
+    val cardWidth: Float,
+    val cardLeft: Float,
+    val qrSize: Float,
+    val titleTextSize: Float,
+    val modelTextSize: Float,
+    val infoTextSize: Float,
+    val badgeTextSize: Float,
+    val footerTextSize: Float,
+)
+
+/**
+ * Tính tỷ lệ co giãn đồng bộ cho thẻ tem theo kích thước trang in (A6 / A4 / tem nhiệt / PNG),
+ * bảo đảm thẻ tem phủ rộng ~85–90% trang, chữ và mã QR to rõ và không tràn biên.
+ */
+fun computeQrStickerLayoutMetrics(
+    pageWidth: Float,
+    pageHeight: Float,
+    rowCount: Int,
+    hasColorLine: Boolean,
+): QrStickerLayoutMetrics {
+    val safeW = pageWidth.coerceAtLeast(140f)
+    val safeH = pageHeight.coerceAtLeast(180f)
+    val margin = min(safeW, safeH) * 0.05f
+    val availW = (safeW - margin * 2f).coerceAtLeast(120f)
+    val availH = (safeH - margin * 2f).coerceAtLeast(160f)
+
+    // Tổng chiều cao ước tính theo hệ đơn vị chuẩn (cardWidth = 300u):
+    // padTop(18) + header(18) + gap(10) + qr(162) + gap(12) + model2Lines(36) +
+    // optionalColor(16) + badge(34) + divider(14) + rows(rowCount * 20) + footer(20) + padBottom(14)
+    val estimatedUnitsH = 338f + (if (hasColorLine) 16f else 0f) + (rowCount.coerceIn(2, 6) * 20f)
+    val u = min(availW / 300f, availH / estimatedUnitsH)
+    val cardW = 300f * u
+    val cardLeft = (safeW - cardW) / 2f
+
+    return QrStickerLayoutMetrics(
+        scaleUnit = u,
+        cardWidth = cardW,
+        cardLeft = cardLeft,
+        qrSize = 162f * u,
+        titleTextSize = 13.5f * u,
+        modelTextSize = 15.0f * u,
+        infoTextSize = 11.2f * u,
+        badgeTextSize = 12.2f * u,
+        footerTextSize = 9.5f * u,
+    )
 }
 
 private fun decodeQrPngBitmap(payload: DeviceQrLabelPayloadDto): Bitmap? {
@@ -355,6 +409,36 @@ fun QrInspectionLabelSheet(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("In / Lưu PDF tem kiểm định")
                     }
+
+                    FilledTonalButton(
+                        onClick = {
+                            if (qrBitmap == null) {
+                                printErrorMessage = "Ảnh mã QR chưa hợp lệ để xuất tệp PNG."
+                                return@FilledTonalButton
+                            }
+                            printErrorMessage = null
+                            shareInspectionStickerPng(
+                                context = context,
+                                displayData = displayData,
+                                qrBitmap = qrBitmap,
+                            ).onFailure {
+                                printErrorMessage = "Không thể tạo hoặc chia sẻ ảnh tem PNG lúc này."
+                            }
+                        },
+                        enabled = qrBitmap != null,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Chia sẻ / Lưu ảnh tem (PNG)")
+                    }
                 }
             }
 
@@ -550,8 +634,11 @@ private fun StickerInfoRow(
     }
 }
 
+private const val SHARED_QR_DIR_NAME = "shared_qr_labels"
+
 /**
- * In hoặc lưu PDF tem kiểm định qua Android PrintManager gốc (không cần WebView).
+ * In hoặc lưu PDF tem kiểm định qua Android PrintManager gốc (mặc định khổ tem A6,
+ * tự co giãn đầy trang khi đổi sang A4 hoặc khổ tem nhiệt khác).
  */
 private fun printInspectionSticker(
     context: Context,
@@ -562,8 +649,9 @@ private fun printInspectionSticker(
         ?: throw IllegalStateException("Thiết bị không hỗ trợ dịch vụ in.")
     val jobName = buildQrPrintJobName(displayData.receiptCode)
     val attributes = PrintAttributes.Builder()
-        .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
-        .setColorMode(PrintAttributes.COLOR_MODE_MONOCHROME)
+        .setMediaSize(PrintAttributes.MediaSize.ISO_A6)
+        .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+        .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
         .build()
 
     printManager.print(
@@ -576,6 +664,54 @@ private fun printInspectionSticker(
         ),
         attributes,
     )
+}
+
+/**
+ * Xuất riêng thẻ tem kiểm định thành ảnh PNG sắc nét (1080x1500px) và mở Share Sheet hệ thống
+ * để lưu về máy, gửi Zalo hoặc in qua ứng dụng máy in nhiệt Bluetooth (0 quyền Storage).
+ */
+private fun shareInspectionStickerPng(
+    context: Context,
+    displayData: QrStickerDisplayData,
+    qrBitmap: Bitmap,
+): Result<Unit> = runCatching {
+    val pngWidth = 1080
+    val pngHeight = 1500
+    val outputBitmap = Bitmap.createBitmap(pngWidth, pngHeight, Bitmap.Config.ARGB_8888)
+    try {
+        val canvas = Canvas(outputBitmap)
+        drawStickerPage(canvas, displayData, qrBitmap)
+
+        val shareDir = File(context.filesDir, SHARED_QR_DIR_NAME).apply { mkdirs() }
+        // Dọn các ảnh chia sẻ cũ để không tích tụ dung lượng bộ nhớ
+        shareDir.listFiles()?.forEach { existing ->
+            if (existing.isFile) runCatching { existing.delete() }
+        }
+        val fileName = "${buildQrPrintJobName(displayData.receiptCode)}.png"
+        val outFile = File(shareDir, fileName)
+        FileOutputStream(outFile).use { stream ->
+            outputBitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+            stream.flush()
+        }
+
+        val contentUri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            outFile,
+        )
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, contentUri)
+            putExtra(Intent.EXTRA_SUBJECT, "Tem kiểm định ${displayData.receiptCode}")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(shareIntent, "Chia sẻ hoặc lưu ảnh tem kiểm định")
+        context.startActivity(chooser)
+    } finally {
+        if (!outputBitmap.isRecycled) {
+            outputBitmap.recycle()
+        }
+    }
 }
 
 private class QrStickerPrintDocumentAdapter(
@@ -652,48 +788,63 @@ private fun drawStickerPage(
     val pageH = canvas.height.toFloat()
     canvas.drawColor(Color.WHITE)
 
-    val cardW = min(pageW * 0.62f, 270f).coerceAtLeast(min(pageW - 24f, 180f))
-    val padX = 16f
-    val innerW = (cardW - padX * 2f).toInt().coerceAtLeast(100)
-    val left = (pageW - cardW) / 2f
-    val top = 36f
+    val rows = buildList {
+        add("Mã phiếu" to displayData.receiptCode)
+        add("IMEI" to displayData.maskedImei)
+        displayData.warrantyLabel?.let { add("Bảo hành" to it) }
+        displayData.retailPriceLabel?.let { add("Giá niêm yết" to it) }
+        displayData.lockedAtLabel?.let { add("Khóa lúc" to it) }
+    }
+    val hasColor = !displayData.colorLabel.isNullOrBlank()
+    val metrics = computeQrStickerLayoutMetrics(
+        pageWidth = pageW,
+        pageHeight = pageH,
+        rowCount = rows.size,
+        hasColorLine = hasColor,
+    )
+
+    val u = metrics.scaleUnit
+    val cardW = metrics.cardWidth
+    val left = metrics.cardLeft
+    val padX = 18f * u
+    val innerW = (cardW - padX * 2f).toInt().coerceAtLeast(80)
 
     val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#0F172A")
-        textSize = 11.5f
+        textSize = metrics.titleTextSize
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         textAlign = Paint.Align.CENTER
     }
     val modelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#0F172A")
-        textSize = 12f
+        textSize = metrics.modelTextSize
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
     }
     val mutedPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#475569")
-        textSize = 8.8f
+        textSize = metrics.infoTextSize
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
     }
     val valuePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#0F172A")
-        textSize = 8.8f
+        textSize = metrics.infoTextSize
         typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         textAlign = Paint.Align.RIGHT
     }
     val badgeTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#042F2E")
-        textSize = 10f
+        textSize = metrics.badgeTextSize
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         textAlign = Paint.Align.CENTER
     }
     val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.2f
+        strokeWidth = (1.6f * u).coerceAtLeast(1.2f)
         color = Color.parseColor("#0F172A")
     }
     val dividerPaint = Paint().apply {
         style = Paint.Style.STROKE
-        strokeWidth = 0.7f
+        strokeWidth = (0.9f * u).coerceAtLeast(0.75f)
         color = Color.parseColor("#CBD5E1")
     }
     val badgeFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -704,70 +855,76 @@ private fun drawStickerPage(
         isFilterBitmap = false
     }
 
-    var cursorY = top + 20f
-    canvas.drawText("RefurbCheck · Tem kiểm định", left + cardW / 2f, cursorY, titlePaint)
-    cursorY += 12f
+    val modelLayout = StaticLayout.Builder
+        .obtain(displayData.modelHeadline, 0, displayData.modelHeadline.length, modelPaint, innerW)
+        .setAlignment(Layout.Alignment.ALIGN_CENTER)
+        .setLineSpacing(1.5f * u, 1.0f)
+        .setMaxLines(2)
+        .build()
 
-    val qrSize = min(innerW * 0.76f, 148f)
+    // Đo chính xác tổng chiều cao nội dung để căn giữa thẻ tem cân đối theo chiều dọc
+    val topPad = 24f * u
+    val headerStep = 14f * u
+    val qrSize = metrics.qrSize
+    val qrBottomGap = 14f * u
+    val modelBottomGap = 6f * u
+    val colorStep = if (hasColor) 16f * u else 0f
+    val badgeBlockH = 34f * u
+    val dividerStep = 16f * u
+    val rowStep = 19.5f * u
+    val footerStep = 22f * u
+    val contentH = topPad + headerStep + qrSize + qrBottomGap +
+        modelLayout.height + modelBottomGap + colorStep +
+        badgeBlockH + dividerStep + (rows.size * rowStep) + footerStep
+    val top = ((pageH - contentH) / 2f).coerceAtLeast(min(pageW, pageH) * 0.04f)
+
+    var cursorY = top + topPad
+    canvas.drawText("RefurbCheck · Tem kiểm định", left + cardW / 2f, cursorY, titlePaint)
+    cursorY += headerStep
+
     val qrLeft = left + (cardW - qrSize) / 2f
     val srcRect = Rect(0, 0, qrBitmap.width, qrBitmap.height)
     val dstRect = RectF(qrLeft, cursorY, qrLeft + qrSize, cursorY + qrSize)
     canvas.drawBitmap(qrBitmap, srcRect, dstRect, qrPaint)
-    cursorY += qrSize + 12f
+    cursorY += qrSize + qrBottomGap
 
-    val modelLayout = StaticLayout.Builder
-        .obtain(displayData.modelHeadline, 0, displayData.modelHeadline.length, modelPaint, innerW)
-        .setAlignment(Layout.Alignment.ALIGN_CENTER)
-        .setLineSpacing(1.1f, 1.0f)
-        .setMaxLines(2)
-        .build()
     canvas.save()
     canvas.translate(left + padX, cursorY)
     modelLayout.draw(canvas)
     canvas.restore()
-    cursorY += modelLayout.height + 6f
+    cursorY += modelLayout.height + modelBottomGap
 
-    if (!displayData.colorLabel.isNullOrBlank()) {
+    if (hasColor) {
         val colorPaint = TextPaint(mutedPaint).apply { textAlign = Paint.Align.CENTER }
-        canvas.drawText(displayData.colorLabel, left + cardW / 2f, cursorY + 8f, colorPaint)
-        cursorY += 14f
+        canvas.drawText(displayData.colorLabel.orEmpty(), left + cardW / 2f, cursorY + 10f * u, colorPaint)
+        cursorY += colorStep
     }
 
-    val badgeW = (badgeTextPaint.measureText(displayData.scoreGradeLabel) + 22f).coerceAtMost(innerW.toFloat())
+    val badgeW = (badgeTextPaint.measureText(displayData.scoreGradeLabel) + 28f * u).coerceAtMost(innerW.toFloat())
     val badgeRect = RectF(
         left + (cardW - badgeW) / 2f,
-        cursorY + 2f,
+        cursorY + 3f * u,
         left + (cardW + badgeW) / 2f,
-        cursorY + 22f,
+        cursorY + 27f * u,
     )
-    canvas.drawRoundRect(badgeRect, 5f, 5f, badgeFillPaint)
-    canvas.drawText(displayData.scoreGradeLabel, left + cardW / 2f, cursorY + 15.5f, badgeTextPaint)
-    cursorY += 32f
+    canvas.drawRoundRect(badgeRect, 7f * u, 7f * u, badgeFillPaint)
+    canvas.drawText(displayData.scoreGradeLabel, left + cardW / 2f, cursorY + 19.5f * u, badgeTextPaint)
+    cursorY += badgeBlockH
 
     canvas.drawLine(left + padX, cursorY, left + cardW - padX, cursorY, dividerPaint)
-    cursorY += 13f
+    cursorY += dividerStep
 
-    val rows = buildList {
-        add("Mã phiếu" to displayData.receiptCode)
-        add("IMEI" to displayData.maskedImei)
-        displayData.warrantyLabel?.let { add("Bảo hành" to it) }
-        displayData.retailPriceLabel?.let { add("Giá niêm yết" to it) }
-        displayData.lockedAtLabel?.let { add("Khóa lúc" to it) }
-    }
     rows.forEach { (label, value) ->
         canvas.drawText(label, left + padX, cursorY, mutedPaint)
         canvas.drawText(value, left + cardW - padX, cursorY, valuePaint)
-        cursorY += 14f
+        cursorY += rowStep
     }
 
-    cursorY += 4f
     val footerPaint = TextPaint(mutedPaint).apply {
-        textSize = 7.8f
+        textSize = metrics.footerTextSize
         textAlign = Paint.Align.CENTER
     }
-    canvas.drawText("Quét mã QR để tra cứu hồ sơ kiểm định", left + cardW / 2f, cursorY, footerPaint)
-    cursorY += 14f
-
-    val cardBottom = min(cursorY, pageH - 20f)
-    canvas.drawRoundRect(RectF(left, top, left + cardW, cardBottom), 8f, 8f, borderPaint)
+    canvas.drawText("Quét mã QR để tra cứu hồ sơ kiểm định", left + cardW / 2f, cursorY + 4f * u, footerPaint)
+    val cardBottom = min(top + contentH, pageH - min(pageW, pageH) * 0.04f)
+    canvas.drawRoundRect(RectF(left, top, left + cardW, cardBottom), 10f * u, 10f * u, borderPaint)
 }

@@ -14,6 +14,7 @@ import com.hienvla05.deviceinspection.scanner.ScannerMode
 import com.hienvla05.deviceinspection.ui.common.DeviceUiFormatters
 import com.hienvla05.deviceinspection.ui.common.buildQrPrintJobName
 import com.hienvla05.deviceinspection.ui.common.buildQrStickerDisplayData
+import com.hienvla05.deviceinspection.ui.common.computeQrStickerLayoutMetrics
 import com.hienvla05.deviceinspection.ui.queue.InspectionQueueViewModel
 import com.hienvla05.deviceinspection.ui.queue.QueueSegment
 import com.hienvla05.deviceinspection.ui.scanner.ImeiScannerViewModel
@@ -445,6 +446,19 @@ class InspectionQueueAndScannerTest {
         assertFalse(combinedUiText.contains("H01"))
 
         assertEquals("Tem_Kiem_Dinh_REC-20261205-0001", buildQrPrintJobName(payload.receiptCode))
+
+        // Kiểm tra bố cục tự co giãn đầy trang trên khổ tem A6, khổ A4 và ảnh PNG chia sẻ
+        val a6 = computeQrStickerLayoutMetrics(pageWidth = 298f, pageHeight = 420f, rowCount = 5, hasColorLine = true)
+        assertTrue("Thẻ tem A6 phải phủ >= 80% chiều rộng trang", a6.cardWidth / 298f >= 0.80f)
+        assertTrue("QR A6 phải đủ lớn để quét nhanh", a6.qrSize >= 130f)
+
+        val a4 = computeQrStickerLayoutMetrics(pageWidth = 595f, pageHeight = 842f, rowCount = 5, hasColorLine = true)
+        assertTrue("Thẻ tem trên A4 phải phóng lớn >= 80% chiều rộng trang", a4.cardWidth / 595f >= 0.80f)
+        assertTrue("Cỡ chữ thông tin trên A4 phải >= 18pt cho dễ đọc", a4.infoTextSize >= 18f)
+
+        val png = computeQrStickerLayoutMetrics(pageWidth = 1080f, pageHeight = 1500f, rowCount = 5, hasColorLine = true)
+        assertTrue("Ảnh PNG chia sẻ phải phủ >= 80% bề ngang", png.cardWidth / 1080f >= 0.80f)
+        assertTrue("QR trên ảnh PNG phải sắc nét >= 480px", png.qrSize >= 480f)
 
         scannerVm.dismissQrLabelSheet()
         assertFalse(scannerVm.uiState.value.showQrLabelSheet)

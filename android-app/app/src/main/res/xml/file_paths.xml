@@ -3,4 +3,7 @@
     <files-path
         name="pending_defect_photos"
         path="pending_defect_photos/" />
+    <files-path
+        name="shared_qr_labels"
+        path="shared_qr_labels/" />
 </paths>
