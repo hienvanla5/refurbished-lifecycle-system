@@ -1,6 +1,6 @@
 # Checklist Thực chiến Triển khai AWS EC2 (Namecheap + Let's Encrypt) & Ngày Bảo vệ
 
-> Đồng bộ từ `docs/WBS Cải Tiến & Hoàn Thiện ĐATN - Refurbished Device Lifecycle & Inspection System.xlsx` (Sheet `Checklist AWS EC2 & Bảo vệ`) — Tiến độ: **10/14 mục**.
+> Đồng bộ từ `docs/WBS Cải Tiến & Hoàn Thiện ĐATN - Refurbished Device Lifecycle & Inspection System.xlsx` (Sheet `Checklist AWS EC2 & Bảo vệ`) — Tiến độ: **13/14 mục**.
 
 | STT | Giai đoạn | Hạng mục thực hiện | Chi tiết kỹ thuật / Lệnh tham chiếu | Task | Trạng thái |
 |---:|---|---|---|---|---|
@@ -14,7 +14,7 @@
 | 8 | **B. Docker & HTTPS thật** | Cấu hình tự gia hạn SSL & sao lưu tự động hàng đêm bằng crontab | Đã cài root crontab: 03:30 certbot renew --deploy-hook nginx -s reload (dry-run PASS) và 02:00 /opt/refurbcheck/scripts/backup_prod.sh (đã chạy sao lưu đầu tiên & kiểm chứng SHA-256 OK). | `IMP-22` | Đã xong |
 | 9 | **C. Dữ liệu & APK 4G** | Migrate CSDL, nạp dữ liệu kiểm thử & đổi mật khẩu Production an toàn | Đã chạy alembic upgrade head & nạp đủ PI 4.2 (120 máy, 220 phiếu, 56 LK, 60 BH). Lưu ý: giữ tài khoản demo để SV test 4G, khuyến nghị đổi mật khẩu Admin sau khi test xong. | `IMP-23` | Đã xong |
 | 10 | **C. Dữ liệu & APK 4G** | Chạy kiểm thử khói & 6/6 kịch bản E2E trực tiếp qua https://<domain> | 6/6 E2E PASS qua https://refurbcheck.store (--verify-tls), /docs 404, 6/6 Security Headers, 3/3 Trigger BR-04, Rate Limit 429, 0 PII, AI Gemini 2.97s < 5s & Playwright 390px/1440px sạch lỗi. | `IMP-23` | Đã xong |
-| 11 | **C. Dữ liệu & APK 4G** | Build & ký số app-release.apk trỏ trực tiếp https://<domain>/ | Đã build & verify app-release.apk (64.05 MB, API_BASE_URL=https://refurbcheck.store/, apksigner v2/v3, zipalign, R8 PASS); chờ SV bấm Cho phép trên Xiaomi khi cài qua ADB để test 4G. | `IMP-24` | Chưa xong |
-| 12 | **C. Dữ liệu & APK 4G** | In thử 2–3 tem QR giấy dán lên điện thoại mẫu & test quét 4G | Chờ SV in/hiển thị tem từ máy thật và dùng điện thoại thứ 2 (bật 4G) quét kiểm chứng (đã kiểm chứng trước bằng Playwright mobile 390px trên https://refurbcheck.store/trace/...). | `IMP-24` | Chưa xong |
-| 13 | **D. Chuẩn bị Bảo vệ** | Chuẩn bị sẵn Plan B: cụm Docker https://localhost chạy mượt trên laptop | Phòng trường hợp hội trường bảo vệ mất mạng Internet, có thể chuyển sang demo cục bộ trong < 30 giây. | `IMP-25` | Chưa xong |
-| 14 | **D. Chuẩn bị Bảo vệ** | Chốt đồng bộ 100% giữa Sản phẩm EC2 ↔ Slide 14 trang ↔ Báo cáo .docx (74 lõi / 91 tổng) | Cập nhật tên miền/ảnh xác nhận HTTPS, kiểm tra 0 sai lệch CLO/UC/Rate Limit/toán 88->96, kẹp bản scan đề cương H01 có chữ ký vào Phụ lục 2. | `IMP-26, IMP-27` | Chưa xong |
+| 11 | **C. Dữ liệu & APK 4G** | Build & ký số app-release.apk trỏ trực tiếp https://<domain>/ | Đã build, vá R8 Full-Mode giữ constructor ML Kit ComponentRegistrar (0c8fdfa) & kiểm định app-release.apk (64.05 MB, API_BASE_URL=https://refurbcheck.store/, apksigner v2/v3, zipalign, R8 seeds PASS). | `IMP-24` | Đã xong |
+| 12 | **C. Dữ liệu & APK 4G** | In thử 2–3 tem QR giấy dán lên điện thoại mẫu & test quét 4G | Nhắc việc trước giờ vào hội đồng: in 2–3 tem QR giấy từ refurbcheck.store dán lên máy mẫu để mời Hội đồng quét bằng điện thoại 4G (URL thực tế đã xác minh mượt bằng Playwright mobile 390px). | `IMP-24` | Chưa xong |
+| 13 | **D. Chuẩn bị Bảo vệ** | Chuẩn bị sẵn Plan B: cụm Docker https://localhost chạy mượt trên laptop | Đã chuẩn hóa make up-prod-local + make adb-reverse & cập nhật chi tiết Plan A (EC2 4G) / Plan B (localhost) trong 05-kich-ban-demo-va-qa-bao-ve.md. | `IMP-25` | Đã xong |
+| 14 | **D. Chuẩn bị Bảo vệ** | Chốt đồng bộ 100% giữa Sản phẩm EC2 ↔ Slide 14 trang ↔ Báo cáo .docx (75 lõi / 92 tổng) | Đã đồng bộ Slide 14 trang (kiểm trực quan 14/14 PNG sạch lỗi, đúng CLO H01 & Rate Limit), Báo cáo .docx (75 lõi / 92 tổng / 0 trang trắng / 63.9% Kết luận Mục 1) & WBS 100%. Nhắc kẹp bản scan H01 có chữ ký khi in đóng quyển. | `IMP-26, IMP-27` | Đã xong |

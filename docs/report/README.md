@@ -1,7 +1,7 @@
 # Bộ Bản thảo Hoàn thiện Báo cáo ĐATN (`docs/report/`)
 
-> Bộ bản thảo Markdown chuẩn hóa sẵn sàng sao chép/dán trực tiếp vào tài liệu Word gốc (`docs/Báo Cáo ĐATN - Refurbished Device Lifecycle & Inspection System.docx`, **giữ nguyên file `.docx` gốc chưa chỉnh sửa theo quy ước `AGENTS.md`**).  
-> Toàn bộ số liệu định lượng, bảng biểu và ảnh chụp được đối soát 100% từ kết quả thực thi sống trong `docs/evidence/week9/` và `docs/evidence/week10/`.
+> Bộ bản thảo Markdown chuẩn hóa đồng bộ với báo cáo Word cuối (`docs/Báo Cáo ĐATN - Refurbished Device Lifecycle & Inspection System.docx` — `75` trang lõi / `92` trang vật lý).  
+> Toàn bộ số liệu định lượng, bảng biểu và ảnh chụp được đối soát 100% từ kết quả thực thi sống trong `docs/evidence/week9/`, `docs/evidence/week10/` và `docs/evidence/stage5_ec2/`.
 
 ## 1. Cấu trúc bộ tài liệu bàn giao Tuần 10
 
@@ -11,8 +11,8 @@
 | [`02-muc-4-4-huong-dan-cai-dat-va-van-hanh.md`](02-muc-4-4-huong-dan-cai-dat-va-van-hanh.md) | `BE-037`, `WEB-023`, `AND-021` | **Mục 4.4:** Hướng dẫn triển khai Docker Compose (`4.4.1`), Cài `.apk` & cấp quyền Camera (`4.4.2`), Hướng dẫn sử dụng 4 vai trò (`4.4.3`) | Hoàn tất (Phase 10.2) |
 | [`03-ket-luan-va-huong-phat-trien.md`](03-ket-luan-va-huong-phat-trien.md) | `BE-037` | **KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN:** Kết quả đạt được (`1`), Hạn chế (`2`), Hướng phát triển tiếp theo (`3`) | Hoàn tất (Phase 10.2) |
 | [`04-muc-4-2-6-ai-chatbot.md`](04-muc-4-2-6-ai-chatbot.md) | `AI-014` | **Mục 4.2.6:** Hoạt động thực tế AI Chatbot (`12+3` ca đánh giá, `0%` bịa mã, Fallback `5s`, `Hình 4.23`–`4.25`) | Hoàn tất (Phase 10.3) |
-| [`05-kich-ban-demo-va-qa-bao-ve.md`](05-kich-ban-demo-va-qa-bao-ve.md) | `AI-014` | **Kịch bản Diễn tập Demo E2E 10 phút**, Plan B sự cố & **15 Câu hỏi Q&A Phản biện Hội đồng** | Hoàn tất (Phase 10.3) |
-| [`RefurbCheck_Slide_Bao_Ve_DATN.pptx`](RefurbCheck_Slide_Bao_Ve_DATN.pptx) | `AI-014` | **Bộ 14 Slide trình chiếu bảo vệ ĐATN (16:9)** tích hợp ảnh thực tế Chương 4 & ghi chú thuyết trình (Speaker Notes) | Hoàn tất (Phase 10.3) |
+| [`05-kich-ban-demo-va-qa-bao-ve.md`](05-kich-ban-demo-va-qa-bao-ve.md) | `AI-014`, `IMP-25` | **Kịch bản Diễn tập Demo E2E 10 phút** (Plan A AWS EC2 `refurbcheck.store` + APK 4G & Plan B `localhost`) & **16 Câu hỏi Q&A Phản biện Hội đồng** | Hoàn tất (`Stage 6`) |
+| [`RefurbCheck_Slide_Bao_Ve_DATN.pptx`](RefurbCheck_Slide_Bao_Ve_DATN.pptx) | `AI-014`, `IMP-25` | **Bộ 14 Slide trình chiếu bảo vệ ĐATN (16:9)** đồng bộ `H01` (`CLO 1–4`, `5` UC, Rate Limit, AWS EC2 HTTPS) & `14/14` Speaker Notes | Hoàn tất (`Stage 6`) |
 
 ---
 
