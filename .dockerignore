@@ -14,6 +14,8 @@ web-frontend/.env.*
 nginx/certs/*.pem
 nginx/certs/*.key
 nginx/certs/*.crt
+certbot/
+backups/
 *.key
 *.pem
 *.docx

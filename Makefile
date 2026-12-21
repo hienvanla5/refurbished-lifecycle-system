@@ -15,6 +15,8 @@ endif
 
 API_BASE_URL ?=
 ALLOW_LOCAL_RELEASE ?= false
+PROD_ENV_FILE ?= .env.prod
+PROD_COMPOSE := docker compose --env-file $(PROD_ENV_FILE) -f docker-compose.prod.yml
 RELEASE_GRADLE_ARGS :=
 ifneq ($(strip $(API_BASE_URL)),)
 RELEASE_GRADLE_ARGS += -PapiBaseUrl="$(API_BASE_URL)"
@@ -23,7 +25,7 @@ ifeq ($(ALLOW_LOCAL_RELEASE),true)
 RELEASE_GRADLE_ARGS += -PallowLocalRelease=true
 endif
 
-.PHONY: help up-db up down ssl-cert up-prod down-prod db-seed-prod e2e-prod loadtest eval-ai logs sync-wbs db-migrate db-seed db-seed-full export-openapi validate-specs validate test-be test-web test-android android-keystore build-android-release verify-android-release adb-reverse android-net check
+.PHONY: help up-db up down ssl-cert up-prod up-prod-local down-prod db-seed-prod e2e-prod loadtest eval-ai logs sync-wbs db-migrate db-seed db-seed-full export-openapi validate-specs validate test-be test-web test-android android-keystore build-android-release verify-android-release adb-reverse android-net check
 
 help:
 	@echo Targets:
@@ -31,7 +33,8 @@ help:
 	@echo   make up              - Build and start local dev Docker Compose services
 	@echo   make down            - Stop local dev Docker Compose services
 	@echo   make ssl-cert        - Generate local self-signed SSL cert in nginx/certs/ (BE-034)
-	@echo   make up-prod         - Build and start production stack (db + backend-api + nginx HTTPS)
+	@echo   make up-prod         - Start production stack on EC2/Linux with --env-file .env.prod (IMP-16)
+	@echo   make up-prod-local   - Generate local self-signed SSL cert and start local prod backup stack (IMP-16)
 	@echo   make down-prod       - Stop production stack (docker-compose.prod.yml)
 	@echo   make db-seed-prod    - Seed PI 4.2 sample data inside production backend container
 	@echo   make e2e-prod        - Run 6 Table 4.1 E2E scenarios against production Nginx HTTPS stack
@@ -66,14 +69,17 @@ down:
 ssl-cert:
 	$(BACKEND_PY) scripts/generate_ssl_cert.py
 
-up-prod: ssl-cert
-	docker compose -f docker-compose.prod.yml up -d --build
+up-prod:
+	$(PROD_COMPOSE) up -d --build
+
+up-prod-local: ssl-cert
+	$(PROD_COMPOSE) up -d --build
 
 down-prod:
-	docker compose -f docker-compose.prod.yml down
+	$(PROD_COMPOSE) down
 
 db-seed-prod:
-	docker compose -f docker-compose.prod.yml exec backend-api python scripts/seed_sample_data.py
+	$(PROD_COMPOSE) exec backend-api python scripts/seed_sample_data.py
 
 e2e-prod:
 	$(BACKEND_PY) backend/scripts/run_e2e_table_4_1_prod.py --verify-db-triggers

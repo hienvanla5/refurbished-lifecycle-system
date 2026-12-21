@@ -1,9 +1,9 @@
 # WBS Snapshot (`docs/wbs/`)
 
 - **Nguồn đồng bộ WBS nền v1:** `docs/Phân Rã Công Việc ĐATN - Refurbished Device Lifecycle & Inspection System.xlsx`
-- **Cập nhật lúc:** `2026-12-21 17:24:08`
+- **Cập nhật lúc:** `2026-12-21 20:01:04`
 - **Chỉ số nền v1:** `7` Roles | `10` Epics | `16` Business/Tech Rules | `36` User Stories | `75` Acceptance Criteria | **97 Tasks / 315 SP** (`100.0%` xong)
-- **WBS Cải tiến & AWS EC2 (`docs/wbs/improvement/`):** `docs/WBS Cải Tiến & Hoàn Thiện ĐATN - Refurbished Device Lifecycle & Inspection System.xlsx` — **16/28 Tasks (57.1%)** | **30.0 giờ** | Chờ EC2: `5` ([Xem chi tiết](./improvement/README.md))
+- **WBS Cải tiến & AWS EC2 (`docs/wbs/improvement/`):** `docs/WBS Cải Tiến & Hoàn Thiện ĐATN - Refurbished Device Lifecycle & Inspection System.xlsx` — **20/28 Tasks (71.4%)** | **30.0 giờ** | Chờ EC2: `5` ([Xem chi tiết](./improvement/README.md))
 
 ## 1. WBS Nền v1 — Tổng hợp theo 4 Phân hệ
 

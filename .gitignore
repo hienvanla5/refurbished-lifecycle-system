@@ -15,10 +15,12 @@ htmlcov/
 !.env.*.example
 backend/uploads/
 
-# SSL Certificates & Private Keys
+# SSL Certificates, Certbot ACME, Backups & Private Keys
 nginx/certs/*.pem
 nginx/certs/*.key
 nginx/certs/*.crt
+certbot/
+backups/
 *.key
 *.pem
 

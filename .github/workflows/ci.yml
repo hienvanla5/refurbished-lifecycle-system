@@ -1,0 +1,143 @@
+name: CI — RefurbCheck Monorepo
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  specs-and-wbs:
+    name: Validate Specs & WBS Sync
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Validate docs/specs & synced WBS markdown
+        run: python scripts/validate_specs.py
+
+      - name: Lint shell scripts syntax (bash -n)
+        run: |
+          sh -n nginx/10-ensure-ssl-cert.sh
+          bash -n scripts/backup_prod.sh
+          bash -n scripts/restore_prod.sh
+
+  backend:
+    name: Backend Ruff & Pytest (PostgreSQL 15)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: admin
+          POSTGRES_PASSWORD: adminpassword
+          POSTGRES_DB: device_lifecycle_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U admin -d device_lifecycle_db"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+
+    env:
+      APP_ENV: development
+      DEBUG: "true"
+      DATABASE_URL: postgresql+psycopg2://admin:adminpassword@127.0.0.1:5432/device_lifecycle_db
+      JWT_SECRET_KEY: ci-test-jwt-secret-key-at-least-32-characters-long
+      CORS_ORIGINS: '["http://localhost:5173","http://127.0.0.1:5173"]'
+      PUBLIC_TRACE_BASE_URL: http://localhost:5173/trace
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements-dev.txt
+
+      - name: Prepare backend .env from template for CI
+        run: cp backend/.env.example backend/.env
+
+      - name: Run Ruff lint
+        working-directory: backend
+        run: ruff check .
+
+      - name: Run Pytest suite
+        working-directory: backend
+        run: pytest -q
+
+  web-frontend:
+    name: Web ESLint, Vite Build & Prod Bundle Guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web-frontend/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: web-frontend
+        run: npm ci
+
+      - name: Run ESLint (0 warnings allowed)
+        working-directory: web-frontend
+        run: npm run lint -- --max-warnings=0
+
+      - name: Build production bundle
+        working-directory: web-frontend
+        env:
+          VITE_API_BASE_URL: /
+          NODE_OPTIONS: --max-old-space-size=1024
+        run: npm run build
+
+      - name: Verify production bundle contains zero dev fixtures or localhost:5173
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+
+          assets = sorted((Path("web-frontend") / "dist" / "assets").glob("*.js"))
+          if not assets:
+              print("ERROR: No JS assets produced in web-frontend/dist/assets/", file=sys.stderr)
+              sys.exit(1)
+
+          forbidden = ("localhost:5173", "DevFixtures", "WORST_CASE_")
+          hits = []
+          for asset in assets:
+              content = asset.read_text(encoding="utf-8", errors="ignore")
+              for token in forbidden:
+                  if token in content:
+                      hits.append(f"{asset.name}: {token}")
+
+          if hits:
+              print("ERROR: Forbidden dev tokens found in production bundle:", hits, file=sys.stderr)
+              sys.exit(1)
+
+          print(f"Bundle cleanliness OK: scanned {len(assets)} JS assets, 0 forbidden dev tokens.")
+          PY
