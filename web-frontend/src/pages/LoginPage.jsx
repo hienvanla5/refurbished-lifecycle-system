@@ -1,8 +1,9 @@
 import { Alert, Button, Card, Form, Grid, Input, Typography } from 'antd';
-import { Lock, ShieldCheck, User } from 'lucide-react';
+import { Lock, User } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
+import { RefurbCheckBrandTile } from '../components/common/BrandLogo';
 import { humanizeApiMessage } from '../constants/deviceMeta';
 import { useAuth } from '../context/authContextStore';
 
@@ -68,19 +69,7 @@ export function LoginPage() {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 10,
-                backgroundColor: '#0F766E',
-                display: 'grid',
-                placeItems: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <ShieldCheck size={22} color="#FFFFFF" strokeWidth={2} aria-hidden="true" />
-            </div>
+            <RefurbCheckBrandTile size={42} radius={10} />
             <div>
               <div style={{ fontWeight: 700, fontSize: 18, color: 'var(--text-primary)' }}>
                 RefurbCheck

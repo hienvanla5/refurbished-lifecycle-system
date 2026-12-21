@@ -9,6 +9,13 @@ function escapeHtml(raw) {
     .replace(/'/g, '&#39;');
 }
 
+const BRAND_MARK_MONO_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="14" height="14" aria-hidden="true" style="display:block;flex-shrink:0">' +
+  '<path fill="#0F172A" d="M 54 28 H 90 A 14 14 0 0 1 104 42 V 214 A 14 14 0 0 1 90 228 H 54 A 14 14 0 0 1 40 214 V 42 A 14 14 0 0 1 54 28 Z"/>' +
+  '<path fill="#0F766E" d="M 132 28 H 170 A 46 46 0 0 1 170 120 H 132 A 12 12 0 0 1 120 108 V 40 A 12 12 0 0 1 132 28 Z"/>' +
+  '<path fill="#14B8A6" d="M 120 146 Q 120 136 129.62 136.5 A 92 92 0 0 1 211.5 218.38 Q 212 228 202 228 H 162 Q 154 228 153.26 220.93 A 34 34 0 0 0 127.07 194.74 Q 120 194 120 184 Z"/>' +
+  '</svg>';
+
 function buildStickerCardHtml(label) {
   const gradeMeta = OVERALL_GRADE_META[label.overall_grade] || {
     label: label.overall_grade,
@@ -20,7 +27,7 @@ function buildStickerCardHtml(label) {
   return `
   <div class="sticker">
     <div class="sticker-head">
-      <span>${escapeHtml(label.receipt_code)}</span>
+      <span class="sticker-brand">${BRAND_MARK_MONO_SVG}<span>${escapeHtml(label.receipt_code)}</span></span>
       <span class="grade-pill">${escapeHtml(gradeMeta.label)} · ${escapeHtml(label.overall_score)}/100</span>
     </div>
     <div class="sticker-body">
@@ -91,6 +98,11 @@ export function printBatchQrStickers(labels) {
       margin-bottom: 10px;
       font-size: 11px;
       font-weight: 700;
+    }
+    .sticker-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
     .grade-pill {
       padding: 2px 8px;

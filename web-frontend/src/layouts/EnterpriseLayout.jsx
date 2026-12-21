@@ -6,13 +6,13 @@ import {
   PanelLeftOpen,
   ScanBarcode,
   Search,
-  ShieldCheck,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { devicesApi } from '../api/devicesApi';
 import { LogoutConfirmModal } from '../components/auth/LogoutConfirmModal';
+import { RefurbCheckBrandTile } from '../components/common/BrandLogo';
 import { NavIcon } from '../components/common/NavIcon';
 import { NotificationBell } from '../components/notifications/NotificationBell';
 import { normalizeScannerValue } from '../constants/deviceMeta';
@@ -43,19 +43,12 @@ function BrandMark({ collapsed }) {
         color: '#FFFFFF',
       }}
     >
-      <div
-        style={{
-          width: 34,
-          height: 34,
-          borderRadius: 8,
-          backgroundColor: '#0F766E',
-          display: 'grid',
-          placeItems: 'center',
-          flexShrink: 0,
-        }}
-      >
-        <ShieldCheck size={18} strokeWidth={2} color="#FFFFFF" aria-hidden="true" />
-      </div>
+      <RefurbCheckBrandTile
+        size={34}
+        radius={8}
+        bordered
+        style={{ backgroundColor: '#1E293B' }}
+      />
       {!collapsed && (
         <div style={{ minWidth: 0 }}>
           <div
