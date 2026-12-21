@@ -1,0 +1,530 @@
+{
+  "executed_at_utc": "2026-12-21T14:41:46.854961+00:00",
+  "base_url": "https://refurbcheck.store",
+  "total_duration_ms": 12001.65,
+  "all_passed": true,
+  "passed_count": 6,
+  "total_scenarios": 6,
+  "infra_checks": {
+    "tls_verified": true,
+    "http_url": "http://refurbcheck.store/",
+    "http_to_https_301": "https://refurbcheck.store/",
+    "health_database": "connected",
+    "security_headers_count": 6,
+    "server_header": "nginx",
+    "swagger_docs_status": 404
+  },
+  "db_verification": {},
+  "scenarios": [
+    {
+      "stt": 1,
+      "name": "UC01 - Tiếp nhận thiết bị",
+      "expected": "Lưu đúng IMEI 1/2, ảnh 4 góc và sinh mã phiếu",
+      "status": "PASS",
+      "duration_ms": 1876.91,
+      "summary": "Tạo thành công phiếu REC-20261221-0001 (IMEI1=359856497611987, IMEI2=359931167228974), chặn trùng BR-01 (409), chặn thiếu 4 ảnh TR-01 (400), tải đủ 4 ảnh PNG qua Nginx và masking SĐT/CCCD người bán.",
+      "steps": [
+        {
+          "name": "Chặn IMEI sai định dạng (< 15 số)",
+          "method": "POST",
+          "path": "/api/v1/devices/receive",
+          "expected_status": "422",
+          "actual_status": 422,
+          "duration_ms": 182.35,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Tiếp nhận BM-01 (USB IMEI 1 kèm CRLF + IMEI 2)",
+          "method": "POST",
+          "path": "/api/v1/devices/receive",
+          "expected_status": "201",
+          "actual_status": 201,
+          "duration_ms": 246.91,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Chặn trùng IMEI đang xử lý (BR-01)",
+          "method": "POST",
+          "path": "/api/v1/devices/receive",
+          "expected_status": "409",
+          "actual_status": 409,
+          "duration_ms": 161.97,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Upload ảnh góc FRONT (1/4)",
+          "method": "POST",
+          "path": "/api/v1/devices/a8863371-97c2-4aa7-91fe-a7757cc7a4a7/images",
+          "expected_status": "201",
+          "actual_status": 201,
+          "duration_ms": 183.71,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Upload ảnh góc BACK (2/4)",
+          "method": "POST",
+          "path": "/api/v1/devices/a8863371-97c2-4aa7-91fe-a7757cc7a4a7/images",
+          "expected_status": "201",
+          "actual_status": 201,
+          "duration_ms": 170.52,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Upload ảnh góc LEFT_EDGE (3/4)",
+          "method": "POST",
+          "path": "/api/v1/devices/a8863371-97c2-4aa7-91fe-a7757cc7a4a7/images",
+          "expected_status": "201",
+          "actual_status": 201,
+          "duration_ms": 168.32,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Chặn vào kiểm định khi mới có 3/4 ảnh (TR-01)",
+          "method": "POST",
+          "path": "/api/v1/devices/a8863371-97c2-4aa7-91fe-a7757cc7a4a7/start-inspection",
+          "expected_status": "400",
+          "actual_status": 400,
+          "duration_ms": 166.99,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Upload ảnh góc RIGHT_EDGE (4/4)",
+          "method": "POST",
+          "path": "/api/v1/devices/a8863371-97c2-4aa7-91fe-a7757cc7a4a7/images",
+          "expected_status": "201",
+          "actual_status": 201,
+          "duration_ms": 164.7,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Tải ảnh tĩnh qua Nginx /uploads/...",
+          "method": "GET",
+          "path": "/uploads/devices/a8863371-97c2-4aa7-91fe-a7757cc7a4a7/front_f4d248f374b2.png",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 190.1,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Xác nhận máy vào hàng đợi PENDING_INSPECTION",
+          "method": "GET",
+          "path": "/api/v1/devices",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 207.82,
+          "passed": true,
+          "note": ""
+        }
+      ]
+    },
+    {
+      "stt": 2,
+      "name": "UC02 - Kiểm định trên App",
+      "expected": "Đồng bộ 25 hạng mục BM-02, AI Chatbot và lưu nháp Room",
+      "status": "PASS",
+      "duration_ms": 1665.24,
+      "summary": "Nhận máy INSPECTING (chặn trùng 409), gọi AI (Fallback DB kho, 60.97ms, 0 mã bịa), nộp đủ 25/25 BM-02 đạt 88đ/Hạng B và đồng bộ lặp client_offline_id không nhân bản phiếu.",
+      "steps": [
+        {
+          "name": "Lấy danh mục 25 tiêu chí BM-02",
+          "method": "GET",
+          "path": "/api/v1/criteria",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 184.12,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Khóa nhận máy PENDING_INSPECTION -> INSPECTING (TR-02)",
+          "method": "POST",
+          "path": "/api/v1/devices/a8863371-97c2-4aa7-91fe-a7757cc7a4a7/start-inspection",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 174.35,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Chặn nhận trùng máy đang INSPECTING (HTTP 409)",
+          "method": "POST",
+          "path": "/api/v1/devices/a8863371-97c2-4aa7-91fe-a7757cc7a4a7/start-inspection",
+          "expected_status": "409",
+          "actual_status": 409,
+          "duration_ms": 163.2,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Upload ảnh minh chứng lỗi CK08",
+          "method": "POST",
+          "path": "/api/v1/devices/a8863371-97c2-4aa7-91fe-a7757cc7a4a7/images",
+          "expected_status": "201",
+          "actual_status": 201,
+          "duration_ms": 169.75,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Gọi Trợ lý AI POST /api/v1/ai/diagnose (< 5s / Fallback DB)",
+          "method": "POST",
+          "path": "/api/v1/ai/diagnose",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 233.38,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Tra cứu linh kiện tương thích từ kho (độc lập AI)",
+          "method": "GET",
+          "path": "/api/v1/parts",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 173.64,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Chặn nộp phiếu thiếu tiêu chí (24/25 -> 422)",
+          "method": "POST",
+          "path": "/api/v1/inspections",
+          "expected_status": "400/422",
+          "actual_status": 400,
+          "duration_ms": 177.6,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Nộp đủ 25/25 hạng mục BM-02 kèm suggested_part_id & client_offline_id",
+          "method": "POST",
+          "path": "/api/v1/inspections",
+          "expected_status": "201",
+          "actual_status": 201,
+          "duration_ms": 224.44,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Đồng bộ lặp cùng client_offline_id (Idempotent Room DB, TR-03)",
+          "method": "POST",
+          "path": "/api/v1/inspections",
+          "expected_status": "200/201",
+          "actual_status": 200,
+          "duration_ms": 163.53,
+          "passed": true,
+          "note": ""
+        }
+      ]
+    },
+    {
+      "stt": 3,
+      "name": "UC03 - Định giá & Duyệt xuất kho",
+      "expected": "Tự động tính điểm/giá, trừ kho nguyên tử và khóa phiếu",
+      "status": "PASS",
+      "duration_ms": 1534.1,
+      "summary": "Cổng 2->WAITING_APPROVAL, rollback thiếu tồn BR-05 (409), Cổng 3 trừ kho nguyên tử (12->11), KTV complete-refurbish nâng điểm 88->96đ (giữ Hạng B), Admin khóa LOCKED sinh QR 64 hex.",
+      "steps": [
+        {
+          "name": "Cổng 2: Seller đồng ý giá thu mua -> WAITING_APPROVAL",
+          "method": "PATCH",
+          "path": "/api/v1/inspections/10968145-f67a-43df-8b7b-f842e41e70eb/seller-decision",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 185.01,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "BR-05: Chặn xuất kho linh kiện hết hàng (stock=0 -> Rollback 409)",
+          "method": "POST",
+          "path": "/api/v1/inspections/10968145-f67a-43df-8b7b-f842e41e70eb/approve-parts",
+          "expected_status": "409",
+          "actual_status": 409,
+          "duration_ms": 169.21,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Cổng 3: Duyệt xuất kho nguyên tử Pin -> REFURBISHING (BR-05)",
+          "method": "POST",
+          "path": "/api/v1/inspections/10968145-f67a-43df-8b7b-f842e41e70eb/approve-parts",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 181.95,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "TR-05: Chặn Admin khóa sớm khi KTV chưa hoàn tất thay linh kiện (409)",
+          "method": "POST",
+          "path": "/api/v1/inspections/10968145-f67a-43df-8b7b-f842e41e70eb/lock",
+          "expected_status": "409",
+          "actual_status": 409,
+          "duration_ms": 160.48,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "TR-05: Technician xác nhận hoàn tất thay pin (88 -> 96đ, giữ Hạng B)",
+          "method": "POST",
+          "path": "/api/v1/inspections/10968145-f67a-43df-8b7b-f842e41e70eb/complete-refurbish",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 183.57,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "RBAC: Chặn Technician gọi /lock (HTTP 403)",
+          "method": "POST",
+          "path": "/api/v1/inspections/10968145-f67a-43df-8b7b-f842e41e70eb/lock",
+          "expected_status": "403",
+          "actual_status": 403,
+          "duration_ms": 155.93,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Admin chốt giá 17.490.000đ & Khóa bất biến -> LOCKED + QR 64 hex",
+          "method": "POST",
+          "path": "/api/v1/inspections/10968145-f67a-43df-8b7b-f842e41e70eb/lock",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 173.75,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "BR-04: Chặn khóa/sửa lại phiếu đã khóa ở tầng API (409)",
+          "method": "POST",
+          "path": "/api/v1/inspections/10968145-f67a-43df-8b7b-f842e41e70eb/lock",
+          "expected_status": "409",
+          "actual_status": 409,
+          "duration_ms": 161.35,
+          "passed": true,
+          "note": ""
+        }
+      ]
+    },
+    {
+      "stt": 4,
+      "name": "UC04 - Cấp QR & Xuất bán lẻ",
+      "expected": "Sinh token QR ngẫu nhiên, in tem và lập hóa đơn bán",
+      "status": "PASS",
+      "duration_ms": 976.76,
+      "summary": "GET /qr-label chỉ đọc xuất PNG thật giữ nguyên token, mark-ready->READY_FOR_SALE, lập hóa đơn INV-20261221-0001 (17.490.000đ) chuyển SOLD, BH 6 tháng.",
+      "steps": [
+        {
+          "name": "GET /qr-label lần 1 (chỉ đọc, giữ nguyên LOCKED)",
+          "method": "GET",
+          "path": "/api/v1/devices/a8863371-97c2-4aa7-91fe-a7757cc7a4a7/qr-label",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 273.48,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "GET /qr-label lần 2 (xác nhận token bất biến & ảnh PNG hợp lệ)",
+          "method": "GET",
+          "path": "/api/v1/devices/a8863371-97c2-4aa7-91fe-a7757cc7a4a7/qr-label",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 177.04,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "BR-02: Chặn lập hóa đơn khi máy chưa mark-ready (LOCKED -> 409)",
+          "method": "POST",
+          "path": "/api/v1/sales/invoices",
+          "expected_status": "409",
+          "actual_status": 409,
+          "duration_ms": 167.17,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "TR-06: Xác nhận dán tem QR -> READY_FOR_SALE",
+          "method": "POST",
+          "path": "/api/v1/devices/a8863371-97c2-4aa7-91fe-a7757cc7a4a7/mark-ready",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 166.27,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Lập hóa đơn bán lẻ -> SOLD & kích hoạt BH 6 tháng (Hạng B, TR-07)",
+          "method": "POST",
+          "path": "/api/v1/sales/invoices",
+          "expected_status": "201",
+          "actual_status": 201,
+          "duration_ms": 191.13,
+          "passed": true,
+          "note": ""
+        }
+      ]
+    },
+    {
+      "stt": 5,
+      "name": "UC05 - Bảo hành điện tử",
+      "expected": "Kích hoạt bảo hành theo IMEI/QR và cập nhật tiến độ xử lý",
+      "status": "PASS",
+      "duration_ms": 1475.98,
+      "summary": "Tra cứu IMEI/QR ACTIVE, lập phiếu WAR-20261221-0001 (chặn trùng 409 & chặn REPAIRING thiếu KTV 409), KTV xử lý tuần tự RECEIVED->DIAGNOSING->REPAIRING->COMPLETED và trả máy về SOLD.",
+      "steps": [
+        {
+          "name": "Tra cứu bảo hành theo IMEI",
+          "method": "GET",
+          "path": "/api/v1/warranties/lookup",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 185.85,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Tra cứu bảo hành theo mã QR",
+          "method": "GET",
+          "path": "/api/v1/warranties/lookup",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 171.04,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Lập phiếu bảo hành -> RECEIVED & máy IN_WARRANTY",
+          "method": "POST",
+          "path": "/api/v1/warranties/tickets",
+          "expected_status": "201",
+          "actual_status": 201,
+          "duration_ms": 195.26,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "TR-08: Chặn mở trùng phiếu bảo hành đang mở (409)",
+          "method": "POST",
+          "path": "/api/v1/warranties/tickets",
+          "expected_status": "409",
+          "actual_status": 409,
+          "duration_ms": 160.1,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Guardrail: Chặn chuyển REPAIRING khi chưa có kỹ thuật viên (409)",
+          "method": "PATCH",
+          "path": "/api/v1/warranties/tickets/9a100c66-29f2-4d30-9290-46bf24ac57ab/status",
+          "expected_status": "409",
+          "actual_status": 409,
+          "duration_ms": 169.22,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Technician tự nhận xử lý -> DIAGNOSING",
+          "method": "PATCH",
+          "path": "/api/v1/warranties/tickets/9a100c66-29f2-4d30-9290-46bf24ac57ab/status",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 247.5,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Cập nhật tiến độ -> REPAIRING",
+          "method": "PATCH",
+          "path": "/api/v1/warranties/tickets/9a100c66-29f2-4d30-9290-46bf24ac57ab/status",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 172.99,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Hoàn tất bảo hành -> COMPLETED & trả máy về SOLD",
+          "method": "PATCH",
+          "path": "/api/v1/warranties/tickets/9a100c66-29f2-4d30-9290-46bf24ac57ab/status",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 173.64,
+          "passed": true,
+          "note": ""
+        }
+      ]
+    },
+    {
+      "stt": 6,
+      "name": "Tra cứu vòng đời công khai qua QR",
+      "expected": "Hiển thị lịch sử tân trang, ẩn toàn bộ PII người bán",
+      "status": "PASS",
+      "duration_ms": 893.26,
+      "summary": "SPA /trace/:qrCode & API public trace trả HTTP 200 (không JWT), hiển thị đủ 96đ/Hạng B, pin REPLACED_NEW, 1 lịch sử thay, 1 lịch sử BH, 25 tiêu chí, 4 ảnh; quét đệ quy 0 khóa & 0 giá trị PII rò rỉ; token giả 404; thu mua lại IMEI đã SOLD.",
+      "steps": [
+        {
+          "name": "Mở trang SPA công khai /trace/{qr_code} qua Nginx HTTPS",
+          "method": "GET",
+          "path": "/trace/dc2adf6ee3f3f59b7269b3455eda970f540ac4109edb4ff8890d9b23119f46df",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 149.75,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Gọi API công khai GET /api/v1/public/trace/{qr_code} (không JWT)",
+          "method": "GET",
+          "path": "/api/v1/public/trace/dc2adf6ee3f3f59b7269b3455eda970f540ac4109edb4ff8890d9b23119f46df",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 204.81,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Token QR giả trả HTTP 404 theo JSON Envelope",
+          "method": "GET",
+          "path": "/api/v1/public/trace/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "expected_status": "404",
+          "actual_status": 404,
+          "duration_ms": 155.1,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "BR-01: Thu mua lại máy cũ sau khi SOLD (Partial Unique Index)",
+          "method": "POST",
+          "path": "/api/v1/devices/receive",
+          "expected_status": "201",
+          "actual_status": 201,
+          "duration_ms": 171.86,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "name": "Kiểm chứng Dashboard KPI trên tập dữ liệu Production",
+          "method": "GET",
+          "path": "/api/v1/dashboard/stats",
+          "expected_status": "200",
+          "actual_status": 200,
+          "duration_ms": 209.7,
+          "passed": true,
+          "note": ""
+        }
+      ]
+    }
+  ]
+}

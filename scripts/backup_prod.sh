@@ -25,16 +25,29 @@ if [ ! -f "${ENV_FILE}" ]; then
     exit 1
 fi
 
-set -a
-# shellcheck disable=SC1090
-. "${ENV_FILE}"
-set +a
+read_env_key() {
+    local key="$1"
+    local default_val="$2"
+    local line val
+    line="$(grep -E "^[[:space:]]*${key}=" "${ENV_FILE}" | tail -n 1 || true)"
+    if [ -z "${line}" ]; then
+        printf '%s' "${default_val}"
+        return 0
+    fi
+    val="${line#*=}"
+    val="${val%$'\r'}"
+    val="${val#\"}"
+    val="${val%\"}"
+    val="${val#\'}"
+    val="${val%\'}"
+    printf '%s' "${val}"
+}
 
-POSTGRES_USER="${POSTGRES_USER:-rdl_admin}"
-POSTGRES_DB="${POSTGRES_DB:-device_lifecycle_db}"
-BACKUP_DIR="${BACKUP_DIR:-./backups}"
-RETENTION_COUNT="${BACKUP_RETENTION_COUNT:-7}"
-BACKUP_S3_BUCKET="${BACKUP_S3_BUCKET:-}"
+POSTGRES_USER="${POSTGRES_USER:-$(read_env_key POSTGRES_USER rdl_admin)}"
+POSTGRES_DB="${POSTGRES_DB:-$(read_env_key POSTGRES_DB device_lifecycle_db)}"
+BACKUP_DIR="${BACKUP_DIR:-$(read_env_key BACKUP_DIR ./backups)}"
+RETENTION_COUNT="${BACKUP_RETENTION_COUNT:-$(read_env_key BACKUP_RETENTION_COUNT 7)}"
+BACKUP_S3_BUCKET="${BACKUP_S3_BUCKET:-$(read_env_key BACKUP_S3_BUCKET "")}"
 
 mkdir -p "${BACKUP_DIR}"
 TIMESTAMP="$(date -u +%Y%m%d_%H%M%S)"
