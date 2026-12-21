@@ -261,16 +261,18 @@ class DataStoreTokenStorage(
         fun normalizeBaseUrl(
             rawUrl: String,
             fallbackUrl: String = BuildConfig.API_BASE_URL,
+            isDebugBuild: Boolean = BuildConfig.DEBUG,
         ): String {
             val trimmed = rawUrl.trim().ifEmpty { fallbackUrl.trim() }
             if (trimmed.isEmpty()) return ""
+            val defaultScheme = if (isDebugBuild) "http://" else "https://"
             val withScheme = if (
                 trimmed.startsWith("http://", ignoreCase = true) ||
                 trimmed.startsWith("https://", ignoreCase = true)
             ) {
                 trimmed
             } else {
-                "http://$trimmed"
+                "$defaultScheme$trimmed"
             }
             return if (withScheme.endsWith("/")) withScheme else "$withScheme/"
         }

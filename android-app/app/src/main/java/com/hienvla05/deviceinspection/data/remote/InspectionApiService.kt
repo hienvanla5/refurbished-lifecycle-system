@@ -10,6 +10,7 @@ import com.hienvla05.deviceinspection.data.remote.dto.CriteriaListPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceDetailDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceImageUploadPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceListPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.DeviceQrLabelPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.HealthPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.InspectionRecordPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.InspectionSubmitRequestDto
@@ -68,6 +69,11 @@ interface InspectionApiService {
     suspend fun startInspection(
         @Path("device_id") deviceId: String,
     ): Response<ApiResponse<StartInspectionPayloadDto>>
+
+    @GET("api/v1/devices/{device_id}/qr-label")
+    suspend fun getDeviceQrLabel(
+        @Path("device_id") deviceId: String,
+    ): Response<ApiResponse<DeviceQrLabelPayloadDto>>
 
     @GET("api/v1/criteria")
     suspend fun listCriteria(): Response<ApiResponse<CriteriaListPayloadDto>>

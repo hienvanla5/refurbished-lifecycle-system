@@ -155,6 +155,7 @@ fun InspectionChecklistScreen(
     var previewPhotoModel by remember { mutableStateOf<Any?>(null) }
     var pendingCaptureCriteriaId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingCaptureUriString by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingCaptureFilePath by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingGalleryCriteriaId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingPermissionCriteriaId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -163,8 +164,10 @@ fun InspectionChecklistScreen(
     ) { success ->
         val criteriaId = pendingCaptureCriteriaId
         val uriString = pendingCaptureUriString
+        val rawFilePath = pendingCaptureFilePath
         pendingCaptureCriteriaId = null
         pendingCaptureUriString = null
+        pendingCaptureFilePath = null
         if (success && criteriaId != null && uriString != null) {
             coroutineScope.launch {
                 val compressedResult = DefectPhotoCompressor.compressFromUri(
@@ -172,6 +175,7 @@ fun InspectionChecklistScreen(
                     sourceUri = android.net.Uri.parse(uriString),
                     criteriaKey = criteriaId,
                 )
+                DefectPhotoCompressor.deletePendingPhotoIfManaged(rawFilePath)
                 compressedResult
                     .onSuccess { compressedFile ->
                         onAttachDefectPhoto(criteriaId, compressedFile)
@@ -180,6 +184,8 @@ fun InspectionChecklistScreen(
                         onTransientMessage("Không thể xử lý ảnh vừa chụp. Vui lòng thử lại.")
                     }
             }
+        } else {
+            DefectPhotoCompressor.deletePendingPhotoIfManaged(rawFilePath)
         }
     }
 
@@ -188,10 +194,12 @@ fun InspectionChecklistScreen(
             val handle = DefectPhotoCompressor.createCaptureFile(context, criteriaId)
             pendingCaptureCriteriaId = criteriaId
             pendingCaptureUriString = handle.contentUri.toString()
+            pendingCaptureFilePath = handle.file.absolutePath
             takePictureLauncher.launch(handle.contentUri)
         }.onFailure {
             pendingCaptureCriteriaId = null
             pendingCaptureUriString = null
+            pendingCaptureFilePath = null
             onTransientMessage("Không thể mở camera chụp ảnh lỗi trên thiết bị này.")
         }
     }

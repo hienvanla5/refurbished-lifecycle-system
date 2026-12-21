@@ -278,6 +278,9 @@ fun InspectionNavHost(
                 onManualInputChange = scannerViewModel::onManualInputChange,
                 onSubmitManualLookup = scannerViewModel::submitManualLookup,
                 onRetryLookup = scannerViewModel::retryLookup,
+                onOpenQrLabel = scannerViewModel::openQrLabel,
+                onRetryQrLabel = scannerViewModel::retryQrLabel,
+                onDismissQrLabel = scannerViewModel::dismissQrLabelSheet,
             )
         }
 

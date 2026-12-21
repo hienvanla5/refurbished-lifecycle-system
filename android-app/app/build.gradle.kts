@@ -1,8 +1,14 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.provider.Property
 import org.gradle.api.provider.ValueSource
 import org.gradle.api.provider.ValueSourceParameters
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.TaskAction
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
+import java.net.URI
 import java.util.Properties
 
 plugins {
@@ -86,7 +92,10 @@ abstract class DevLanNetworkInfoValueSource : ValueSource<String, ValueSourcePar
     }
 }
 
-fun resolveConfiguredApiBaseUrl(): String {
+fun resolveConfiguredApiBaseUrl(
+    defaultScheme: String = "http",
+    fallbackUrl: String = "http://10.0.2.2:8000/",
+): String {
     val localPropsText = providers.fileContents(
         rootProject.layout.projectDirectory.file("local.properties"),
     ).asText.orNull
@@ -97,16 +106,63 @@ fun resolveConfiguredApiBaseUrl(): String {
     }
     val raw = providers.gradleProperty("apiBaseUrl").orNull
         ?: localProps.getProperty("apiBaseUrl")
-        ?: "http://10.0.2.2:8000/"
-    val trimmed = raw.trim().ifEmpty { "http://10.0.2.2:8000/" }
+        ?: fallbackUrl
+    val trimmed = raw.trim().ifEmpty { fallbackUrl }
     val withScheme = if (trimmed.startsWith("http://", ignoreCase = true) ||
         trimmed.startsWith("https://", ignoreCase = true)
     ) {
         trimmed
     } else {
-        "http://$trimmed"
+        "$defaultScheme://$trimmed"
     }
     return if (withScheme.endsWith("/")) withScheme else "$withScheme/"
+}
+
+abstract class VerifyReleaseApiUrlTask : DefaultTask() {
+    @get:Input
+    abstract val apiBaseUrl: Property<String>
+
+    @get:Input
+    abstract val allowLocalRelease: Property<Boolean>
+
+    @TaskAction
+    fun verify() {
+        validateReleaseApiBaseUrl(
+            url = apiBaseUrl.get(),
+            allowLocalRelease = allowLocalRelease.get(),
+        )
+    }
+
+    companion object {
+        fun validateReleaseApiBaseUrl(url: String, allowLocalRelease: Boolean) {
+            val parsed = runCatching { URI(url.trim()) }.getOrNull()
+                ?: throw GradleException(
+                    "apiBaseUrl không hợp lệ cho bản Release: '$url'. Ví dụ đúng: -PapiBaseUrl=https://api.ten-mien.com/",
+                )
+            val scheme = parsed.scheme?.lowercase().orEmpty()
+            val host = parsed.host?.lowercase()?.trim().orEmpty()
+            if (host.isEmpty()) {
+                throw GradleException(
+                    "apiBaseUrl thiếu tên miền hợp lệ cho bản Release: '$url'. Truyền qua -PapiBaseUrl=https://<domain>/",
+                )
+            }
+            if (allowLocalRelease) return
+
+            val localHosts = setOf("localhost", "127.0.0.1", "10.0.2.2", "0.0.0.0")
+            if (scheme != "https") {
+                throw GradleException(
+                    "Bản Release bắt buộc dùng HTTPS thay vì '$url' (IMP-15). " +
+                        "Truyền -PapiBaseUrl=https://<domain>/ (hoặc thêm -PallowLocalRelease=true nếu chỉ kiểm thử cục bộ).",
+                )
+            }
+            if (host in localHosts || host.endsWith(".localhost")) {
+                throw GradleException(
+                    "Bản Release không được trỏ về máy chủ cục bộ '$url' (IMP-15). " +
+                        "Truyền -PapiBaseUrl=https://<domain>/ (hoặc thêm -PallowLocalRelease=true nếu chỉ kiểm thử cục bộ).",
+                )
+            }
+        }
+    }
 }
 
 android {
@@ -183,6 +239,14 @@ android {
             buildConfigField("String", "DEV_PC_HOSTNAME", "\"$pcHostname\"")
         }
         release {
+            val allowLocalReleaseFlag = providers.gradleProperty("allowLocalRelease")
+                .orNull
+                ?.equals("true", ignoreCase = true) == true
+            val releaseApiBaseUrl = resolveConfiguredApiBaseUrl(
+                defaultScheme = "https",
+                fallbackUrl = "http://10.0.2.2:8000/",
+            )
+            buildConfigField("String", "API_BASE_URL", "\"$releaseApiBaseUrl\"")
             // AGP 9 full-app R8 optimization: enables code shrinking, obfuscation,
             // resource shrinking and merges app/src/main/keepRules/rules.keep (AND-018).
             optimization {
@@ -190,6 +254,14 @@ android {
             }
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
+            }
+            // Kiểm tra chặn HTTP / 10.0.2.2 / localhost qua Task có Input rõ ràng (tương thích Gradle 9 Configuration Cache — IMP-15)
+            val verifyReleaseUrlTask = tasks.register<VerifyReleaseApiUrlTask>("verifyReleaseApiBaseUrl") {
+                apiBaseUrl.set(releaseApiBaseUrl)
+                allowLocalRelease.set(allowLocalReleaseFlag)
+            }
+            tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+                dependsOn(verifyReleaseUrlTask)
             }
         }
     }

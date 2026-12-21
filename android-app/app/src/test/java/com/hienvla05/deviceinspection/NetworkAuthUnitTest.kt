@@ -18,6 +18,7 @@ import com.hienvla05.deviceinspection.data.remote.dto.CriteriaListPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceDetailDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceImageUploadPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceListPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.DeviceQrLabelPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.HealthPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.InspectionRecordPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.InspectionSubmitRequestDto
@@ -77,6 +78,10 @@ private open class StubInspectionApiService : InspectionApiService {
     }
 
     override suspend fun startInspection(deviceId: String): Response<ApiResponse<StartInspectionPayloadDto>> {
+        throw UnsupportedOperationException()
+    }
+
+    override suspend fun getDeviceQrLabel(deviceId: String): Response<ApiResponse<DeviceQrLabelPayloadDto>> {
         throw UnsupportedOperationException()
     }
 
@@ -455,6 +460,34 @@ class NetworkAuthUnitTest {
         assertEquals(
             "http://127.0.0.1:8000/",
             DataStoreTokenStorage.normalizeBaseUrl("   ", fallbackUrl = "http://127.0.0.1:8000/"),
+        )
+    }
+
+    @Test
+    fun test_imp_15_normalize_base_url_defaults_https_in_release_mode() {
+        assertEquals(
+            "https://api.refurbcheck.example/",
+            DataStoreTokenStorage.normalizeBaseUrl(
+                rawUrl = "api.refurbcheck.example",
+                fallbackUrl = "https://fallback.refurbcheck.example/",
+                isDebugBuild = false,
+            ),
+        )
+        assertEquals(
+            "http://explicit.local.test:8000/",
+            DataStoreTokenStorage.normalizeBaseUrl(
+                rawUrl = "http://explicit.local.test:8000",
+                fallbackUrl = "https://fallback.refurbcheck.example/",
+                isDebugBuild = false,
+            ),
+        )
+        assertEquals(
+            "http://192.168.1.50:8000/",
+            DataStoreTokenStorage.normalizeBaseUrl(
+                rawUrl = "192.168.1.50:8000",
+                fallbackUrl = "http://10.0.2.2:8000/",
+                isDebugBuild = true,
+            ),
         )
     }
 

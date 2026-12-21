@@ -3,6 +3,7 @@ package com.hienvla05.deviceinspection
 import com.hienvla05.deviceinspection.data.local.TokenStorage
 import com.hienvla05.deviceinspection.data.local.db.DraftSyncStatus
 import com.hienvla05.deviceinspection.data.local.db.InMemoryInspectionDraftStore
+import com.hienvla05.deviceinspection.data.media.DefectPhotoCompressor
 import com.hienvla05.deviceinspection.data.remote.RetrofitClientFactory
 import com.hienvla05.deviceinspection.data.remote.dto.AuthenticatedUserDto
 import com.hienvla05.deviceinspection.data.repository.DeviceRepository
@@ -244,9 +245,9 @@ class OfflineDraftAndSyncTest {
             vm.confirmSubmitInspection()
             awaitCondition { vm.uiState.value.queuedOfflineSync && !vm.uiState.value.isSubmitting }
 
-            // Đưa vào hàng đợi đồng bộ WorkManager & giữ nguyên bản nháp PENDING_SYNC
+            // Đưa vào hàng đợi đồng bộ toàn cục (targetDeviceId = null) & giữ nguyên bản nháp PENDING_SYNC (IMP-12)
             assertEquals(1, fakeScheduler.enqueuedDeviceIds.size)
-            assertEquals("dev-offline-01", fakeScheduler.enqueuedDeviceIds.first())
+            assertNull(fakeScheduler.enqueuedDeviceIds.first())
             val pendingDraft = draftStore.getDraft("dev-offline-01")
             assertNotNull(pendingDraft)
             assertEquals(DraftSyncStatus.PENDING_SYNC, pendingDraft?.summary?.syncStatus)
@@ -434,6 +435,280 @@ class OfflineDraftAndSyncTest {
             assertFalse(errMsg.contains("INSPECTING"))
             assertFalse(errMsg.contains("HTTP 409"))
         }
+
+    private fun resolveAppModuleDir(): File {
+        val cwd = File(System.getProperty("user.dir") ?: ".").canonicalFile
+        val candidates = listOf(cwd, File(cwd, "app"), File(cwd, "android-app/app"))
+        return candidates.firstOrNull { dir ->
+            File(dir, "build.gradle.kts").isFile && File(dir, "src/main/AndroidManifest.xml").isFile
+        } ?: error("Không tìm thấy module android-app/app từ ${cwd.absolutePath}")
+    }
+
+    @Test
+    fun test_imp_12_two_consecutive_offline_devices_both_sync_without_dropping_first() =
+        runBlocking {
+            val deviceIds = listOf("dev-offline-a", "dev-offline-b")
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val path = request.path.orEmpty()
+                    return when {
+                        path.startsWith("/api/v1/devices/dev-offline-") -> {
+                            val id = path.substringAfter("/api/v1/devices/")
+                            MockResponse().setResponseCode(200).setBody(buildDeviceDetailJson(id))
+                        }
+                        path == "/api/v1/criteria" -> MockResponse().setResponseCode(200).setBody(build25CriteriaJson())
+                        path.startsWith("/api/v1/parts") -> MockResponse().setResponseCode(200).setBody(
+                            """{"success":true,"code":200,"message":"OK","data":{"items":[],"total":0}}""",
+                        )
+                        else -> MockResponse().setResponseCode(404)
+                    }
+                }
+            }
+
+            // Lưu offline liên tiếp 2 máy khác nhau
+            val vmA = InspectionChecklistViewModel(
+                deviceId = deviceIds[0],
+                deviceRepository = deviceRepository,
+                inspectionRepository = inspectionRepository,
+                draftStore = draftStore,
+                syncScheduler = fakeScheduler,
+            )
+            awaitCondition { vmA.uiState.value.totalCount == 25 }
+            vmA.confirmFillRemainingAsPass()
+            awaitCondition { vmA.uiState.value.assessedCount == 25 }
+            val offlineIdA = vmA.uiState.value.clientOfflineId
+
+            val vmB = InspectionChecklistViewModel(
+                deviceId = deviceIds[1],
+                deviceRepository = deviceRepository,
+                inspectionRepository = inspectionRepository,
+                draftStore = draftStore,
+                syncScheduler = fakeScheduler,
+            )
+            awaitCondition { vmB.uiState.value.totalCount == 25 }
+            vmB.confirmFillRemainingAsPass()
+            awaitCondition { vmB.uiState.value.assessedCount == 25 }
+            val offlineIdB = vmB.uiState.value.clientOfflineId
+
+            // Ngắt mạng và nộp cả 2 phiếu
+            server.shutdown()
+            vmA.requestSubmitInspection()
+            vmA.confirmSubmitInspection()
+            awaitCondition { vmA.uiState.value.queuedOfflineSync && !vmA.uiState.value.isSubmitting }
+
+            vmB.requestSubmitInspection()
+            vmB.confirmSubmitInspection()
+            awaitCondition { vmB.uiState.value.queuedOfflineSync && !vmB.uiState.value.isSubmitting }
+
+            // Cả 2 lần enqueue đều yêu cầu đồng bộ toàn bộ hàng đợi (null), không khóa vào riêng 1 thiết bị
+            assertEquals(listOf<String?>(null, null), fakeScheduler.enqueuedDeviceIds)
+            assertEquals(2, draftStore.getDraftsPendingSync().size)
+
+            // Kiểm tra mã nguồn InspectionSyncWorker luôn gọi syncPendingDrafts(targetDeviceId = null)
+            val workerSource = File(
+                resolveAppModuleDir(),
+                "src/main/java/com/hienvla05/deviceinspection/data/sync/InspectionSyncWorker.kt",
+            ).readText()
+            assertTrue(workerSource.contains("syncPendingDrafts(targetDeviceId = null)"))
+            assertTrue(workerSource.contains(".setInputData(workDataOf())"))
+            assertFalse(workerSource.contains("KEY_DEVICE_ID to deviceId"))
+
+            // Có mạng trở lại -> đồng bộ 1 lần phải gửi đủ cả 2 máy
+            val submittedPayloads = mutableListOf<String>()
+            val onlineServer = MockWebServer()
+            onlineServer.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.path == "/api/v1/inspections" && request.method == "POST") {
+                        val body = request.body.readUtf8()
+                        submittedPayloads += body
+                        val devId = if (body.contains("dev-offline-a")) "dev-offline-a" else "dev-offline-b"
+                        val offId = if (body.contains(offlineIdA)) offlineIdA else offlineIdB
+                        return MockResponse().setResponseCode(201).setBody(
+                            buildInspectionSuccessJson(deviceId = devId, clientOfflineId = offId),
+                        )
+                    }
+                    return MockResponse().setResponseCode(404)
+                }
+            }
+            onlineServer.start()
+            try {
+                tokenStorage.saveBaseUrl(onlineServer.url("/").toString())
+                val syncEngine = OfflineInspectionSyncEngine(
+                    draftStore = draftStore,
+                    inspectionRepository = inspectionRepository,
+                )
+                val summary = syncEngine.syncPendingDrafts(targetDeviceId = null)
+                assertEquals(2, summary.syncedCount)
+                assertEquals(0, summary.retryNeededCount)
+                assertEquals(0, summary.permanentFailureCount)
+                assertEquals(2, submittedPayloads.size)
+                assertTrue(submittedPayloads.any { it.contains("dev-offline-a") && it.contains(offlineIdA) })
+                assertTrue(submittedPayloads.any { it.contains("dev-offline-b") && it.contains(offlineIdB) })
+                assertNull(draftStore.getDraft("dev-offline-a"))
+                assertNull(draftStore.getDraft("dev-offline-b"))
+            } finally {
+                onlineServer.shutdown()
+            }
+        }
+
+    @Test
+    fun test_imp_13_pending_defect_photos_use_files_dir_and_delete_only_after_submit_success() =
+        runBlocking {
+            val appDir = resolveAppModuleDir()
+            val compressorSource = File(
+                appDir,
+                "src/main/java/com/hienvla05/deviceinspection/data/media/DefectPhotoCompressor.kt",
+            ).readText()
+            val filePathsXml = File(appDir, "src/main/res/xml/file_paths.xml").readText()
+
+            assertEquals("pending_defect_photos", DefectPhotoCompressor.PHOTO_DIR_NAME)
+            assertTrue(compressorSource.contains("context.filesDir"))
+            assertFalse(compressorSource.contains("context.cacheDir"))
+            assertTrue(filePathsXml.contains("<files-path"))
+            assertTrue(filePathsXml.contains("path=\"pending_defect_photos/\""))
+            assertFalse(filePathsXml.contains("<cache-path"))
+
+            // Tạo ảnh lỗi giả lập đúng thư mục files/pending_defect_photos và 1 file ngoài thư mục quản lý
+            val tempRoot = java.nio.file.Files.createTempDirectory("imp13_files_").toFile().apply { deleteOnExit() }
+            val pendingDir = File(tempRoot, "files/${DefectPhotoCompressor.PHOTO_DIR_NAME}").apply { mkdirs() }
+            val managedPhoto = File(pendingDir, "cmp_CK08_imp13.jpg").apply {
+                writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()))
+            }
+            val unrelatedPhoto = File(tempRoot, "keep_me.jpg").apply {
+                writeBytes(byteArrayOf(1, 2, 3, 4))
+            }
+            try {
+                // Guard không bao giờ xóa file ngoài pending_defect_photos
+                assertFalse(DefectPhotoCompressor.deletePendingPhotoIfManaged(unrelatedPhoto.absolutePath))
+                assertTrue(unrelatedPhoto.isFile)
+
+                server.dispatcher = buildCatalogOnlineDispatcher()
+                val vm = InspectionChecklistViewModel(
+                    deviceId = "dev-offline-01",
+                    deviceRepository = deviceRepository,
+                    inspectionRepository = inspectionRepository,
+                    draftStore = draftStore,
+                    syncScheduler = fakeScheduler,
+                )
+                awaitCondition { vm.uiState.value.totalCount == 25 }
+                vm.confirmFillRemainingAsPass()
+                awaitCondition { vm.uiState.value.assessedCount == 25 }
+
+                server.shutdown()
+                vm.attachAndUploadDefectPhoto("CK08", managedPhoto)
+                awaitCondition {
+                    val item = vm.uiState.value.items.first { it.criterion.criteriaId == "CK08" }
+                    !item.isUploadingPhoto && item.localPhotoPath == managedPhoto.absolutePath
+                }
+                vm.requestSubmitInspection()
+                vm.confirmSubmitInspection()
+                awaitCondition { vm.uiState.value.queuedOfflineSync && !vm.uiState.value.isSubmitting }
+
+                val failFirstSubmit = AtomicBoolean(true)
+                val onlineServer = MockWebServer()
+                onlineServer.dispatcher = object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse = when {
+                        request.path?.contains("/devices/dev-offline-01/images") == true -> MockResponse()
+                            .setResponseCode(201)
+                            .setBody(
+                                """{"success":true,"code":201,"message":"OK","data":{"image":{"image_id":"img-13","device_id":"dev-offline-01","image_type":"INSPECTION_DEFECT","image_url":"/uploads/defects/ck08.jpg","uploaded_by":"u1","created_at":"2026-12-21T10:00:00Z"},"device_id":"dev-offline-01","status":"INSPECTING","has_required_images":true,"ready_for_inspection_queue":false,"total_images":5}}""",
+                            )
+                        request.path == "/api/v1/inspections" && request.method == "POST" -> {
+                            if (failFirstSubmit.compareAndSet(true, false)) {
+                                MockResponse().setResponseCode(503).setBody("""{"success":false,"code":503,"message":"Lỗi tạm"}""")
+                            } else {
+                                MockResponse().setResponseCode(201).setBody(
+                                    buildInspectionSuccessJson("dev-offline-01", vm.uiState.value.clientOfflineId),
+                                )
+                            }
+                        }
+                        else -> MockResponse().setResponseCode(404)
+                    }
+                }
+                onlineServer.start()
+                try {
+                    tokenStorage.saveBaseUrl(onlineServer.url("/").toString())
+                    val syncEngine = OfflineInspectionSyncEngine(draftStore, inspectionRepository)
+
+                    // Lần 1: ảnh upload xong nhưng /inspections lỗi 503 -> KHÔNG được xóa ảnh cục bộ
+                    val first = syncEngine.syncPendingDrafts(targetDeviceId = null)
+                    assertEquals(1, first.retryNeededCount)
+                    assertTrue("Phải giữ ảnh cục bộ cho tới khi nộp phiếu thành công", managedPhoto.isFile)
+
+                    // Lần 2: nộp phiếu 201 thành công -> dọn sạch ảnh chờ trong pending_defect_photos
+                    val second = syncEngine.syncPendingDrafts(targetDeviceId = null)
+                    assertEquals(1, second.syncedCount)
+                    assertFalse("Phải xóa ảnh pending sau khi đồng bộ xong", managedPhoto.isFile)
+                    assertTrue("Không được chạm file ngoài pending_defect_photos", unrelatedPhoto.isFile)
+                } finally {
+                    onlineServer.shutdown()
+                }
+            } finally {
+                tempRoot.deleteRecursively()
+            }
+        }
+
+    private fun buildDeviceDetailJson(deviceId: String): String = """
+        {
+          "success": true,
+          "code": 200,
+          "message": "OK",
+          "data": {
+            "device_id": "$deviceId",
+            "receipt_code": "REC-20261221-${if (deviceId.endsWith("-a")) "0001" else "0002"}",
+            "model_id": "mdl-ip14p",
+            "imei_1": "${if (deviceId.endsWith("-a")) "353912345678901" else "353912345678902"}",
+            "status": "INSPECTING",
+            "has_required_images": true,
+            "ready_for_inspection_queue": false,
+            "created_at": "2026-12-21T07:00:00Z",
+            "updated_at": "2026-12-21T07:05:00Z",
+            "device_model": {
+              "model_id": "mdl-ip14p",
+              "device_type": "SMARTPHONE",
+              "brand": "Apple",
+              "model_name": "iPhone 14 Pro",
+              "storage_capacity": "256GB",
+              "base_market_price": "15000000.00"
+            },
+            "images": []
+          }
+        }
+    """.trimIndent()
+
+    private fun buildInspectionSuccessJson(deviceId: String, clientOfflineId: String): String = """
+        {
+          "success": true,
+          "code": 201,
+          "message": "OK",
+          "data": {
+            "record_id": "rec-$deviceId",
+            "device_id": "$deviceId",
+            "receipt_code": "REC-20261221-0001",
+            "imei_1": "353912345678901",
+            "device_status": "INSPECTING",
+            "device_model": {
+              "model_id": "mdl-ip14p",
+              "device_type": "SMARTPHONE",
+              "brand": "Apple",
+              "model_name": "iPhone 14 Pro",
+              "storage_capacity": "256GB",
+              "base_market_price": "15000000.00"
+            },
+            "technician_id": "usr-tech-01",
+            "client_offline_id": "$clientOfflineId",
+            "overall_score": 100,
+            "overall_grade": "A",
+            "total_replacement_cost": "0.00",
+            "suggested_price": "15000000.00",
+            "is_locked": false,
+            "is_rejected": false,
+            "requires_refurbish": false,
+            "is_idempotent_replay": false,
+            "details": []
+          }
+        }
+    """.trimIndent()
 
     private fun buildCatalogOnlineDispatcher(): Dispatcher = object : Dispatcher() {
         override fun dispatch(request: RecordedRequest): MockResponse {

@@ -24,6 +24,7 @@ import com.hienvla05.deviceinspection.data.remote.dto.DeviceInspectionSummaryDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceListItemDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceListPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceModelSummaryDto
+import com.hienvla05.deviceinspection.data.remote.dto.DeviceQrLabelPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceReplacementSummaryDto
 import com.hienvla05.deviceinspection.data.remote.dto.ErrorDetailDto
 import com.hienvla05.deviceinspection.data.remote.dto.ErrorResponseDto
@@ -90,7 +91,7 @@ class ReleaseBuildAndKeepRulesTest {
         assertTrue(manifest.contains("android:networkSecurityConfig=\"@xml/network_security_config\""))
         val manifestNoComments = manifest.replace(Regex("<!--[\\s\\S]*?-->"), "")
         assertFalse(
-            "Không yêu cầu quyền bộ nhớ ngoài diện rộng (dùng cacheDir FileProvider + Photo Picker)",
+            "Không yêu cầu quyền bộ nhớ ngoài diện rộng (dùng filesDir/pending_defect_photos FileProvider + Photo Picker)",
             manifestNoComments.contains("READ_EXTERNAL_STORAGE") ||
                 manifestNoComments.contains("WRITE_EXTERNAL_STORAGE"),
         )
@@ -156,6 +157,7 @@ class ReleaseBuildAndKeepRulesTest {
             DeviceListPayloadDto::class.java,
             DeviceImageItemDto::class.java,
             DeviceDetailDto::class.java,
+            DeviceQrLabelPayloadDto::class.java,
             StartInspectionPayloadDto::class.java,
             InspectionCriterionDto::class.java,
             CriteriaListPayloadDto::class.java,
@@ -342,5 +344,25 @@ class ReleaseBuildAndKeepRulesTest {
             "Không được ghi cứng mật khẩu debug keystore trong build.gradle.kts",
             buildGradle.contains("androiddebugkey"),
         )
+    }
+
+    @Test
+    fun test_imp_15_okhttp_connect_timeout_and_release_url_guard_configured() {
+        val client = RetrofitClientFactory.createOkHttpClient(
+            tokenProvider = { null },
+            enableLogging = false,
+        )
+        assertTrue(
+            "OkHttp connectTimeout phải >= 12s cho mạng 4G/5G gọi tới Cloud (IMP-15)",
+            client.connectTimeoutMillis >= 12_000,
+        )
+
+        val buildGradle = File(resolveAppModuleDir(), "build.gradle.kts").readText()
+        assertTrue(buildGradle.contains("validateReleaseApiBaseUrl"))
+        assertTrue(buildGradle.contains("allowLocalRelease"))
+        assertTrue(buildGradle.contains("preReleaseBuild"))
+        assertTrue(buildGradle.contains("defaultScheme = \"https\""))
+        assertTrue(buildGradle.contains("10.0.2.2"))
+        assertTrue(buildGradle.contains("scheme != \"https\""))
     }
 }

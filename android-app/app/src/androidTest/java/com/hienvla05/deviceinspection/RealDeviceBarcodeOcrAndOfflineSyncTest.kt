@@ -401,7 +401,7 @@ class RealDeviceBarcodeOcrAndOfflineSyncTest {
             val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
             context.deleteDatabase(TEST_DB_NAME)
 
-            val rawPhotoFile = File(context.cacheDir, "defect_photos/qa_raw_ck08.jpg").apply {
+            val rawPhotoFile = File(context.filesDir, "pending_defect_photos/qa_raw_ck08.jpg").apply {
                 parentFile?.mkdirs()
                 val highRes = Bitmap.createBitmap(2400, 1800, Bitmap.Config.ARGB_8888)
                 Canvas(highRes).apply {

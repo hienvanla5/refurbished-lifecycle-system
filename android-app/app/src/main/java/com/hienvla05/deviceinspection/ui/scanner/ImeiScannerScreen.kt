@@ -58,6 +58,7 @@ import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
@@ -121,6 +122,7 @@ import com.hienvla05.deviceinspection.data.repository.DeviceRepository
 import com.hienvla05.deviceinspection.scanner.ScanCandidate
 import com.hienvla05.deviceinspection.scanner.ScannerMode
 import com.hienvla05.deviceinspection.ui.common.DeviceUiFormatters
+import com.hienvla05.deviceinspection.ui.common.QrInspectionLabelSheet
 import java.util.concurrent.Executors
 
 private val ScannerAccentTeal = TealPrimaryDark
@@ -145,6 +147,9 @@ fun ImeiScannerScreen(
     onManualInputChange: (String) -> Unit,
     onSubmitManualLookup: () -> Unit,
     onRetryLookup: () -> Unit,
+    onOpenQrLabel: (String) -> Unit = {},
+    onRetryQrLabel: () -> Unit = {},
+    onDismissQrLabel: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -333,6 +338,7 @@ fun ImeiScannerScreen(
                     onOpenInspectingDevice = onOpenInspectingDevice,
                     onSearchInQueue = onSearchInQueue,
                     onRetryLookup = onRetryLookup,
+                    onOpenQrLabel = onOpenQrLabel,
                     modifier = Modifier.heightIn(max = maxSheetHeight),
                 )
             }
@@ -346,6 +352,16 @@ fun ImeiScannerScreen(
             onQueryChange = onManualInputChange,
             onDismiss = onDismissManualDialog,
             onSubmit = onSubmitManualLookup,
+        )
+    }
+
+    if (uiState.showQrLabelSheet) {
+        QrInspectionLabelSheet(
+            isLoading = uiState.isLoadingQrLabel,
+            payload = uiState.qrLabelPayload,
+            errorMessage = uiState.qrLabelErrorMessage,
+            onRetry = onRetryQrLabel,
+            onDismiss = onDismissQrLabel,
         )
     }
 }
@@ -657,6 +673,7 @@ private fun ScannerResultSheet(
     onOpenInspectingDevice: (DeviceListItemDto) -> Unit,
     onSearchInQueue: (String) -> Unit,
     onRetryLookup: () -> Unit,
+    onOpenQrLabel: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -894,11 +911,34 @@ private fun ScannerResultSheet(
                         device = lookup.device,
                         apiBaseUrl = uiState.apiBaseUrl,
                     )
+                    val statusLabel = DeviceUiFormatters.statusLabel(lookup.device.status)
+                    val canPrintLabel = DeviceRepository.canViewQrLabel(lookup.device.status)
                     ResultNoticeBanner(
-                        icon = Icons.Outlined.WarningAmber,
-                        message = "Thiết bị đang ở trạng thái \"${DeviceUiFormatters.statusLabel(lookup.device.status)}\", không nằm trong hàng đợi chờ kiểm định.",
+                        icon = if (canPrintLabel) Icons.Outlined.QrCode2 else Icons.Outlined.WarningAmber,
+                        message = if (canPrintLabel) {
+                            "Thiết bị đang ở trạng thái \"$statusLabel\". Bạn có thể xem lại và in tem kiểm định (chế độ chỉ đọc)."
+                        } else {
+                            "Thiết bị đang ở trạng thái \"$statusLabel\", không nằm trong hàng đợi chờ kiểm định."
+                        },
                         isError = false,
                     )
+                    if (canPrintLabel) {
+                        Button(
+                            onClick = { onOpenQrLabel(lookup.device.deviceId) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.QrCode2,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Xem & in tem kiểm định")
+                        }
+                    }
                     OutlinedButton(
                         onClick = onResumeScanning,
                         modifier = Modifier
@@ -913,7 +953,7 @@ private fun ScannerResultSheet(
                 is ScannerLookupState.PublicQrDetected -> {
                     ResultNoticeBanner(
                         icon = Icons.Outlined.WarningAmber,
-                        message = "Đây là tem QR truy xuất công khai của thiết bị đã hoàn tất khóa hồ sơ, không phải mã IMEI chờ kiểm định.",
+                        message = "Đây là tem QR truy xuất công khai. Quét mã vạch IMEI hoặc nhập mã phiếu trên máy để xem lại và in tem kiểm định.",
                         isError = false,
                     )
                     OutlinedButton(
