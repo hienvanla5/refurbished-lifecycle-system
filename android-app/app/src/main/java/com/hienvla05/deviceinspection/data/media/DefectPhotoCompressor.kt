@@ -21,10 +21,20 @@ import kotlin.math.roundToInt
  */
 object DefectPhotoCompressor {
 
-    private const val PHOTO_DIR_NAME = "defect_photos"
+    const val PHOTO_DIR_NAME = "pending_defect_photos"
     private const val MAX_EDGE_PX = 1600
     private const val TARGET_MAX_BYTES = 1_500_000
     private val QUALITY_STEPS = intArrayOf(82, 72, 60)
+
+    fun resolvePhotoDir(context: Context): File = File(context.filesDir, PHOTO_DIR_NAME)
+
+    fun deletePendingPhotoIfManaged(path: String?): Boolean {
+        val cleaned = path?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val file = File(cleaned)
+        if (!file.isFile) return false
+        if (file.parentFile?.name != PHOTO_DIR_NAME) return false
+        return runCatching { file.delete() }.getOrDefault(false)
+    }
 
     data class CaptureFileHandle(
         val file: File,
@@ -98,7 +108,8 @@ object DefectPhotoCompressor {
     }
 
     private fun ensurePhotoDir(context: Context): File {
-        val dir = File(context.cacheDir, PHOTO_DIR_NAME)
+        // Lưu bền vững trong filesDir thay vì cacheDir để tránh OS tự xóa ảnh chờ đồng bộ (IMP-13)
+        val dir = resolvePhotoDir(context)
         if (!dir.exists()) {
             dir.mkdirs()
         }

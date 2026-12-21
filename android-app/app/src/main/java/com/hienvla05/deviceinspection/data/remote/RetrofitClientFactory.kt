@@ -21,7 +21,7 @@ object RetrofitClientFactory {
         enableLogging: Boolean = BuildConfig.DEBUG,
     ): OkHttpClient {
         val builder = OkHttpClient.Builder()
-            .connectTimeout(4, TimeUnit.SECONDS)
+            .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .addInterceptor(

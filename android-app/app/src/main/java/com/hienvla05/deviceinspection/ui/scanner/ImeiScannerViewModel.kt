@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.hienvla05.deviceinspection.BuildConfig
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceListItemDto
+import com.hienvla05.deviceinspection.data.remote.dto.DeviceQrLabelPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.StartInspectionPayloadDto
 import com.hienvla05.deviceinspection.data.repository.DeviceRepository
 import com.hienvla05.deviceinspection.data.repository.ScannedDeviceLookup
@@ -47,6 +48,11 @@ data class ImeiScannerUiState(
     val manualInput: String = "",
     val manualInputError: String? = null,
     val apiBaseUrl: String = BuildConfig.API_BASE_URL,
+    val showQrLabelSheet: Boolean = false,
+    val isLoadingQrLabel: Boolean = false,
+    val qrLabelDeviceId: String? = null,
+    val qrLabelPayload: DeviceQrLabelPayloadDto? = null,
+    val qrLabelErrorMessage: String? = null,
 )
 
 class ImeiScannerViewModel(
@@ -243,6 +249,59 @@ class ImeiScannerViewModel(
 
     fun consumeStartedSession() {
         _uiState.update { it.copy(startedSession = null) }
+    }
+
+    fun openQrLabel(deviceId: String) {
+        val cleanedId = deviceId.trim()
+        if (cleanedId.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    showQrLabelSheet = true,
+                    isLoadingQrLabel = true,
+                    qrLabelDeviceId = cleanedId,
+                    qrLabelPayload = null,
+                    qrLabelErrorMessage = null,
+                )
+            }
+            val result = deviceRepository.getDeviceQrLabel(cleanedId)
+            result.fold(
+                onSuccess = { label ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingQrLabel = false,
+                            qrLabelPayload = label,
+                            qrLabelErrorMessage = null,
+                        )
+                    }
+                },
+                onFailure = { exc ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingQrLabel = false,
+                            qrLabelPayload = null,
+                            qrLabelErrorMessage = exc.message
+                                ?: "Không thể tải tem kiểm định của thiết bị này.",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun retryQrLabel() {
+        val targetId = _uiState.value.qrLabelDeviceId ?: return
+        openQrLabel(targetId)
+    }
+
+    fun dismissQrLabelSheet() {
+        _uiState.update {
+            it.copy(
+                showQrLabelSheet = false,
+                isLoadingQrLabel = false,
+                qrLabelErrorMessage = null,
+            )
+        }
     }
 
     private fun lookupScannedCode(code: String) {

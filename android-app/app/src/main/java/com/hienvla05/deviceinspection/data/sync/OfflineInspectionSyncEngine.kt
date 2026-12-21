@@ -3,6 +3,7 @@ package com.hienvla05.deviceinspection.data.sync
 import com.hienvla05.deviceinspection.data.local.db.DraftSyncStatus
 import com.hienvla05.deviceinspection.data.local.db.InspectionDraftStore
 import com.hienvla05.deviceinspection.data.local.db.SavedInspectionDraft
+import com.hienvla05.deviceinspection.data.media.DefectPhotoCompressor
 import com.hienvla05.deviceinspection.data.remote.ApiException
 import com.hienvla05.deviceinspection.data.remote.dto.InspectionDetailSubmitDto
 import com.hienvla05.deviceinspection.data.remote.dto.InspectionSubmitRequestDto
@@ -161,8 +162,11 @@ class OfflineInspectionSyncEngine(
         val submitResult = inspectionRepository.submitInspection(request)
         val record = submitResult.getOrNull()
         if (record != null) {
-            // Đồng bộ hoàn tất (cả tạo mới lẫn replay chống trùng cùng client_offline_id) -> xóa nháp chờ
+            // Đồng bộ hoàn tất (cả tạo mới lẫn replay chống trùng cùng client_offline_id) -> xóa nháp chờ và dọn ảnh lỗi bền vững (IMP-13)
             draftStore.deleteDraft(deviceId)
+            draft.details.forEach { detail ->
+                DefectPhotoCompressor.deletePendingPhotoIfManaged(detail.localPhotoPath)
+            }
             return SingleDraftSyncOutcome.SYNCED
         }
 

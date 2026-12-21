@@ -13,6 +13,16 @@ NPM := npm
 GRADLE := ./android-app/gradlew -p android-app
 endif
 
+API_BASE_URL ?=
+ALLOW_LOCAL_RELEASE ?= false
+RELEASE_GRADLE_ARGS :=
+ifneq ($(strip $(API_BASE_URL)),)
+RELEASE_GRADLE_ARGS += -PapiBaseUrl="$(API_BASE_URL)"
+endif
+ifeq ($(ALLOW_LOCAL_RELEASE),true)
+RELEASE_GRADLE_ARGS += -PallowLocalRelease=true
+endif
+
 .PHONY: help up-db up down ssl-cert up-prod down-prod db-seed-prod e2e-prod loadtest eval-ai logs sync-wbs db-migrate db-seed db-seed-full export-openapi validate-specs validate test-be test-web test-android android-keystore build-android-release verify-android-release adb-reverse android-net check
 
 help:
@@ -37,7 +47,7 @@ help:
 	@echo   make test-web        - Run eslint + vite build on web-frontend
 	@echo   make test-android    - Run Android unit tests + debug APK build
 	@echo   make android-keystore  - Generate local PKCS12 release keystore & android-app/keystore.properties (gitignored)
-	@echo   make build-android-release - Build R8-minified signed Android release APK (AND-018/AND-020)
+	@echo   make build-android-release API_BASE_URL=https://domain/ - Build signed HTTPS Android release APK (AND-018/AND-020/IMP-15)
 	@echo   make verify-android-release - Verify apksigner v2/v3 signature, zipalign, manifest & R8 mapping (AND-020)
 	@echo   make adb-reverse     - Forward Android port 8000 (USB / Wireless Debugging) to host Backend
 	@echo   make android-net     - Show real PC Wi-Fi LAN URL (incl. non-RFC1918 like 172.172.x.x) and refresh adb reverse
@@ -111,7 +121,7 @@ android-keystore:
 	$(HOST_PY) scripts/generate_android_keystore.py
 
 build-android-release:
-	$(GRADLE) assembleRelease
+	$(GRADLE) assembleRelease $(RELEASE_GRADLE_ARGS)
 
 verify-android-release:
 	$(HOST_PY) scripts/verify_android_release_apk.py

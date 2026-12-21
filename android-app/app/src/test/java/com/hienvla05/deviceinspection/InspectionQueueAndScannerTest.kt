@@ -12,6 +12,8 @@ import com.hienvla05.deviceinspection.scanner.ScanCandidate
 import com.hienvla05.deviceinspection.scanner.ScanCodeKind
 import com.hienvla05.deviceinspection.scanner.ScannerMode
 import com.hienvla05.deviceinspection.ui.common.DeviceUiFormatters
+import com.hienvla05.deviceinspection.ui.common.buildQrPrintJobName
+import com.hienvla05.deviceinspection.ui.common.buildQrStickerDisplayData
 import com.hienvla05.deviceinspection.ui.queue.InspectionQueueViewModel
 import com.hienvla05.deviceinspection.ui.queue.QueueSegment
 import com.hienvla05.deviceinspection.ui.scanner.ImeiScannerViewModel
@@ -337,6 +339,115 @@ class InspectionQueueAndScannerTest {
         )
         assertTrue(DeviceUiFormatters.formatTimestamp("2026-12-03T10:25:14.123456").isNotEmpty())
         assertTrue(DeviceUiFormatters.formatTimestamp("2026-12-03T10:25:14Z").isNotEmpty())
+    }
+
+    @Test
+    fun test_imp_14_scanner_opens_readonly_qr_label_for_locked_and_ready_devices() = runBlocking {
+        assertTrue(DeviceRepository.canViewQrLabel("LOCKED"))
+        assertTrue(DeviceRepository.canViewQrLabel("READY_FOR_SALE"))
+        assertTrue(DeviceRepository.canViewQrLabel("SOLD"))
+        assertTrue(DeviceRepository.canViewQrLabel("IN_WARRANTY"))
+        assertFalse(DeviceRepository.canViewQrLabel("PENDING_INSPECTION"))
+        assertFalse(DeviceRepository.canViewQrLabel("INSPECTING"))
+        assertFalse(DeviceRepository.canViewQrLabel("WAITING_APPROVAL"))
+        assertFalse(DeviceRepository.canViewQrLabel("REFURBISHING"))
+        assertFalse(DeviceRepository.canViewQrLabel("RETURNED_TO_SELLER"))
+
+        val rawToken = "a1b2c3d4".repeat(8)
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(sampleQueueJson(status = "LOCKED")),
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                {
+                  "success": true,
+                  "code": 200,
+                  "message": "OK",
+                  "data": {
+                    "device_id": "dev-001",
+                    "receipt_code": "REC-20261205-0001",
+                    "status": "LOCKED",
+                    "device_type": "SMARTPHONE",
+                    "brand": "Apple",
+                    "model_name": "iPhone 14 Pro",
+                    "storage_capacity": "256GB",
+                    "color": "Deep Purple",
+                    "masked_imei": "***********8901",
+                    "overall_score": 96,
+                    "overall_grade": "B",
+                    "final_retail_price": "13800000.00",
+                    "recommended_warranty_months": 6,
+                    "locked_at": "2026-12-21T09:15:00Z",
+                    "qr_code": "$rawToken",
+                    "public_trace_url": "https://refurbcheck.example/trace/$rawToken",
+                    "qr_image_mime_type": "image/png",
+                    "qr_image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+                    "qr_image_data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+                    "can_mark_ready": false,
+                    "is_reprint": false
+                  }
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        val scannerVm = ImeiScannerViewModel(createRepository("jwt-tech-qr"))
+        scannerVm.onCandidatesDetected(
+            candidates = listOf(ScanCandidate("353912345678901", ScanCodeKind.IMEI, "IMEI 1")),
+            sourceMode = ScannerMode.BARCODE,
+            elapsedMs = 45L,
+        )
+        awaitCondition { scannerVm.uiState.value.lookupState is ScannerLookupState.OtherStatus }
+
+        scannerVm.openQrLabel("dev-001")
+        awaitCondition {
+            !scannerVm.uiState.value.isLoadingQrLabel &&
+                scannerVm.uiState.value.qrLabelPayload != null
+        }
+
+        val listReq = server.takeRequest()
+        val labelReq = server.takeRequest()
+        assertEquals("GET", listReq.method)
+        assertEquals("GET", labelReq.method)
+        assertEquals("/api/v1/devices/dev-001/qr-label", labelReq.path)
+        assertEquals("Bearer jwt-tech-qr", labelReq.getHeader("Authorization"))
+        assertEquals(2, server.requestCount)
+
+        val payload = scannerVm.uiState.value.qrLabelPayload!!
+        assertFalse(payload.canMarkReady)
+
+        val display = buildQrStickerDisplayData(payload)
+        assertEquals("Apple iPhone 14 Pro (256GB)", display.modelHeadline)
+        assertEquals("Tím đậm", display.colorLabel)
+        assertEquals("REC-20261205-0001", display.receiptCode)
+        assertEquals("***********8901", display.maskedImei)
+        assertEquals("96/100 · Hạng B", display.scoreGradeLabel)
+        assertEquals("Đã khóa hồ sơ", display.statusLabel)
+        assertEquals("Bảo hành 6 tháng", display.warrantyLabel)
+        assertTrue(display.retailPriceLabel!!.contains("13.800.000"))
+
+        val combinedUiText = listOfNotNull(
+            display.modelHeadline,
+            display.colorLabel,
+            display.receiptCode,
+            display.maskedImei,
+            display.scoreGradeLabel,
+            display.statusLabel,
+            display.warrantyLabel,
+            display.retailPriceLabel,
+            display.lockedAtLabel,
+        ).joinToString(" | ")
+        assertFalse(combinedUiText.contains(rawToken))
+        assertFalse(combinedUiText.contains("LOCKED"))
+        assertFalse(combinedUiText.contains("TECHNICIAN"))
+        assertFalse(combinedUiText.contains("BR-04"))
+        assertFalse(combinedUiText.contains("H01"))
+
+        assertEquals("Tem_Kiem_Dinh_REC-20261205-0001", buildQrPrintJobName(payload.receiptCode))
+
+        scannerVm.dismissQrLabelSheet()
+        assertFalse(scannerVm.uiState.value.showQrLabelSheet)
     }
 
     private fun sampleQueueJson(

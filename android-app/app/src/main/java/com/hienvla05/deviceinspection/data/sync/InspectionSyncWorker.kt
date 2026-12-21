@@ -30,15 +30,11 @@ class WorkManagerInspectionSyncScheduler(
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
 
-        val inputData = if (!deviceId.isNullOrBlank()) {
-            workDataOf(InspectionSyncWorker.KEY_DEVICE_ID to deviceId)
-        } else {
-            workDataOf()
-        }
-
+        // Luôn đồng bộ toàn bộ hàng đợi bản nháp PENDING_SYNC (targetDeviceId = null)
+        // để tránh ExistingWorkPolicy.REPLACE làm rơi thiết bị kiểm định trước đó (IMP-12).
         val request = OneTimeWorkRequestBuilder<InspectionSyncWorker>()
             .setConstraints(constraints)
-            .setInputData(inputData)
+            .setInputData(workDataOf())
             .setBackoffCriteria(
                 BackoffPolicy.EXPONENTIAL,
                 15L,
@@ -68,8 +64,8 @@ class InspectionSyncWorker(
             return Result.success()
         }
 
-        val targetDeviceId = inputData.getString(KEY_DEVICE_ID)
-        val summary = container.offlineSyncEngine.syncPendingDrafts(targetDeviceId = targetDeviceId)
+        // Bỏ qua KEY_DEVICE_ID cũ (nếu còn sót sau nâng cấp) để luôn đồng bộ trọn bộ hàng đợi (IMP-12)
+        val summary = container.offlineSyncEngine.syncPendingDrafts(targetDeviceId = null)
         return if (summary.shouldRetryWorker) {
             Result.retry()
         } else {

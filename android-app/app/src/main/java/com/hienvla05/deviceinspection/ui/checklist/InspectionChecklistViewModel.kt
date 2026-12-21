@@ -9,6 +9,7 @@ import com.hienvla05.deviceinspection.data.local.db.InspectionDraftStore
 import com.hienvla05.deviceinspection.data.local.db.InspectionDraftSummary
 import com.hienvla05.deviceinspection.data.local.db.SavedDraftDetail
 import com.hienvla05.deviceinspection.data.local.db.SavedInspectionDraft
+import com.hienvla05.deviceinspection.data.media.DefectPhotoCompressor
 import com.hienvla05.deviceinspection.data.remote.ApiException
 import com.hienvla05.deviceinspection.data.remote.dto.AiSuggestedPartDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceDetailDto
@@ -679,6 +680,9 @@ class InspectionChecklistViewModel(
     }
 
     fun removeDefectPhoto(criteriaId: String) {
+        val removedPath = _uiState.value.items
+            .firstOrNull { it.criterion.criteriaId == criteriaId }
+            ?.localPhotoPath
         _uiState.update { state ->
             state.copy(
                 items = state.items.map { item ->
@@ -695,7 +699,10 @@ class InspectionChecklistViewModel(
                 },
             )
         }
-        viewModelScope.launch { persistCurrentDraft() }
+        viewModelScope.launch {
+            DefectPhotoCompressor.deletePendingPhotoIfManaged(removedPath)
+            persistCurrentDraft()
+        }
     }
 
     fun openFillRemainingPassDialog() {
@@ -893,6 +900,9 @@ class InspectionChecklistViewModel(
             result
                 .onSuccess { record ->
                     draftStore.deleteDraft(deviceId)
+                    workingItems.forEach { item ->
+                        DefectPhotoCompressor.deletePendingPhotoIfManaged(item.localPhotoPath)
+                    }
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
@@ -935,7 +945,8 @@ class InspectionChecklistViewModel(
             syncStatusOverride = DraftSyncStatus.PENDING_SYNC,
             syncError = notice,
         )
-        syncScheduler.enqueuePendingSync(deviceId)
+        // Luôn yêu cầu đồng bộ toàn bộ hàng đợi bản nháp (không giới hạn theo 1 thiết bị — IMP-12)
+        syncScheduler.enqueuePendingSync(null)
         _uiState.update {
             it.copy(
                 isSubmitting = false,

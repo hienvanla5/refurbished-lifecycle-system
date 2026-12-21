@@ -101,3 +101,27 @@ data class StartInspectionPayloadDto(
     @SerializedName("has_required_images") val hasRequiredImages: Boolean,
     @SerializedName("device_model") val deviceModel: DeviceModelSummaryDto,
 )
+
+data class DeviceQrLabelPayloadDto(
+    @SerializedName("device_id") val deviceId: String,
+    @SerializedName("receipt_code") val receiptCode: String,
+    @SerializedName("status") val status: String,
+    @SerializedName("device_type") val deviceType: String,
+    @SerializedName("brand") val brand: String,
+    @SerializedName("model_name") val modelName: String,
+    @SerializedName("storage_capacity") val storageCapacity: String,
+    @SerializedName("color") val color: String? = null,
+    @SerializedName("masked_imei") val maskedImei: String,
+    @SerializedName("overall_score") val overallScore: Int,
+    @SerializedName("overall_grade") val overallGrade: String,
+    @SerializedName("final_retail_price") val finalRetailPrice: String? = null,
+    @SerializedName("recommended_warranty_months") val recommendedWarrantyMonths: Int? = null,
+    @SerializedName("locked_at") val lockedAt: String,
+    @SerializedName("qr_code") val qrCode: String,
+    @SerializedName("public_trace_url") val publicTraceUrl: String,
+    @SerializedName("qr_image_mime_type") val qrImageMimeType: String = "image/png",
+    @SerializedName("qr_image_base64") val qrImageBase64: String,
+    @SerializedName("qr_image_data_url") val qrImageDataUrl: String,
+    @SerializedName("can_mark_ready") val canMarkReady: Boolean = false,
+    @SerializedName("is_reprint") val isReprint: Boolean = false,
+)

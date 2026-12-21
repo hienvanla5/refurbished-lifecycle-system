@@ -14,6 +14,7 @@ import com.hienvla05.deviceinspection.data.remote.ServerDiscoveryProvider
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceDetailDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceListItemDto
 import com.hienvla05.deviceinspection.data.remote.dto.DeviceListPayloadDto
+import com.hienvla05.deviceinspection.data.remote.dto.DeviceQrLabelPayloadDto
 import com.hienvla05.deviceinspection.data.remote.dto.StartInspectionPayloadDto
 
 sealed interface ScannedDeviceLookup {
@@ -114,6 +115,13 @@ class DeviceRepository(
         }
     }
 
+    suspend fun getDeviceQrLabel(deviceId: String): Result<DeviceQrLabelPayloadDto> {
+        return networkExecutor.execute { api ->
+            val response = api.getDeviceQrLabel(deviceId = deviceId)
+            EnvelopeParser.unwrapSuccess(response, gson)
+        }
+    }
+
     suspend fun findDeviceByScannedCode(scannedCode: String): Result<ScannedDeviceLookup> {
         val cleaned = scannedCode.trim()
         if (cleaned.isEmpty()) {
@@ -137,8 +145,22 @@ class DeviceRepository(
         const val STATUS_PENDING_INSPECTION = "PENDING_INSPECTION"
         const val STATUS_INSPECTING = "INSPECTING"
         const val STATUS_REFURBISHING = "REFURBISHING"
+        const val STATUS_LOCKED = "LOCKED"
+        const val STATUS_READY_FOR_SALE = "READY_FOR_SALE"
         const val STATUS_SOLD = "SOLD"
+        const val STATUS_IN_WARRANTY = "IN_WARRANTY"
         const val STATUS_RETURNED_TO_SELLER = "RETURNED_TO_SELLER"
+
+        val POST_LOCK_QR_STATUSES: Set<String> = setOf(
+            STATUS_LOCKED,
+            STATUS_READY_FOR_SALE,
+            STATUS_SOLD,
+            STATUS_IN_WARRANTY,
+        )
+
+        fun canViewQrLabel(status: String?): Boolean {
+            return status?.uppercase() in POST_LOCK_QR_STATUSES
+        }
 
         fun resolveMediaUrl(baseUrl: String, relativeOrAbsolute: String?): String? {
             val raw = relativeOrAbsolute?.trim()?.ifEmpty { return null } ?: return null

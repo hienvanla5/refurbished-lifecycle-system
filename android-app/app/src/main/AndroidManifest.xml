@@ -5,7 +5,7 @@
     <!-- Quyền tối thiểu chuẩn Release (AND-018):
          - INTERNET & ACCESS_NETWORK_STATE: Retrofit API & WorkManager chờ mạng đồng bộ Room DB.
          - CAMERA: CameraX + ML Kit (Barcode/OCR IMEI) và chụp ảnh lỗi kiểm định.
-         - Lưu trữ ảnh lỗi dùng app-private cacheDir qua FileProvider + Android Photo Picker
+         - Lưu trữ ảnh lỗi dùng app-private filesDir/pending_defect_photos qua FileProvider + Android Photo Picker
            (PickVisualMedia), không cần quyền READ/WRITE_EXTERNAL_STORAGE trên API 26..37. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
