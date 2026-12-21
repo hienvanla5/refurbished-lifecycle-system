@@ -30,6 +30,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import { resolveMediaUrl } from '../api/client';
 import { publicApi } from '../api/publicApi';
+import { RefurbCheckBrandTile } from '../components/common/BrandLogo';
 import {
   DEVICE_TYPE_META,
   IMAGE_TYPE_META,
@@ -597,19 +598,7 @@ export function PublicTracePage() {
       <main className="public-trace-container">
         <header className="public-dpp-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <div
-              style={{
-                width: 38,
-                height: 38,
-                borderRadius: 10,
-                backgroundColor: '#0F766E',
-                display: 'grid',
-                placeItems: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <ShieldCheck size={20} color="#FFFFFF" aria-hidden="true" />
-            </div>
+            <RefurbCheckBrandTile size={38} radius={10} />
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text-primary)', lineHeight: 1.25 }}>
                 Hộ chiếu Thiết bị

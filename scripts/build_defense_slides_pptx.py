@@ -23,6 +23,7 @@ from pptx.util import Inches, Pt
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE_W9 = REPO_ROOT / "docs" / "evidence" / "week9"
+BRAND_LOGO_DARK = REPO_ROOT / "docs" / "brand" / "refurbcheck-horizontal-dark.png"
 OUTPUT_PPTX = REPO_ROOT / "docs" / "report" / "RefurbCheck_Slide_Bao_Ve_DATN.pptx"
 
 # Bang mau Precision Slate & Teal dong bo tuyet doi voi bieu do Tuan 9
@@ -541,6 +542,8 @@ def build_slide_01_cover(prs: Presentation) -> None:
         text_color=TEAL_100,
         size=9.8,
     )
+    if BRAND_LOGO_DARK.exists():
+        slide.shapes.add_picture(str(BRAND_LOGO_DARK), Inches(7.08), Inches(1.40), width=Inches(2.18))
 
     add_text(
         slide,
@@ -1544,7 +1547,7 @@ def build_slide_14_demo_closing(prs: Presentation) -> None:
         slide,
         0.55,
         0.34,
-        12.2,
+        9.6,
         0.28,
         "13 · CHUYỂN TIẾP TRÌNH DIỄN TRỰC TIẾP (LIVE DEMO E2E — 10 PHÚT)",
         size=10.5,
@@ -1554,14 +1557,16 @@ def build_slide_14_demo_closing(prs: Presentation) -> None:
     add_text(
         slide,
         0.55,
-        0.62,
-        12.2,
-        0.48,
-        "Kịch bản Demo 6 Chặng trên AWS EC2 (refurbcheck.store) & APK 4G Thật",
-        size=23,
+        0.64,
+        9.95,
+        0.44,
+        "Kịch bản Demo 6 Chặng trên AWS EC2 (refurbcheck.store) & APK 4G",
+        size=19.5,
         bold=True,
         color=WHITE,
     )
+    if BRAND_LOGO_DARK.exists():
+        slide.shapes.add_picture(str(BRAND_LOGO_DARK), Inches(10.62), Inches(0.46), width=Inches(2.16))
 
     stages = [
         ("01 · 1,5 phút", "Tiếp nhận BM-01 (Web HTTPS)", "Đăng nhập https://refurbcheck.store, nhập IMEI 15 số, tải đủ 4 ảnh góc (TR-01) & chặn trùng BR-01.", TEAL_600),
