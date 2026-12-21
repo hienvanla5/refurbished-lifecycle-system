@@ -121,6 +121,7 @@ class ReleaseBuildAndKeepRulesTest {
         assertTrue(rules.contains("com.hienvla05.deviceinspection.data.local.db.RefurbCheckDatabase_Impl"))
         assertTrue(rules.contains("com.hienvla05.deviceinspection.data.sync.InspectionSyncWorker"))
         assertTrue(rules.contains("androidx.camera.core.CameraXConfig\$Provider"))
+        assertTrue(rules.contains("com.google.firebase.components.ComponentRegistrar"))
         assertTrue(rules.contains("com.google.mlkit.**"))
 
         // 5. build.gradle.kts: bật R8 toàn ứng dụng (không giới hạn packageScope) & không chứa khóa AI
